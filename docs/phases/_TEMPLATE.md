@@ -32,7 +32,8 @@ Research hints, APIs to use, platform caveats, risks and how to handle them.
 - Observable, testable outcomes.
 - `npm run check` passes; `npm run screenshot` reviewed for UI changes; README images re-rendered
   with `npm run screenshot:readme` when the change shows in them.
-- `docs/PROGRESS.md`, `docs/BACKLOG.md` and this file's **Result** section updated.
+- `docs/PROGRESS.md`, `docs/BACKLOG.md` and this file's **Result** section updated; this file
+  moved to `docs/archive/phases/` (`git mv`) and the links in PROGRESS / BACKLOG pointed there (D88).
 
 ## Manual test checklist (for the user)
 
@@ -47,7 +48,8 @@ Implement Phase N of Claude Usage as specified in docs/phases/phase-N-<slug>.md.
 Read CLAUDE.md, docs/PROGRESS.md and that phase file first. Follow its Scope, Out of scope,
 Technical notes and Acceptance criteria. If something in the plan turns out to be wrong or
 risky, stop and ask me before deviating. When done: fill in the phase file's Result section,
-set its status, update docs/PROGRESS.md and docs/BACKLOG.md, and give me the manual test steps.
+set its status, move it to docs/archive/phases/, update docs/PROGRESS.md and docs/BACKLOG.md,
+and give me the manual test steps.
 ```
 
 ## Result

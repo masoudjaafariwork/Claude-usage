@@ -89,7 +89,7 @@ me the manual test steps in Persian.
 
 ## Result
 
-Done 2026-09-26 in one session (decisions D35–D40 in [PROGRESS.md](../PROGRESS.md)). No new API
+Done 2026-09-26 in one session (decisions D35–D40 in [PROGRESS.md](../../PROGRESS.md)). No new API
 requests: everything is computed from the snapshots the regular polling already fetches.
 
 **Notifications** — `notifications-core.ts` (pure, 14 tests) decides, `notifications.ts` shows them.

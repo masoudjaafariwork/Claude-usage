@@ -112,11 +112,13 @@ changes only.
      commands (`npm version`, commit, `main` pushed, tag pushed), "the owner publishes it by hand".
      Add the CI outcome after step 6.
 3. `docs/BACKLOG.md` phase table and each finished phase file's **Status**: "released as <v>"
-   (patch release of an earlier phase: "fix in <v>", as 1.4.1 did).
+   (patch release of an earlier phase: "fix in <v>", as 1.4.1 did). Finished phase files live in
+   `docs/archive/phases/` (D88); one still in `docs/phases/` is moved there first (`git mv`, links
+   in PROGRESS / BACKLOG follow).
 
 ## 5. Commit, tag, push
 
-1. `git add package.json package-lock.json docs/PROGRESS.md docs/BACKLOG.md docs/phases/<file>.md`
+1. `git add package.json package-lock.json docs/PROGRESS.md docs/BACKLOG.md docs/archive/phases/<file>.md`
    (only files you changed), then commit, same style as `1a5bd84`:
 
    ```text

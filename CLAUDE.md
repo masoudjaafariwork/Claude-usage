@@ -8,7 +8,8 @@ same numbers as Claude → Settings → Usage, refreshed automatically.
 
 1. **Start:** read `docs/PROGRESS.md` (status, decisions, known issues, session log) and
    `docs/BACKLOG.md` (phase index, general prompts, ideas). When working on a phase, read its plan
-   in `docs/phases/phase-N-*.md`. Don't re-decide what is recorded there without telling the user why.
+   in `docs/phases/phase-N-*.md` (finished phases and older session logs: `docs/archive/`, D88).
+   Don't re-decide what is recorded there without telling the user why.
 2. **Language:** talk to the user in **Persian (Farsi)**. Code, comments, commit messages and
    everything in `docs/` stay in English. (Only exception: the Electron book below is Persian.)
 3. **Finish:** run `npm run check`; for UI changes also run `npm run screenshot` and *look* at the
@@ -23,8 +24,9 @@ same numbers as Claude → Settings → Usage, refreshed automatically.
    run `npm run site:images`, then `npm run site:shot` and look at the captures; a new or changed
    feature also gets its line on the site (`site/index.html`), which must stay as true as the README
    (D76). Then update `docs/PROGRESS.md` (status, session-log entry, new decisions as D-numbers,
-   known issues), the phase file (tick Scope items, set Status, fill in **Result**) and the phase
-   table in `docs/BACKLOG.md`, and update the **Electron book** (next section). Commit only when the
+   known issues), the phase file (tick Scope items, set Status, fill in **Result**; a phase that is
+   now done: `git mv` its plan to `docs/archive/phases/` and point the PROGRESS / BACKLOG links
+   there, D88) and the phase table in `docs/BACKLOG.md`, and update the **Electron book** (next section). Commit only when the
    user asks — but whenever work is left for the user to commit, give them a ready-to-paste commit
    message (Conventional Commits, English).
 4. **New larger features** get their own plan file created from `docs/phases/_TEMPLATE.md` and a
@@ -127,7 +129,8 @@ site/                    Website (GitHub Pages, Phase 9): index.html, 404.html, 
 build/                   icon.png (generated, committed), installer.nsh (NSIS uninstall hook)
 .github/workflows/       release.yml — tag v* → build on 3 OSes → draft GitHub Release;
                          pages.yml — site/ changes on main or a published release → build → GitHub Pages
-docs/                    PROGRESS.md, BACKLOG.md (phase index), phases/ (one plan per phase),
+docs/                    PROGRESS.md, BACKLOG.md (phase index), phases/ (_TEMPLATE.md + plans of phases
+                         not done yet), archive/ (finished phase plans in phases/, session logs by month),
                          images/ (README screenshots, from `npm run screenshot:readme`; social
                          preview, from `npm run social-preview`)
 ```

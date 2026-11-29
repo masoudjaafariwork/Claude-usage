@@ -1,24 +1,25 @@
 # Backlog
 
-Index of the roadmap. Every phase has its own plan file in [`phases/`](phases/) with goal, scope,
-technical notes, acceptance criteria, a manual test checklist, a ready-to-paste **Prompt** and a
-**Result** section that is filled in when the phase is done.
+Index of the roadmap. Every phase has its own plan file with goal, scope, technical notes,
+acceptance criteria, a manual test checklist, a ready-to-paste **Prompt** and a **Result** section
+that is filled in when the phase is done. Planned and running phases live in [`phases/`](phases/);
+a finished phase's plan moves to [`archive/phases/`](archive/phases/) (D88).
 
 ## Phases
 
 | # | Phase | Status | Plan |
 | --- | --- | --- | --- |
-| 1 | MVP overlay | ✅ Done (2026-09-24) | [phase-1-mvp-overlay.md](phases/phase-1-mvp-overlay.md) |
-| 2 | Packaging, app icon, launch at login | ✅ Done (2026-09-24) | [phase-2-packaging.md](phases/phase-2-packaging.md) |
-| 3 | Fallback data source (Claude Desktop), source selection & diagnostics — claude.ai sign-in dropped (D28) | ✅ Done (2026-09-25) | [phase-3-fallback-source.md](phases/phase-3-fallback-source.md) |
-| 4 | UX: notifications, click-through, shortcut, size, pace forecast, theme | ✅ Done (2026-09-26) | [phase-4-ux.md](phases/phase-4-ux.md) |
-| 5 | App auto-update | ✅ Done (2026-09-26) — real-release test (1.0.0 → 1.1.0) by the owner | [phase-5-auto-update.md](phases/phase-5-auto-update.md) |
-| 6 | Several Claude Code accounts (config folders) with a switcher | ✅ Done (2026-09-26) — version 1.1.0 | [phase-6-accounts.md](phases/phase-6-accounts.md) |
-| 7 | A window per Claude Code account (several shown at once, each closable) | ✅ Done (2026-09-28) — released as 1.3.0 | [phase-7-account-windows.md](phases/phase-7-account-windows.md) |
-| 8 | Sign in through Claude Code (`claude auth login`), install help, background renewal | ✅ Done (2026-09-28) — released as 1.4.0 (fix in 1.4.1); browser sign-in, install and a really expired token: owner's manual tests | [phase-8-sign-in.md](phases/phase-8-sign-in.md) |
-| 9 | Project website on GitHub Pages (landing page, downloads, FAQ) | ✅ Done (2026-09-29) — live after the owner switches Pages to *GitHub Actions* | [phase-9-website.md](phases/phase-9-website.md) |
-| 10 | Show the overlay on one virtual desktop (Windows desktops listed; macOS / Linux X11: this desktop only) | ✅ Done (2026-09-30) — released as 1.5.0; owner's manual tests pending | [phase-10-virtual-desktops.md](phases/phase-10-virtual-desktops.md) |
-| 11 | Several desktops per window (it follows the user) and a desktop picker that stays open (Windows) | ✅ Done (2026-09-30) — released as 1.6.0; picker from the tray, restart with a set: owner's manual tests | [phase-11-desktop-sets.md](phases/phase-11-desktop-sets.md) |
+| 1 | MVP overlay | ✅ Done (2026-09-24) | [phase-1-mvp-overlay.md](archive/phases/phase-1-mvp-overlay.md) |
+| 2 | Packaging, app icon, launch at login | ✅ Done (2026-09-24) | [phase-2-packaging.md](archive/phases/phase-2-packaging.md) |
+| 3 | Fallback data source (Claude Desktop), source selection & diagnostics — claude.ai sign-in dropped (D28) | ✅ Done (2026-09-25) | [phase-3-fallback-source.md](archive/phases/phase-3-fallback-source.md) |
+| 4 | UX: notifications, click-through, shortcut, size, pace forecast, theme | ✅ Done (2026-09-26) | [phase-4-ux.md](archive/phases/phase-4-ux.md) |
+| 5 | App auto-update | ✅ Done (2026-09-26) — real-release test (1.0.0 → 1.1.0) by the owner | [phase-5-auto-update.md](archive/phases/phase-5-auto-update.md) |
+| 6 | Several Claude Code accounts (config folders) with a switcher | ✅ Done (2026-09-26) — version 1.1.0 | [phase-6-accounts.md](archive/phases/phase-6-accounts.md) |
+| 7 | A window per Claude Code account (several shown at once, each closable) | ✅ Done (2026-09-28) — released as 1.3.0 | [phase-7-account-windows.md](archive/phases/phase-7-account-windows.md) |
+| 8 | Sign in through Claude Code (`claude auth login`), install help, background renewal | ✅ Done (2026-09-28) — released as 1.4.0 (fix in 1.4.1); browser sign-in, install and a really expired token: owner's manual tests | [phase-8-sign-in.md](archive/phases/phase-8-sign-in.md) |
+| 9 | Project website on GitHub Pages (landing page, downloads, FAQ) | ✅ Done (2026-09-29) — live after the owner switches Pages to *GitHub Actions* | [phase-9-website.md](archive/phases/phase-9-website.md) |
+| 10 | Show the overlay on one virtual desktop (Windows desktops listed; macOS / Linux X11: this desktop only) | ✅ Done (2026-09-30) — released as 1.5.0; owner's manual tests pending | [phase-10-virtual-desktops.md](archive/phases/phase-10-virtual-desktops.md) |
+| 11 | Several desktops per window (it follows the user) and a desktop picker that stays open (Windows) | ✅ Done (2026-09-30) — released as 1.6.0; picker from the tray, restart with a set: owner's manual tests | [phase-11-desktop-sets.md](archive/phases/phase-11-desktop-sets.md) |
 
 **Running a phase:** open a new Claude Code session in this repo, open the phase file, copy the
 text in its **Prompt** block, paste it, send. Run phases in order, one per session.

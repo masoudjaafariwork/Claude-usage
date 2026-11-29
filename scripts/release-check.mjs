@@ -8,7 +8,7 @@
 // Only Node built-ins and git. GitHub is read without a token (60 API requests an hour per IP; `ci --wait` asks every
 // 90 s); GITHUB_TOKEN or GH_TOKEN is used when set. Exit code: 0 = fine, 1 = something to fix first, 2 = (ci) still running.
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -253,7 +253,13 @@ function pre(requested) {
   else warn('npm ls reports problems — run npm ci before testing');
 
   console.log('\nDocs that wait for a version:');
-  const docs = ['docs/PROGRESS.md', 'docs/BACKLOG.md', ...readdirSync(join(root, 'docs/phases')).map((f) => `docs/phases/${f}`)];
+  // Phase plans: planned / running in docs/phases, finished ones in docs/archive/phases (D88).
+  const phaseDirs = ['docs/phases', 'docs/archive/phases'].filter((d) => existsSync(join(root, d)));
+  const docs = [
+    'docs/PROGRESS.md',
+    'docs/BACKLOG.md',
+    ...phaseDirs.flatMap((d) => readdirSync(join(root, d)).map((f) => `${d}/${f}`)),
+  ];
   const pending = [];
   for (const file of docs.filter((f) => f.endsWith('.md'))) {
     readFileSync(join(root, file), 'utf8')
