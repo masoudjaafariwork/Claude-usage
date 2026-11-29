@@ -731,4 +731,9 @@ entries go below and keep numbering on.
   --no-git-tag-version`; D98; Phase 12 "released as 1.7.1"; release commit, `main` pushed, annotated tag
   `v1.7.1` pushed by name. The owner publishes the 1.7.1 draft by hand; the 1.7.0 draft stays
   unpublished (deleted only on the owner's word).
+- CI (run 46265795612): Build on macos, ubuntu and windows and *Draft GitHub Release* all succeeded.
+  Electron book 3.13: the marks section in the Codex chapter, changelog, phase 12 "released with 1.7.1".
+- Published by the owner (2026-11-29T13:12:59Z); `release:check post 1.7.1` passed: `releases/latest`
+  is v1.7.1, all 9 files, every `latest*.yml` names 1.7.1 with matching files, the website links to
+  v1.7.1. The 1.7.0 draft stays unpublished.
 
