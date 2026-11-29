@@ -319,6 +319,40 @@ body {
   height: 11px;
 }
 
+/* The product's mark before the e-mail (D97): Claude's spark in its own coral, OpenAI's knot in the
+   text colour (it is monochrome). The colours are the products', not the card's accent. */
+.product-badge {
+  width: 20px;
+  height: 20px;
+  margin: -1px 0 -1px -1px; /* a bit bigger than the initials were, without a taller row */
+  box-shadow: inset 0 0 0 1px var(--badge-ring);
+}
+
+.product-badge .badge-mark {
+  width: 13px;
+  height: 13px;
+}
+
+.badge-claude {
+  --badge-ring: rgba(217, 119, 87, 0.3);
+  background: rgba(217, 119, 87, 0.15);
+  color: #d97757;
+}
+
+.badge-codex {
+  --badge-ring: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f2ee;
+}
+
+@media (prefers-color-scheme: light) {
+  .badge-codex {
+    --badge-ring: rgba(0, 0, 0, 0.14);
+    background: rgba(0, 0, 0, 0.05);
+    color: #1d1b19;
+  }
+}
+
 .account-text {
   min-width: 0;
 }
@@ -822,9 +856,20 @@ body {
   text-overflow: ellipsis;
 }
 
-.compact-account .product {
-  color: var(--brand-text);
-  font-weight: 650;
+/* The product's mark in front of the pill's e-mail (D97), the same colours as the card's badge. */
+.compact-account .line-mark {
+  width: 10.5px;
+  height: 10.5px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+.compact-account .mark-claude {
+  color: #d97757;
+}
+
+.compact-account .mark-codex {
+  color: var(--text);
 }
 
 .card.compact::before {

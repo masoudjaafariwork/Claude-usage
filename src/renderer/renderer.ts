@@ -10,11 +10,11 @@ import {
   formatApprox,
   formatClock,
   formatDuration,
-  initials,
   shortenEmail,
   type ClaudeCodeAction,
   type CodexAction,
 } from '../shared/format';
+import { PRODUCTS, productMark } from './marks';
 
 declare global {
   interface Window {
@@ -207,7 +207,6 @@ interface AccountView {
   main: string | null;
   /** A team org's name. */
   org: string | null;
-  initials: string;
   tooltip: string;
 }
 
@@ -219,28 +218,34 @@ function accountView(st: AppState, maxEmail: number): AccountView | null {
   if (!account) {
     // Desktop's own sign-in is never read (D26), so a sample of another org has no known account.
     if (snap?.source !== 'claude-desktop') return null;
-    return { main: null, org: null, initials: '', tooltip: 'Claude Desktop’s account: its sign-in isn’t read, so it isn’t known here' };
+    return { main: null, org: null, tooltip: 'Claude Desktop’s account: its sign-in isn’t read, so it isn’t known here' };
   }
   return {
     main: account.email ? shortenEmail(account.email, maxEmail) : account.name,
     org: account.organization,
-    initials: initials(account.name, account.email),
-    tooltip: [account.name, account.email, account.organization].filter(Boolean).join(' · '),
+    tooltip: [`${PRODUCTS[st.provider].name} account`, account.name, account.email, account.organization].filter(Boolean).join(' · '),
   };
 }
 
-function avatar(letters: string): HTMLElement {
-  return h('span', 'avatar', letters || icon('user'));
+/**
+ * Whose product the account is — Claude's or ChatGPT's mark in a round badge, where the initials
+ * used to be (D97): a Claude window and a ChatGPT window of the same e-mail differ at a glance.
+ */
+function productBadge(st: AppState): HTMLElement {
+  const badge = h('span', `avatar product-badge badge-${st.provider}`, productMark(st.provider, 'badge-mark'));
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', PRODUCTS[st.provider].name);
+  return badge;
 }
 
-/** Expanded card: a line under the title (plus a team org's name below it), the avatar under the logo. */
+/** Expanded card: a line under the title (plus a team org's name below it), the product's badge under the logo. */
 function accountRow(st: AppState): HTMLElement | null {
   const view = accountView(st, 42);
   if (!view) return null;
   const row = h(
     'div',
     'account',
-    avatar(view.initials),
+    productBadge(st),
     h(
       'div',
       'account-text',
@@ -254,11 +259,11 @@ function accountRow(st: AppState): HTMLElement | null {
 
 /** Compact pill: just the e-mail, small, on a line under the rings (nothing when it isn't known). */
 function compactAccountLine(st: AppState): HTMLElement | null {
-  const chatgpt = st.provider === 'codex';
-  const view = accountView(st, chatgpt ? 24 : 32);
+  const view = accountView(st, 30);
   if (!view?.main) return null;
-  // A ChatGPT pill names its product: next to a Claude pill of the same e-mail the two look alike (Phase 12).
-  const line = h('div', 'compact-account', chatgpt ? h('span', 'product', 'ChatGPT') : null, chatgpt ? ' · ' : null, view.main);
+  // The product's mark in front of the e-mail: next to a Claude pill of the same e-mail a ChatGPT pill
+  // would look alike (Phase 12, D97).
+  const line = h('div', 'compact-account', productMark(st.provider, 'line-mark'), view.main);
   line.title = view.tooltip;
   return line;
 }

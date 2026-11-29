@@ -30,7 +30,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
   periwinkle with the plan, e-mail (and workspace), the 5-hour window as the ring, the weekly window,
   per-model limits ("GPT-5.3-Codex-Spark · weekly"), banked resets, credits and workspace notices —
   the numbers of `chatgpt.com/codex/settings/usage`, with the same pill, pace forecast, notifications
-  ("ChatGPT · …") and tray ring. Every 3 min the user's own Codex (command-line tool, Codex app or
+  ("ChatGPT · …") and tray ring; OpenAI's mark before the e-mail (D97). Every 3 min the user's own Codex (command-line tool, Codex app or
   editor extension) runs hidden for 2–3 s: `codex app-server` → `account/read` →
   `account/rateLimits/read`; Codex uses and renews its own sign-in, the app never sees it. Fallback:
   the newest limits record in Codex's session logs (same account, ≤ 20 min; *Codex session logs
@@ -97,9 +97,10 @@ planned and running phases in [`phases/`](phases/), finished ones in
   the cursor is over it (0.2 s) and back 0.3 s after the cursor leaves (0.45 s). Not while locked;
   a new Opacity value shows at once even with the cursor on the overlay (D57).
 - **Account:** which account the numbers belong to, in both views — the expanded card has a line
-  under the title (initials avatar + e-mail, a team org's name below), the compact pill a small
-  second line with just the e-mail under the rings. From Claude Code's `.claude.json`; Claude
-  Desktop data shows it only for Claude Code's own org. Menu → *Show account* (on by default) (D41).
+  under the title (the product's mark in a round badge — Claude's spark or OpenAI's knot — + e-mail,
+  a team org's name below), the compact pill a small second line with the mark and the e-mail under
+  the rings. From Claude Code's `.claude.json` (a ChatGPT account: what Codex says); Claude Desktop
+  data shows it only for Claude Code's own org. Menu → *Show account* (on by default) (D41, D97).
 - **Updates (Phase 5):** the installed app checks GitHub Releases 30 s after start and every 6 h
   (electron-updater). Windows installer and Linux AppImage download in the background and install
   on quit or via menu → *Restart to update to vX* (top of the menu, one notification when ready);
@@ -259,6 +260,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D94 | **The ChatGPT card.** Title *ChatGPT Usage* (tooltip: what the allowance covers), periwinkle accent `#8694ff` through `--brand-rgb` / `--brand*` on `.provider-codex` (coral stays Claude's; the update dot stays coral everywhere — it is the app's); no OpenAI logo. The main bucket's short window is the ring with id `session` and the label from its length (`5-hour limit`, pill `5h`), the long one `weekly_all` (`Weekly limit`, pill `Week`); a bucket of one model (`rateLimitsByLimitId`) gets `<model> · weekly` (a pill ring labelled with the model's last word, e.g. *Spark*, hideable like Claude's per-model rings) and `<model> · 5h`. Under the limits: workspace notice (`rateLimitReachedType`), credits (when there are some or unlimited), banked resets ("1 banked reset", stressed with "— use one in ChatGPT" while a limit is reached). Spend control of a workspace member is a meter. Pill: "ChatGPT · e-mail"; tray / menus / picker: "ChatGPT · e-mail"; notification titles "ChatGPT · 5-hour limit: 90% used"; About: not affiliated with Anthropic or OpenAI | Same ids as Claude's limits keep the pill switches (D33), the pace forecast (D39) and notification records working unchanged. The same e-mail can have a Claude and a ChatGPT window side by side, so the product is named wherever a window is named in a few characters. A colour far from mint / amber / red keeps the severity colours (hard rule 8) unambiguous; a brand colour or logo of OpenAI's isn't the app's to use (as D77 for Apple / Microsoft) |
 | D95 | **Finding the user's Codex** (`findCodexBinary`, looked up again after 5 s): 1. `codex.exe` / `codex` on PATH or in the installers' folders (npm's global folder, WinGet `Links`, `~/.local/bin`, Homebrew); behind npm's shim (`codex.cmd`, or a symlink to `bin/codex.js`) the package's native binary `@openai/codex*/vendor/<target>/codex/codex[.exe]`, also in a nested platform package; 2. the Codex app — Windows `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe` (newest), macOS `/Applications/Codex.app/Contents/Resources/codex`; 3. the newest `openai.chatgpt-<version>-*/bin/<target>/codex[.exe]` in the extensions of VS Code, Insiders, Cursor, Windsurf and VSCodium | The owner has no `codex` on PATH but the Codex app (MSIX; it copies its CLI to `LocalAppData\OpenAI\Codex\bin`) and the VS Code extension (which ships `codex.exe`). npm's `codex` is a Node script a GUI app can't always run (no `node` on its PATH); the vendored binary needs nothing. The MSIX folder in `WindowsApps` isn't listable for a normal user, the copy is |
 | D96 | **Version 1.7.0** for Phase 12 (ChatGPT plan limits through the user's own Codex, in windows of their own) | Semantic Versioning: a new feature that breaks nothing is a minor version (as D49 / D55 / D65 / D71 / D73 / D84 / D87). Settings of 1.6.0 are read unchanged (`codexHomes` and `codexSource` get their defaults). Going back to 1.6.0 turns every ChatGPT window into the default Claude account's (dropped when that one has a window) and forgets the added Codex folders and the ChatGPT source mode — said in the notes, as for 1.3.0. No packaging change: the app spawns the user's own Codex, nothing new is bundled |
+| D97 | **The products' marks say whose account it is; the website names both products.** Before the e-mail, the card shows the product's mark in a round 20 px badge instead of the initials (D41) — Claude's spark in its coral `#d97757` on a soft coral disc, OpenAI's knot (monochrome) in the text colour on a neutral disc — and the pill a 10.5 px mark instead of "ChatGPT ·" (D94). Path data in `src/renderer/marks.ts`: Claude from Simple Icons 16.39.0 (CC0), OpenAI from LobeHub Icons `@lobehub/icons-static-svg` 1.106.0 (MIT, attribution in the file; Simple Icons has removed OpenAI's mark); drawn with `createElementNS`, nothing else changed in the CSP. Website: title, descriptions, hero heading *Your Claude and ChatGPT limits*, a *Works with* row (Claude · ChatGPT with the same marks), the hero's pill and the social preview's pill are a ChatGPT account's; FAQ *Which plans*. README / site / FAQ say whose trademarks they are and that they only identify the service. Replaces D94's "no OpenAI logo" and the pill's "ChatGPT ·" | Owner's request (2026-11-29): "put each company's logo, nicely, before the e-mail address, to tell them apart", and "update the website: it supports Claude and ChatGPT". A mark is recognised faster than a word and takes less room in the pill; it is what provider-switching tools do (CodexBar and others show the providers' icons). Using a product's mark to say which service an account is is nominative use; the "not affiliated" line and the trademark note stay next to it. The colours are the products' own, not the card's accent (which stays coral / periwinkle). Released as 1.7.1: 1.7.0's tag was pushed but its draft not published, and a pushed tag is never moved (D83) |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -696,4 +698,30 @@ entries go below and keep numbering on.
 - Version 1.7.0 (D96): `npm version 1.7.0 --no-git-tag-version`; Phase 12 marked "released as
   1.7.0" in the status table, BACKLOG and the phase file; release commit, `main` pushed, annotated
   tag `v1.7.0` pushed by name. The owner publishes the draft by hand.
+- CI (run 46264328355): Build on ubuntu, macos and windows and *Draft GitHub Release* all succeeded
+  (~4 min). The watcher ran from PowerShell: the Bash tool's shell can't find Node here (fnm).
+- Electron book 3.12: changelog entry for 1.7.0, phase 12 "released with 1.7.0".
+- Not published: before the owner published the draft, session 40 followed with the products' marks
+  and released 1.7.1, which contains 1.7.0.
+
+### 2026-11-29 — Session 40: the products' marks, the website names both products, release 1.7.1
+
+- The owner asked to update the website (it supports Claude and ChatGPT), to put each company's logo
+  nicely before the account's e-mail to tell the two apart, and to commit, push and release it — in
+  the same release if possible. 1.7.0 wasn't published yet, but its tag was pushed, and a pushed tag
+  is never moved (D83): so a new patch version, 1.7.1, which contains 1.7.0 (D97).
+- Marks: Simple Icons 16.39.0 no longer has OpenAI's mark; Claude's came from it (CC0), OpenAI's from
+  LobeHub Icons 1.106.0 (MIT) — both packages downloaded into the scratchpad only, the path data copied
+  into `src/renderer/marks.ts` with the attribution. First render: OpenAI's knot was blurry at 9 px in
+  the pill (enlarged screenshots), so the badge became 20 px (13 px mark, same row height) and the pill's
+  mark 10.5 px; checked again enlarged, dark and light.
+- Website: title, descriptions, JSON-LD, hero heading and lead, a *Works with* row (Claude · ChatGPT
+  with the marks), the hero's pill and the social preview's pill are a ChatGPT account's (`chatgpt`
+  scenario), *At a glance* text and a *ChatGPT, too* item, FAQ *Which plans* and the trademark note.
+  Every render with an account line changed: `npm run screenshot:readme` (4), `npm run site:images`
+  (all), `npm run social-preview` — the owner uploads the social preview again. Site captured at
+  1280 / 1024 / 390 px, dark and light.
+- README: intro (Claude and ChatGPT), the account bullet (marks), the ChatGPT section, the trademark
+  note with the icon sources. CLAUDE.md: hard rule 8's note and the renderer line. `npm run check`
+  238 / 238.
 

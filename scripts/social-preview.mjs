@@ -38,7 +38,8 @@ async function main() {
     // Scale factor 1: the PNGs are CSS pixels × OVERLAY_SCALE on any display, so the page shows them 1:1.
     const shots = [
       { file: 'card.png', args: ['--mock=forecast', '--expanded'] },
-      { file: 'pill.png', args: ['--mock=forecast', '--compact'] },
+      // Both products: Claude's card and a ChatGPT account's pill (D97).
+      { file: 'pill.png', args: ['--mock=chatgpt', '--compact'] },
     ];
     for (const { file, args } of shots) {
       const target = join(work, file);
@@ -109,7 +110,7 @@ function html(work) {
   const features = [
     ['ok', 'Session, weekly and per-model limits with reset countdowns'],
     ['warn', 'Pace forecast and alerts at 75 / 90 / 100 %'],
-    ['brand', 'Several accounts — and your ChatGPT limits too'],
+    ['brand', 'A window per account, Claude or ChatGPT'],
     ['muted', 'Through your own Claude Code and Codex — no telemetry'],
   ];
   return `<!doctype html>
@@ -222,7 +223,7 @@ function html(work) {
       <img src="${url(join(root, 'build/icon.png'))}" alt="">
       <h1>Claude Usage</h1>
     </div>
-    <p class="tagline">Your Claude plan limits at a glance — <b>always on top</b>, on any screen.</p>
+    <p class="tagline">Your Claude and ChatGPT limits at a glance — <b>always on top</b>, on any screen.</p>
     <ul>
       ${features.map(([tone, text]) => `<li class="${tone === 'brand' ? 'brand-dot' : tone}">${text}</li>`).join('\n      ')}
     </ul>

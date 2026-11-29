@@ -125,7 +125,8 @@ src/
     mock.ts              Fake data sources for dev and screenshots                                [pure]
     fixtures/            Real API responses used by tests
   preload/preload.ts     contextBridge → window.overlay (OverlayApi); picker-preload.ts → window.picker (DesktopPickerApi)
-  renderer/              Sandboxed UI: index.html, styles.css (dark + light theme vars), renderer.ts (DOM);
+  renderer/              Sandboxed UI: index.html, styles.css (dark + light theme vars), renderer.ts (DOM),
+                         marks.ts (Claude's and OpenAI's marks before an e-mail, D97);
                          picker.html / picker.css / picker.ts — the desktop picker's page
 scripts/                 build.mjs, test.mjs, start.mjs, screenshots.mjs, social-preview.mjs, make-icon.mjs,
                          site.mjs (website: build with release data, serve, images, captures),
@@ -201,7 +202,9 @@ the user's browser → `account/login/completed`.
 8. **Severity colours live in three places** — keep them in sync: CSS vars in
    `renderer/styles.css`, SVG gradients in `renderer/index.html`, `SEVERITY_RGB` in
    `main/tray-icon.ts`. (The card's accent is separate: `--brand-rgb` & co., coral for Claude,
-   periwinkle for `.provider-codex`; the update dot stays coral everywhere.)
+   periwinkle for `.provider-codex`; the update dot stays coral everywhere. The products' marks
+   before an e-mail — `src/renderer/marks.ts`, copies in `site/index.html` — keep their own colours,
+   D97.)
 9. **ChatGPT only through the user's own Codex** (Phase 12, D89): never read Codex's `auth.json` (only
    its existence / time, for the watch), never handle a ChatGPT token, never call chatgpt.com from the
    app, never redeem a banked reset (`account/rateLimitResetCredit/consume`), never start a thread or

@@ -1,8 +1,9 @@
 # Claude Usage
 
-A small always-on-top desktop overlay that shows your **Claude plan usage limits**: current
-session, weekly limits, per-model weekly limits and this week's split by app. It shows the same
-numbers as *Claude → Settings → Usage* and refreshes them automatically. Put it anywhere on any monitor.
+A small always-on-top desktop overlay that shows your **Claude and ChatGPT plan usage limits**:
+current session, weekly limits, per-model weekly limits and this week's split by app. It shows the
+same numbers as *Claude → Settings → Usage* (and ChatGPT's Codex usage page) and refreshes them
+automatically, each account in a window of its own. Put it anywhere on any monitor.
 
 It needs no sign-in of its own: it reads the sign-in Claude Code already keeps on your computer
 (read-only), or the Claude desktop app's usage history. Nothing set up yet? One button installs
@@ -16,7 +17,7 @@ limits, banked resets — get a card of their own, read through your own Codex
 Windows · macOS · Linux — Electron + TypeScript. **Website:**
 [masoudjaafariwork.github.io/Claude-usage](https://masoudjaafariwork.github.io/Claude-usage/)
 
-<p><img src="docs/images/social-preview.png" alt="Claude Usage overlay — expanded card and compact pill" width="800"></p>
+<p><img src="docs/images/social-preview.png" alt="Claude Usage overlay — a Claude card and a ChatGPT pill" width="800"></p>
 
 <sub>Screenshot uses mock data.</sub>
 
@@ -32,9 +33,10 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   (Claude Code / Chats / Cowork …), and extra-usage credits when enabled.
 - Compact pill mode for a minimal footprint: the session plus the weekly limits you pick (menu →
   *Compact mode shows*; all are on by default), with its own refresh button.
-- Shows **which account** the numbers belong to: the e-mail Claude Code is signed in with (on the
-  card also a Team or Enterprise plan's team name; in the compact pill a small line under the
-  rings). Menu → *Show account* hides it, e.g. while you share your screen.
+- Shows **which account** the numbers belong to: the e-mail it is signed in with, after the
+  product's mark — Claude's spark or OpenAI's knot — so a Claude and a ChatGPT window of the same
+  e-mail differ at a glance (on the card also a Team, Enterprise or workspace name; in the compact
+  pill a small line under the rings). Menu → *Show account* hides it, e.g. while you share your screen.
 - **Several Claude Code accounts**: if you keep each account in its own Claude Code config folder
   (`CLAUDE_CONFIG_DIR`, e.g. one VS Code per account), add the folders in menu → *Claude Code
   account* and switch between them — or give each account **a window of its own** and see them all
@@ -148,11 +150,13 @@ windows you can redeem in ChatGPT). These are the numbers ChatGPT shows at
   signed in), a record at most 20 minutes old of the same account is shown ("via Codex's logs · as
   of 14:32"). Menu → *Source* → *Codex session logs only* uses only them: no process, no network,
   older records shown with their time. Only the limit records are read — never your prompts.
-- Notifications of a ChatGPT card start with "ChatGPT ·", and its pill says *ChatGPT* in front of
-  the e-mail.
+- Notifications of a ChatGPT card start with "ChatGPT ·"; its card and pill show OpenAI's mark in
+  front of the e-mail (a Claude card: Claude's mark).
 
 > The usage endpoints are not official public APIs. They can change without notice. This project is
-> not affiliated with Anthropic or OpenAI.
+> not affiliated with Anthropic or OpenAI. Claude is a trademark of Anthropic, ChatGPT and OpenAI are
+> trademarks of OpenAI; their marks only show which service an account belongs to (path data from
+> [Simple Icons](https://simpleicons.org), CC0, and [LobeHub Icons](https://github.com/lobehub/lobe-icons), MIT).
 
 ## Requirements
 
