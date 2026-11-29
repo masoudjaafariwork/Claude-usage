@@ -70,8 +70,9 @@ const FALLBACK_NAMES = {
 const SITE_IMAGES = [
   { file: 'hero-card-dark.png', scenario: 'forecast', view: 'expanded', theme: 'dark', scale: 1.15 },
   { file: 'hero-card-light.png', scenario: 'forecast', view: 'expanded', theme: 'light', scale: 1.15 },
-  { file: 'hero-pill-dark.png', scenario: 'forecast', view: 'compact', theme: 'dark', scale: 1.15 },
-  { file: 'hero-pill-light.png', scenario: 'forecast', view: 'compact', theme: 'light', scale: 1.15 },
+  // The hero shows both products: Claude's card above, a ChatGPT account's pill below (D97).
+  { file: 'hero-pill-dark.png', scenario: 'chatgpt', view: 'compact', theme: 'dark', scale: 1.15 },
+  { file: 'hero-pill-light.png', scenario: 'chatgpt', view: 'compact', theme: 'light', scale: 1.15 },
   { file: 'card-normal.png', scenario: 'normal', view: 'expanded', theme: 'dark' },
   { file: 'card-warning.png', scenario: 'warning', view: 'expanded', theme: 'dark' },
   { file: 'card-critical.png', scenario: 'critical', view: 'expanded', theme: 'dark' },

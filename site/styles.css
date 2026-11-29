@@ -441,6 +441,44 @@ h1 {
   margin-top: 32px;
 }
 
+/* "Works with": the two products, each with its own mark (the app shows the same marks before an
+   account's e-mail). Claude's spark in its coral, OpenAI's monochrome knot in the text colour. */
+.works-with {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ww {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 15px 7px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ww svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+
+.ww-claude svg {
+  color: #d97757;
+}
+
+.ww-chatgpt svg {
+  color: var(--text);
+}
+
 .hero-links {
   display: flex;
   flex-wrap: wrap;
