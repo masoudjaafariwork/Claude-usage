@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | ✅ Done (2026-11-29) — released as 1.7.0; browser sign-in to the end, a second ChatGPT account and macOS / Linux: owner's manual tests |
+| **Status** | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published; 1.7.1 adds the products' marks, D97); browser sign-in to the end, a second ChatGPT account and macOS / Linux: owner's manual tests |
 | **Depends on** | Phases 6–8 (accounts, a window per account, sign-in through the user's own tool) |
 | **Size** | One Claude Code session (planned and built in the same session, at the owner's request: "do it the best way, show your best creativity") |
 

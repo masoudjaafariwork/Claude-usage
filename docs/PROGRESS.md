@@ -17,7 +17,7 @@ Living record of where the project stands. Update it at the end of every session
 | [9 — Project website (GitHub Pages)](archive/phases/phase-9-website.md) | ✅ Built (2026-09-29) — goes live when the owner switches Pages to *GitHub Actions* and pushes |
 | [10 — Show the overlay on one virtual desktop](archive/phases/phase-10-virtual-desktops.md) | ✅ Done (2026-09-30) — released as 1.5.0; owner's manual tests pending (real tray click on another desktop, Task View drag, removed desktop) |
 | [11 — Several desktops per window, and a desktop picker](archive/phases/phase-11-desktop-sets.md) | ✅ Done (2026-09-30) — released as 1.6.0; tray-opened picker, restart and Task View drag with a set: owner's manual tests |
-| [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.0; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
+| [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
@@ -261,6 +261,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D95 | **Finding the user's Codex** (`findCodexBinary`, looked up again after 5 s): 1. `codex.exe` / `codex` on PATH or in the installers' folders (npm's global folder, WinGet `Links`, `~/.local/bin`, Homebrew); behind npm's shim (`codex.cmd`, or a symlink to `bin/codex.js`) the package's native binary `@openai/codex*/vendor/<target>/codex/codex[.exe]`, also in a nested platform package; 2. the Codex app — Windows `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe` (newest), macOS `/Applications/Codex.app/Contents/Resources/codex`; 3. the newest `openai.chatgpt-<version>-*/bin/<target>/codex[.exe]` in the extensions of VS Code, Insiders, Cursor, Windsurf and VSCodium | The owner has no `codex` on PATH but the Codex app (MSIX; it copies its CLI to `LocalAppData\OpenAI\Codex\bin`) and the VS Code extension (which ships `codex.exe`). npm's `codex` is a Node script a GUI app can't always run (no `node` on its PATH); the vendored binary needs nothing. The MSIX folder in `WindowsApps` isn't listable for a normal user, the copy is |
 | D96 | **Version 1.7.0** for Phase 12 (ChatGPT plan limits through the user's own Codex, in windows of their own) | Semantic Versioning: a new feature that breaks nothing is a minor version (as D49 / D55 / D65 / D71 / D73 / D84 / D87). Settings of 1.6.0 are read unchanged (`codexHomes` and `codexSource` get their defaults). Going back to 1.6.0 turns every ChatGPT window into the default Claude account's (dropped when that one has a window) and forgets the added Codex folders and the ChatGPT source mode — said in the notes, as for 1.3.0. No packaging change: the app spawns the user's own Codex, nothing new is bundled |
 | D97 | **The products' marks say whose account it is; the website names both products.** Before the e-mail, the card shows the product's mark in a round 20 px badge instead of the initials (D41) — Claude's spark in its coral `#d97757` on a soft coral disc, OpenAI's knot (monochrome) in the text colour on a neutral disc — and the pill a 10.5 px mark instead of "ChatGPT ·" (D94). Path data in `src/renderer/marks.ts`: Claude from Simple Icons 16.39.0 (CC0), OpenAI from LobeHub Icons `@lobehub/icons-static-svg` 1.106.0 (MIT, attribution in the file; Simple Icons has removed OpenAI's mark); drawn with `createElementNS`, nothing else changed in the CSP. Website: title, descriptions, hero heading *Your Claude and ChatGPT limits*, a *Works with* row (Claude · ChatGPT with the same marks), the hero's pill and the social preview's pill are a ChatGPT account's; FAQ *Which plans*. README / site / FAQ say whose trademarks they are and that they only identify the service. Replaces D94's "no OpenAI logo" and the pill's "ChatGPT ·" | Owner's request (2026-11-29): "put each company's logo, nicely, before the e-mail address, to tell them apart", and "update the website: it supports Claude and ChatGPT". A mark is recognised faster than a word and takes less room in the pill; it is what provider-switching tools do (CodexBar and others show the providers' icons). Using a product's mark to say which service an account is is nominative use; the "not affiliated" line and the trademark note stay next to it. The colours are the products' own, not the card's accent (which stays coral / periwinkle). Released as 1.7.1: 1.7.0's tag was pushed but its draft not published, and a pushed tag is never moved (D83) |
+| D98 | **Version 1.7.1** for the products' marks and the website (D97), on top of 1.7.0 (Phase 12) — the first version with ChatGPT published to users; 1.7.0's draft stays unpublished | Semantic Versioning: a fix of how 1.7.0 looks (two accounts of one e-mail looked alike) is a patch (as D73). A pushed tag is never moved or reused (D83), so 1.7.0 couldn't take the change; publishing only 1.7.1 gives users one update with everything. Settings as in D96 (going back to 1.6.0 closes the ChatGPT windows) |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -685,7 +686,7 @@ entries go below and keep numbering on.
   again** (Settings → General → Social preview). CLAUDE.md: summary, architecture, data flow, hard rule
   9, mock scenarios.
 - Electron book: a chapter on child processes and JSON-RPC over stdio (Phase 12), changelog, phase list.
-- Released as 1.7.0 in session 39 (D96).
+- Built as 1.7.0 in session 39 (D96); released as 1.7.1 in session 40 (D98).
 
 ### 2026-11-29 — Session 39: release 1.7.0
 
@@ -724,4 +725,10 @@ entries go below and keep numbering on.
 - README: intro (Claude and ChatGPT), the account bullet (marks), the ChatGPT section, the trademark
   note with the icon sources. CLAUDE.md: hard rule 8's note and the renderer line. `npm run check`
   238 / 238.
+- Commits `560375f fix(ui): tell Claude and ChatGPT accounts apart by their marks` and `ffd3ebd
+  docs(site): say the app shows Claude and ChatGPT limits` (staged by name). `/release`:
+  `release:check pre 1.7.1` all passed (suggested 1.7.1, patch); `npm run build`; `npm version 1.7.1
+  --no-git-tag-version`; D98; Phase 12 "released as 1.7.1"; release commit, `main` pushed, annotated tag
+  `v1.7.1` pushed by name. The owner publishes the 1.7.1 draft by hand; the 1.7.0 draft stays
+  unpublished (deleted only on the owner's word).
 
