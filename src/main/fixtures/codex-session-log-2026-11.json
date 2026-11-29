@@ -1,0 +1,43 @@
+{
+  "_comment": "Two lines of a Codex 0.171 session log (sessions/2026/11/28/rollout-….jsonl), joined with \\n by the tests: its session_meta (shortened; ids made up) and the token_count event that carries rate_limits, as written.",
+  "lines": [
+    {
+      "timestamp": "2026-11-28T09:43:41.512Z",
+      "type": "session_meta",
+      "payload": {
+        "account_scoped": true,
+        "creator_user_id": "user-00000000000000000000000c",
+        "creator_account_id": "00000000-0000-4000-8000-0000000000c1",
+        "session_id": "01a22189-fd2a-74e0-b5ba-000000000000",
+        "id": "01a22189-fd2a-74e0-b5ba-000000000000",
+        "timestamp": "2026-11-28T09:43:41.512Z",
+        "cwd": "D:\\example",
+        "originator": "codex_exec",
+        "cli_version": "0.171.0-alpha.13.2",
+        "source": "exec",
+        "model_provider": "openai",
+        "base_instructions": { "text": "(long text, left out)" }
+      }
+    },
+    {
+      "timestamp": "2026-11-28T09:43:53.966Z",
+      "ordinal": 12,
+      "type": "event_msg",
+      "payload": {
+        "type": "token_count",
+        "info": null,
+        "rate_limits": {
+          "limit_id": "codex",
+          "limit_name": null,
+          "primary": { "used_percent": 6.0, "window_minutes": 300, "resets_at": 1795876195 },
+          "secondary": { "used_percent": 17.0, "window_minutes": 10080, "resets_at": 1796287442 },
+          "credits": { "has_credits": false, "unlimited": false, "balance": "0" },
+          "individual_limit": null,
+          "spend_control_reached": null,
+          "plan_type": "plus",
+          "rate_limit_reached_type": null
+        }
+      }
+    }
+  ]
+}

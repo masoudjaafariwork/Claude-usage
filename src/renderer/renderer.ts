@@ -1,9 +1,10 @@
 // Renders the overlay from AppState pushed by the main process.
 // The DOM is rebuilt on every state change (it is tiny); bar and ring animations continue from the
 // previously rendered values, so updates glide instead of jumping.
-import type { AppState, BreakdownRow, LimitMeter, OverlayApi, SourceId, SpendInfo, StatusKind } from '../shared/types';
+import type { AppState, BreakdownRow, CreditsInfo, LimitMeter, OverlayApi, SourceId, SpendInfo, StatusKind, UsageSnapshot } from '../shared/types';
 import {
   claudeCodeAction,
+  codexAction,
   compactMeters,
   formatAgo,
   formatApprox,
@@ -12,6 +13,7 @@ import {
   initials,
   shortenEmail,
   type ClaudeCodeAction,
+  type CodexAction,
 } from '../shared/format';
 
 declare global {
@@ -25,7 +27,14 @@ const root = document.getElementById('app') as HTMLElement;
 const TICK_MS = 30_000;
 /** Categorical colors for the "this week by app" split. */
 const SPLIT_COLORS = ['#d97757', '#8e9bff', '#5cc8e0', '#d9b77e', '#c38fd9'];
-const SOURCE_NAMES: Record<SourceId, string> = { 'claude-code': 'Claude Code', 'claude-desktop': 'Claude Desktop' };
+const SOURCE_NAMES: Record<SourceId, string> = {
+  'claude-code': 'Claude Code',
+  'claude-desktop': 'Claude Desktop',
+  codex: 'Codex',
+  'codex-logs': 'Codex’s logs',
+};
+/** Sources that record samples now and then: the footer says when ("as of 14:02"), not "updated". */
+const SAMPLED: ReadonlySet<SourceId> = new Set(['claude-desktop', 'codex-logs']);
 
 let state: AppState | null = null;
 /** Last rendered percentage per meter id — the starting point of the next animation. */
@@ -64,6 +73,9 @@ const ICON_PATHS = {
   lock: ['M4.5 7.25h7a1 1 0 0 1 1 1v4.25a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1V8.25a1 1 0 0 1 1-1z', 'M5.75 7.25V5.5a2.25 2.25 0 0 1 4.5 0v1.75'],
   user: ['M8 8.25a2.75 2.75 0 1 0 0-5.5 2.75 2.75 0 0 0 0 5.5z', 'M3 13.5c.6-2.3 2.6-3.5 5-3.5s4.4 1.2 5 3.5'],
   close: ['M4.5 4.5l7 7', 'M11.5 4.5l-7 7'],
+  /** A banked reset (ChatGPT): a circular arrow around a spark. */
+  banked: ['M13.25 8A5.25 5.25 0 1 1 11.7 4.3', 'M13.25 2.75v2.5h-2.5', 'M8 5.75v4.5', 'M5.75 8h4.5'],
+  coin: ['M8 2.75a5.25 5.25 0 1 0 0 10.5 5.25 5.25 0 0 0 0-10.5z', 'M9.75 6.25c-.3-.6-.95-1-1.75-1-1 0-1.75.55-1.75 1.35 0 1.85 3.5.95 3.5 2.8 0 .8-.75 1.35-1.75 1.35-.8 0-1.45-.4-1.75-1', 'M8 4.25v1', 'M8 10.75v1'],
 } as const;
 
 type IconName = keyof typeof ICON_PATHS;
@@ -111,12 +123,11 @@ function hasReset(meter: LimitMeter, now: Date): boolean {
 }
 
 /** Two lines describing when a limit resets. Claude Desktop's history has no reset times. */
-function resetLines(meter: LimitMeter, now: Date, stale: boolean, fromDesktop: boolean): { main: string; sub: string } {
+function resetLines(meter: LimitMeter, now: Date, stale: boolean, fromDesktop: boolean, chatgpt = false): { main: string; sub: string } {
   if (fromDesktop) return { main: 'Reset time unknown', sub: 'Claude Desktop doesn’t record it' };
   if (!meter.resetsAt) {
-    return meter.group === 'session'
-      ? { main: 'No active session', sub: 'Starts with your next message' }
-      : { main: 'No reset scheduled', sub: '' };
+    if (meter.group !== 'session') return { main: 'No reset scheduled', sub: '' };
+    return chatgpt ? { main: 'No window running', sub: 'Starts with your next task' } : { main: 'No active session', sub: 'Starts with your next message' };
   }
   const at = new Date(meter.resetsAt);
   if (at.getTime() <= now.getTime()) {
@@ -203,7 +214,8 @@ interface AccountView {
 function accountView(st: AppState, maxEmail: number): AccountView | null {
   const snap = st.snapshot;
   if (!st.view.showAccount) return null;
-  const account = snap ? snap.account : st.selectedAccount;
+  // Codex's log records name no account; they only count for the one Codex last reported (Phase 12).
+  const account = snap ? (snap.account ?? (snap.source === 'codex-logs' ? st.selectedAccount : null)) : st.selectedAccount;
   if (!account) {
     // Desktop's own sign-in is never read (D26), so a sample of another org has no known account.
     if (snap?.source !== 'claude-desktop') return null;
@@ -242,9 +254,11 @@ function accountRow(st: AppState): HTMLElement | null {
 
 /** Compact pill: just the e-mail, small, on a line under the rings (nothing when it isn't known). */
 function compactAccountLine(st: AppState): HTMLElement | null {
-  const view = accountView(st, 32);
+  const chatgpt = st.provider === 'codex';
+  const view = accountView(st, chatgpt ? 24 : 32);
   if (!view?.main) return null;
-  const line = h('div', 'compact-account', view.main);
+  // A ChatGPT pill names its product: next to a Claude pill of the same e-mail the two look alike (Phase 12).
+  const line = h('div', 'compact-account', chatgpt ? h('span', 'product', 'ChatGPT') : null, chatgpt ? ' · ' : null, view.main);
   line.title = view.tooltip;
   return line;
 }
@@ -267,11 +281,19 @@ function refreshButton(st: AppState): HTMLButtonElement {
   return refresh;
 }
 
+/** The card's title: Claude's, or ChatGPT's for a ChatGPT window (Phase 12), with what it counts as a tooltip. */
+function title(st: AppState): HTMLElement {
+  if (st.provider !== 'codex') return h('span', 'title', 'Claude Usage');
+  const el = h('span', 'title', 'ChatGPT Usage');
+  el.title = 'Your ChatGPT plan’s Codex limits — shared by Codex, ChatGPT Work, ChatGPT for Excel and Workspace Agents. The same numbers as chatgpt.com/codex/settings/usage.';
+  return el;
+}
+
 function header(st: AppState): HTMLElement {
   return h(
     'header',
     'head',
-    h('div', 'brand', logo(), h('span', 'title', 'Claude Usage'), st.snapshot?.plan ? h('span', 'plan', st.snapshot.plan) : null),
+    h('div', 'brand', logo(), title(st), st.snapshot?.plan ? h('span', 'plan', st.snapshot.plan) : null),
     st.view.locked
       ? lockBadge(st)
       : h(
@@ -286,7 +308,7 @@ function header(st: AppState): HTMLElement {
 }
 
 function hero(st: AppState, meter: LimitMeter, now: Date, stale: boolean, fromDesktop: boolean): HTMLElement {
-  const { main, sub } = resetLines(meter, now, stale, fromDesktop);
+  const { main, sub } = resetLines(meter, now, stale, fromDesktop, st.provider === 'codex');
   const ringBox = h('div', 'ring', ring(meter, 76, 8), h('div', 'ring-value', h('span', 'num', pct(meter.percent), h('small', null, '%'))));
   return h(
     'section',
@@ -304,7 +326,7 @@ function hero(st: AppState, meter: LimitMeter, now: Date, stale: boolean, fromDe
 }
 
 function meterRow(st: AppState, meter: LimitMeter, now: Date, stale: boolean, fromDesktop: boolean): HTMLElement {
-  const { main, sub } = resetLines(meter, now, stale, fromDesktop);
+  const { main, sub } = resetLines(meter, now, stale, fromDesktop, st.provider === 'codex');
   const line = fromDesktop ? main : [main, sub.replace(/^at /, '')].filter(Boolean).join(' · ');
   return h(
     'div',
@@ -356,6 +378,43 @@ function spendRow(spend: SpendInfo): HTMLElement {
   );
 }
 
+/** "1,240" from Codex's balance string; null when it isn't a number. */
+function creditsAmount(credits: CreditsInfo): string | null {
+  const value = Number(credits.balance);
+  return credits.balance !== null && Number.isFinite(value) ? value.toLocaleString('en-US', { maximumFractionDigits: 2 }) : null;
+}
+
+/**
+ * ChatGPT extras (Phase 12) under the limits: a workspace notice when included usage stopped for
+ * a workspace reason, the credits left, and banked resets — a full reset of the 5-hour and weekly
+ * limits that the user can redeem in ChatGPT (the overlay never redeems one).
+ */
+function chatgptExtras(snap: UsageSnapshot): HTMLElement | null {
+  const lines: HTMLElement[] = [];
+  const line = (name: IconName, className: string, text: Child, tooltip: string) => {
+    const el = h('div', `extra ${className}`, icon(name), h('span', null, text));
+    el.title = tooltip;
+    lines.push(el);
+  };
+  if (snap.notice) line('alert', 'extra-notice', snap.notice, 'Included usage stopped for your workspace. Its owner can add credits or raise the limit.');
+  if (snap.credits) {
+    const amount = creditsAmount(snap.credits);
+    const text = snap.credits.unlimited ? 'Unlimited credits' : amount !== null ? h('span', null, h('b', null, amount), ' credits left') : 'Credits available';
+    line('coin', 'extra-credits', text, 'ChatGPT credits keep Codex going once the plan’s limits are reached.');
+  }
+  const banked = snap.bankedResets ?? 0;
+  if (banked > 0) {
+    const atLimit = snap.meters.some((m) => m.percent >= 100);
+    line(
+      'banked',
+      `extra-banked${atLimit ? ' ready' : ''}`,
+      h('span', null, h('b', null, String(banked)), ` banked reset${banked === 1 ? '' : 's'}`, atLimit ? ' — use one in ChatGPT' : ''),
+      'A banked reset refreshes your 5-hour and weekly limits at once. Use it in ChatGPT → Settings → Usage (chatgpt.com/codex/settings/usage). Claude Usage never uses one for you.',
+    );
+  }
+  return lines.length > 0 ? h('section', 'section extras', ...lines) : null;
+}
+
 interface BannerSpec {
   tone: 'warn' | 'crit';
   icon: IconName;
@@ -381,7 +440,45 @@ function retryText(st: AppState, now: Date): string {
   return Number.isNaN(next) ? 'Retrying automatically.' : `Retrying in ${formatDuration(Math.max(0, next - now.getTime()))}.`;
 }
 
+/** ChatGPT through the user's own Codex (Phase 12): its sign-in, or where to get it. */
+const CODEX_ACTIONS: Record<CodexAction, { label: string; run: () => void }> = {
+  'sign-in': { label: 'Sign in', run: () => api.signIn() },
+  get: { label: 'Get Codex', run: () => api.getCodex() },
+};
+const CODEX_SIGNING_IN = 'Finish signing in to ChatGPT in your browser — Codex keeps the sign-in, the overlay picks it up by itself.';
+
+/** The banners of a ChatGPT window. */
+function codexBannerSpec(st: AppState, now: Date): BannerSpec | null {
+  const next = codexAction(st.status, st.codex);
+  const action = next ? CODEX_ACTIONS[next] : undefined;
+  const key = (title: string, body: string): BannerSpec => ({ tone: 'warn', icon: 'key', title, body: [st.codex.signingIn ? CODEX_SIGNING_IN : body], action });
+  const specs: Partial<Record<StatusKind, () => BannerSpec>> = {
+    'no-credentials': () => {
+      if (!st.codex.installed) {
+        return key('Codex isn’t installed', 'Claude Usage reads your ChatGPT limits through Codex, OpenAI’s coding agent. Get it, then sign in with ChatGPT.');
+      }
+      if (st.status.reason === 'api-key') return key('Codex uses an API key', 'Plan limits come with a ChatGPT sign-in. Sign in with your ChatGPT account through your browser.');
+      return key(
+        st.addedAccount ? 'This ChatGPT account isn’t signed in' : 'Not signed in to ChatGPT',
+        'Sign in with your ChatGPT account through your browser — Codex keeps the sign-in.',
+      );
+    },
+    'token-expired': () => key('Sign in again', 'Codex’s ChatGPT sign-in has ended and couldn’t be renewed. Sign in again through your browser.'),
+    'desktop-unavailable': () => ({
+      tone: 'warn',
+      icon: 'clock',
+      title: 'No recent limits in Codex’s logs',
+      body: [st.status.message ?? 'Codex records your limits while you use it.'],
+    }),
+    'rate-limited': () => ({ tone: 'warn', icon: 'clock', title: 'ChatGPT is rate-limiting', body: [retryText(st, now)] }),
+    'network-error': () => ({ tone: 'warn', icon: 'offline', title: 'Can’t reach OpenAI', body: [`Check your connection or VPN. ${retryText(st, now)}`] }),
+    error: () => ({ tone: 'crit', icon: 'alert', title: 'Something went wrong', body: [st.status.message ?? retryText(st, now)] }),
+  };
+  return specs[st.status.kind]?.() ?? null;
+}
+
 function bannerSpec(st: AppState, now: Date): BannerSpec | null {
+  if (st.provider === 'codex') return codexBannerSpec(st, now);
   // Claude Desktop only helps the account it is signed in to; an added folder's, as a rule, not (D51).
   const desktopHint = st.sourceMode === 'auto' && !st.addedAccount;
   const { claudeCode } = st;
@@ -485,8 +582,8 @@ function footerText(st: AppState, now: Date): string {
   if (st.refreshing) return `Updating… · last ${formatAgo(fetchedAt, now)}`;
   const via = `via ${SOURCE_NAMES[snap.source]}`;
   if (isStale(st)) return `Last updated ${formatAgo(fetchedAt, now)} · ${via}`;
-  // Desktop samples are up to ~20 min old by design: say when, not just "updated".
-  if (snap.source === 'claude-desktop') return `${via} · as of ${formatClock(fetchedAt, now)}`;
+  // Desktop samples are up to ~20 min old by design, Codex's log records as old as the last turn: say when, not just "updated".
+  if (SAMPLED.has(snap.source)) return `${via} · as of ${formatClock(fetchedAt, now)}`;
   return `Updated ${formatAgo(fetchedAt, now)} · ${via}`;
 }
 
@@ -501,9 +598,14 @@ function skeleton(): HTMLElement {
 
 // ---- Views --------------------------------------------------------------------------------------
 
+/** The card's class: stale data, and the provider's accent (ChatGPT windows, Phase 12). */
+function cardClass(st: AppState, extra = ''): string {
+  return `card${extra}${isStale(st) ? ' stale' : ''}${st.provider === 'codex' ? ' provider-codex' : ''}`;
+}
+
 function expandedView(st: AppState, now: Date): HTMLElement {
   const stale = isStale(st);
-  const card = h('div', `card${stale ? ' stale' : ''}`, header(st), accountRow(st));
+  const card = h('div', cardClass(st), header(st), accountRow(st));
   const snap = st.snapshot;
   if (snap) {
     const fromDesktop = snap.source === 'claude-desktop';
@@ -513,6 +615,8 @@ function expandedView(st: AppState, now: Date): HTMLElement {
     if (others.length > 0) card.append(h('section', 'section meters', ...others.map((m) => meterRow(st, m, now, stale, fromDesktop))));
     if (snap.breakdown.length > 0) card.append(breakdown(snap.breakdown));
     if (snap.spend?.enabled) card.append(spendRow(snap.spend));
+    const extras = chatgptExtras(snap);
+    if (extras) card.append(extras);
   } else if (st.status.kind === 'loading') {
     card.append(skeleton());
   }
@@ -523,6 +627,18 @@ function expandedView(st: AppState, now: Date): HTMLElement {
 }
 
 function compactStatusText(st: AppState): string {
+  if (st.provider === 'codex') {
+    const codexTexts: Partial<Record<StatusKind, string>> = {
+      loading: 'Loading…',
+      'no-credentials': !st.codex.installed ? 'No Codex' : st.codex.signingIn ? 'Signing in…' : 'Not signed in',
+      'token-expired': 'Sign in again',
+      'desktop-unavailable': 'No Codex logs',
+      'rate-limited': 'Rate limited',
+      'network-error': 'Offline',
+      error: 'Error',
+    };
+    return codexTexts[st.status.kind] ?? '';
+  }
   const next = claudeCodeAction(st.status, st.claudeCode);
   const texts: Partial<Record<StatusKind, string>> = {
     loading: 'Loading…',
@@ -577,7 +693,7 @@ function compactView(st: AppState): HTMLElement {
     ),
   );
   const account = compactAccountLine(st);
-  const card = h('div', `card compact${isStale(st) ? ' stale' : ''}${account ? ' with-account' : ''}`, row, account);
+  const card = h('div', cardClass(st, ` compact${account ? ' with-account' : ''}`), row, account);
   card.title = st.status.message ?? '';
   return card;
 }

@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Claude Usage — your Claude plan limits, always on top</title>
-<meta name="description" content="Free, open-source desktop overlay for Windows, macOS and Linux that shows your Claude plan usage limits: the 5-hour session, weekly and per-model limits with reset countdowns, a pace forecast and alerts. Reads Claude Code's sign-in read-only — no claude.ai login, no telemetry.">
+<meta name="description" content="Free, open-source desktop overlay for Windows, macOS and Linux that shows your Claude plan usage limits — and your ChatGPT plan's Codex limits too: the 5-hour session, weekly and per-model limits with reset countdowns, a pace forecast and alerts. Reads Claude Code's sign-in read-only — no login of its own, no telemetry.">
 <link rel="canonical" href="{{siteUrl}}">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
@@ -32,7 +32,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Claude Usage",
-  "description": "Always-on-top desktop overlay that shows your Claude plan usage limits: the 5-hour session, weekly and per-model limits with reset countdowns, pace forecast and alerts.",
+  "description": "Always-on-top desktop overlay that shows your Claude plan usage limits — and your ChatGPT plan's Codex limits: the 5-hour session, weekly and per-model limits with reset countdowns, pace forecast and alerts.",
   "url": "{{siteUrl}}",
   "image": "{{siteUrl}}images/social-preview.png",
   "applicationCategory": "UtilitiesApplication",
@@ -82,6 +82,7 @@
       <p class="lead">
         Claude Usage is a small always-on-top overlay that shows your current session, weekly and per-model
         limits — the same numbers as Claude’s <em>Settings → Usage</em> page — and keeps them fresh while you work.
+        Use ChatGPT too? Its Codex limits get a card of their own.
       </p>
       <div class="cta">
         <a class="btn btn-primary js-download" href="#download" data-version="{{version}}">
@@ -103,7 +104,7 @@
       </p>
       <ul class="trust" aria-label="In short">
         <li>Read-only</li>
-        <li>No claude.ai login</li>
+        <li>No login of its own</li>
         <li>No telemetry</li>
         <li>MIT licence</li>
       </ul>
@@ -234,14 +235,14 @@
         <p>Several Claude accounts? Give each one a window of its own and see them all at once, or switch in one window.</p>
       </li>
       <li class="feature">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 3 3m-6 0 2 2"/></svg>
-        <h3>One-button sign-in</h3>
-        <p><em>Sign in</em> lets your own Claude Code sign in through your browser. Not installed yet? <em>Install Claude Code</em> runs Anthropic’s installer.</p>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="7"/><circle cx="15" cy="12" r="7" class="faint"/></svg>
+        <h3>ChatGPT limits too</h3>
+        <p>Your ChatGPT plan’s 5-hour and weekly Codex limits, per-model limits and banked resets — in a card of its own, read through your own Codex.</p>
       </li>
       <li class="feature">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12A8 8 0 0 1 18.3 7.1"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/></svg>
-        <h3>Keeps the sign-in fresh</h3>
-        <p>When Claude Code’s sign-in expires after hours without use, the overlay lets Claude Code renew it in the background.</p>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 3 3m-6 0 2 2"/></svg>
+        <h3>One-button sign-in, kept fresh</h3>
+        <p><em>Sign in</em> lets your own Claude Code — or Codex, for ChatGPT — sign in through your browser; <em>Install Claude Code</em> runs Anthropic’s installer. An expired Claude Code sign-in is renewed in the background.</p>
       </li>
       <li class="feature">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0"/><path d="M12 19h.01"/></svg>
@@ -287,6 +288,17 @@
         <figcaption><b>A window per account</b> Each with its own numbers, e-mail and warnings; close any one on its own.</figcaption>
       </figure>
       <figure class="shot">
+        <img src="images/card-chatgpt.png" {{dims:images/card-chatgpt.png}} loading="lazy" alt="The ChatGPT card: 5-hour limit at 41 % with a pace forecast, the weekly limit at 58 %, a per-model limit and one banked reset.">
+        <figcaption><b>ChatGPT, too</b> Your ChatGPT plan’s Codex limits, read by your own Codex — with per-model limits and banked resets.</figcaption>
+      </figure>
+      <figure class="shot">
+        <div class="shot-stack">
+          <img src="images/pill-claude-chatgpt.png" {{dims:images/pill-claude-chatgpt.png}} loading="lazy" alt="Claude’s pill: session 23 %, week 52 %, one model 37 %.">
+          <img src="images/pill-claude-chatgpt-2.png" {{dims:images/pill-claude-chatgpt-2.png}} loading="lazy" alt="ChatGPT’s pill: 5 hours 18 %, week 46 %.">
+        </div>
+        <figcaption><b>Side by side</b> Claude and ChatGPT in windows of their own, each with its own alerts.</figcaption>
+      </figure>
+      <figure class="shot">
         <img src="images/card-renewing.png" {{dims:images/card-renewing.png}} loading="lazy" alt="Card with the banner “Renewing sign-in… Claude Code is renewing its sign-in in the background — no need to open it.”">
         <figcaption><b>Renewing the sign-in</b> Your Claude Code renews its own sign-in in the background; fresh numbers follow.</figcaption>
       </figure>
@@ -319,7 +331,8 @@
       <ul class="checks">
         <li><b>Read-only.</b> It reads the sign-in Claude Code already keeps on your computer and never changes or refreshes it — refreshing would sign Claude Code out.</li>
         <li><b>One destination.</b> That token goes only to <code>api.anthropic.com</code>, in the same usage request Claude Code’s own <code>/usage</code> makes. The only other request is the update check on github.com.</li>
-        <li><b>No login of its own.</b> No claude.ai password, cookies or session tokens — Anthropic doesn’t allow third-party apps to ask for them. Signing in is always your own Claude Code, in your own browser.</li>
+        <li><b>ChatGPT through your own Codex.</b> For a ChatGPT card the app starts your Codex hidden for a moment and asks it for your limits; Codex asks OpenAI with its own sign-in. The app never reads that sign-in, never sees a ChatGPT token and sends no prompt.</li>
+        <li><b>No login of its own.</b> No claude.ai or ChatGPT password, cookies or session tokens — Anthropic doesn’t allow third-party apps to ask for them. Signing in is always your own Claude Code or Codex, in your own browser.</li>
         <li><b>No telemetry.</b> No analytics, no accounts, no servers of ours. The diagnostic log removes tokens and e-mail addresses before anything is written.</li>
         <li><b>Open source.</b> MIT-licensed; the code and the build workflow that makes the installers are on GitHub.</li>
       </ul>
@@ -328,14 +341,18 @@
       <figcaption id="flow-caption" class="flow-caption">Everything the app reads and every request it makes</figcaption>
       <div class="flow-zone">
         <span class="flow-zone-label">Your computer</span>
-        <div class="flow-row">
+        <div class="flow-row flow-row-3">
           <div class="flow-box">
-            <b>Claude Code’s sign-in</b>
-            <span><code>~/.claude</code> or the macOS Keychain</span>
+            <b>Claude Code</b>
+            <span>its sign-in: <code>~/.claude</code> or the macOS Keychain</span>
           </div>
           <div class="flow-box flow-box-muted">
             <b>Claude desktop app</b>
             <span>its usage history file (backup)</span>
+          </div>
+          <div class="flow-box flow-box-muted">
+            <b>Your Codex</b>
+            <span>for ChatGPT: run hidden; its session logs (backup)</span>
           </div>
         </div>
         <div class="flow-link"><span>read-only</span></div>
@@ -344,10 +361,14 @@
           <b>Claude Usage</b>
         </div>
       </div>
-      <div class="flow-row flow-out">
+      <div class="flow-row flow-out flow-row-3">
         <div class="flow-leg">
           <div class="flow-link"><span>usage · every 3 min</span></div>
           <div class="flow-box"><b>api.anthropic.com</b><span>the usage numbers</span></div>
+        </div>
+        <div class="flow-leg">
+          <div class="flow-link"><span>asked by your Codex</span></div>
+          <div class="flow-box"><b>chatgpt.com</b><span>your ChatGPT limits</span></div>
         </div>
         <div class="flow-leg">
           <div class="flow-link"><span>updates · every 6 h</span></div>
@@ -387,6 +408,7 @@
           <li>A <b>Claude Pro, Max, Team or Enterprise</b> plan — the plans with Claude Code.</li>
           <li><b>Claude Code</b>: the <code>claude</code> command, or the Claude Code extension for VS Code, Cursor, Windsurf or VSCodium. Not installed? The overlay installs it for you.</li>
           <li>Or the <b>Claude desktop app</b> (Windows, macOS), running: rougher numbers, up to ~20 minutes old, without reset times.</li>
+          <li>For your <b>ChatGPT limits</b>: a ChatGPT plan and <b>Codex</b> — the Codex app, the <code>codex</code> command or the Codex extension for VS Code. Not signed in yet? The card’s <em>Sign in</em> opens ChatGPT in your browser.</li>
         </ul>
       </div>
       <div class="panel">
@@ -506,7 +528,12 @@
     <div class="faq">
       <details>
         <summary>Is this an official Anthropic app?</summary>
-        <p>No. Claude Usage is an independent open-source project, not affiliated with or endorsed by Anthropic. It shows the same usage numbers Claude’s own apps show; the endpoint it reads them from isn’t a public API and can change without notice.</p>
+        <p>No. Claude Usage is an independent open-source project, not affiliated with or endorsed by Anthropic or OpenAI. It shows the same usage numbers Claude’s own apps show; the endpoint it reads them from isn’t a public API and can change without notice.</p>
+      </details>
+      <details>
+        <summary>Can it show my ChatGPT limits too?</summary>
+        <p>Yes — menu → <em>Show ChatGPT usage</em> opens a card of their own. It shows your ChatGPT plan’s Codex limits: the 5-hour and weekly windows (shared by Codex, ChatGPT Work, ChatGPT for Excel and Workspace Agents), per-model limits, credits and banked resets — the same numbers as <code>chatgpt.com/codex/settings/usage</code>. Regular ChatGPT chats aren’t part of these limits, so they aren’t shown.</p>
+        <p>The app reads them through your own Codex (the Codex app, the <code>codex</code> command or the VS Code extension): it starts Codex hidden for a moment, and Codex asks OpenAI with its own sign-in. Not signed in? <em>Sign in</em> opens ChatGPT’s sign-in page in your browser, and Codex keeps the sign-in. Several ChatGPT accounts work like several Claude accounts.</p>
       </details>
       <details>
         <summary>Which Claude plans does it work with?</summary>
@@ -527,7 +554,7 @@
       </details>
       <details>
         <summary>What leaves my computer?</summary>
-        <p>Your Claude Code token, in the usage request to <code>api.anthropic.com</code>, and an update check on github.com every 6 hours, which sends nothing about you. Nothing else: no analytics, no crash reports, no servers of ours. This website doesn’t track you either — no cookies, no analytics, no third-party requests.</p>
+        <p>Your Claude Code token, in the usage request to <code>api.anthropic.com</code>, and an update check on github.com every 6 hours, which sends nothing about you. With a ChatGPT card, your own Codex asks OpenAI for your limits with its own sign-in — the app itself sends nothing there. Nothing else: no analytics, no crash reports, no servers of ours. This website doesn’t track you either — no cookies, no analytics, no third-party requests.</p>
       </details>
       <details>
         <summary>Why does Windows or macOS warn me when I open it?</summary>

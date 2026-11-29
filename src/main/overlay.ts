@@ -6,11 +6,12 @@
 // global and lives in main.ts, which reaches the windows through this class.
 import { screen, shell, type BrowserWindow, type Display, type Rectangle } from 'electron';
 import type { ChildProcess } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { watch, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AccountInfo, AppState, ClaudeCodeView, SourceId, UsageSnapshot } from '../shared/types';
+import type { AccountInfo, AppState, ClaudeCodeView, CodexView, Provider, SourceId, SourceMode, Status, UsageSnapshot } from '../shared/types';
 import { accountLogName, type ClaudeCodeLocation } from './claude-accounts';
+import { CODEX_AUTH_FILE, codexDirOf, codexLogName, providerOf } from './codex-accounts';
 import { gatherLaunchFacts, planClaudeCodeLaunch, runLaunchPlan } from './claude-code-launcher';
 import { RenewalSchedule, type RenewalResult } from './claude-code-renewal';
 import { watchFileInDirs } from './file-watch';
@@ -21,7 +22,7 @@ import { UsageHistory, type HistoryPoint } from './pace';
 import { AttemptBudget, describeProcessGone, isCleanExit } from './recovery-core';
 import { DEFAULT_WINDOW, stepScale, type SettingsStore, type WindowSettings } from './settings';
 import { loadSnapshot, saveSnapshot } from './snapshot-cache';
-import { UsageService } from './usage-service';
+import { AUTO_ORDER, CODEX_AUTO_ORDER, UsageService } from './usage-service';
 import type { UsageSource } from './usage-source';
 import type { VirtualDesktops } from './virtual-desktops';
 import { desktopLogName, type DesktopSet } from './virtual-desktops-core';
@@ -36,7 +37,12 @@ export interface OverlayHost {
   /** Screenshot run: no hover, no notifications, no window rebuilds. */
   readonly screenshot: boolean;
   readonly home: string;
+  /** Where a Claude Code account's sign-in lives (only meaningful for Claude accounts). */
   locationOf(account: string | null): ClaudeCodeLocation;
+  /** The Codex folder (CODEX_HOME) of a ChatGPT account key (Phase 12). */
+  codexHomeOf(account: string): string;
+  /** A Codex the overlay can run was found (Phase 12): the card offers Sign in, else Get Codex. */
+  codexInstalled(): boolean;
   /** The account's own file (cached snapshot, pace history, notification records); null = memory only (mock runs). */
   accountFile(account: string | null, name: string): string | null;
   /** The account as its `.claude.json` says: shown on the card before any data. */
@@ -78,10 +84,13 @@ export interface OverlayHost {
 }
 
 export interface OverlaySetup {
-  /** The account to show: an added config folder, or null for the default one. */
+  /** The account to show: a Claude Code config folder or null for the default one, or a ChatGPT account key (`codex:…`). */
   account: string | null;
-  /** The account's sources; they read the overlay's current location, which a switch changes. */
-  sources(overlay: Overlay): Record<SourceId, UsageSource>;
+  /**
+   * The window's sources — Claude's and Codex's; they read the overlay's current account, which a
+   * switch changes (also from Claude to ChatGPT and back), and the service uses the account's own.
+   */
+  sources(overlay: Overlay): Partial<Record<SourceId, UsageSource>>;
   initialSnapshot: UsageSnapshot | null;
   /** History to start with when the account's history lives only in memory (mock runs). */
   initialHistory?: HistoryPoint[];
@@ -89,8 +98,15 @@ export interface OverlaySetup {
   show: boolean;
 }
 
+/** Auto with nothing set up: what a card says (usage-service.ts → autoStatus). */
+const CLAUDE_NOT_SET_UP: Status = { kind: 'no-credentials', message: 'Sign in to Claude Code, or open the Claude desktop app.' };
+const CODEX_NOT_SET_UP: Status = { kind: 'no-credentials', message: 'Sign in with your ChatGPT account through Codex to see its limits.' };
+
 export class Overlay {
-  /** The account shown: an added config folder, or null for the default one. Its key in `settings.windows`. */
+  /**
+   * The account shown — a Claude Code config folder or null for the default one, or a ChatGPT account
+   * (`codex:default` / `codex:<folder>`, Phase 12). Its key in `settings.windows`.
+   */
   account: string | null;
   /** Where that account's sign-in lives. */
   location: ClaudeCodeLocation;
@@ -119,6 +135,10 @@ export class Overlay {
   private noUsageRuns = 0;
   /** A sign-in terminal is open for this account: its files are checked every 2 s (watchSignIn). */
   private signInTimer: NodeJS.Timeout | null = null;
+  /** Codex's ChatGPT sign-in is open in the browser for this account (Phase 12; main.ts runs it). */
+  private codexSigningIn = false;
+  /** Stops watching Codex's session logs (ChatGPT windows). */
+  private stopWatchingLogs: () => void = () => {};
   /** False until the renderer's first size report has fitted (and shown) the current window. */
   private shown = false;
   /** Whether that first fit shows the window. */
@@ -147,7 +167,10 @@ export class Overlay {
     this.service = new UsageService(
       {
         sources: setup.sources(this),
-        mode: () => settings.get().source,
+        mode: () => this.sourceMode,
+        autoOrder: () => (this.provider === 'codex' ? CODEX_AUTO_ORDER : AUTO_ORDER),
+        serviceName: () => (this.provider === 'codex' ? 'OpenAI' : 'Anthropic'),
+        notSetUp: () => (this.provider === 'codex' ? CODEX_NOT_SET_UP : CLAUDE_NOT_SET_UP),
         intervalSec: () => settings.get().refreshIntervalSec,
         log: (level, line) => host.log.write(level, `[${this.logName}] ${line}`),
       },
@@ -157,6 +180,7 @@ export class Overlay {
     this.history = new UsageHistory(host.accountFile(setup.account, 'usage-history.json'), setup.initialHistory);
     this.notifier = new Notifier({ file: host.accountFile(setup.account, 'notifications.json'), onClick: () => host.reveal(this), log: host.log.write });
     this.stopWatchingCredentials = this.watchCredentials();
+    this.stopWatchingLogs = this.watchCodexLogs();
     this.showWhenFitted = setup.show;
     const created = createOverlayWindow(settings.get(), this.view.position, host.otherBounds(this));
     this.win = created.win;
@@ -182,7 +206,23 @@ export class Overlay {
 
   /** How the log names this window's account (no folder paths). */
   get logName(): string {
-    return accountLogName(this.account, process.platform);
+    return this.account !== null && this.provider === 'codex' ? codexLogName(this.account, process.platform) : accountLogName(this.account, process.platform);
+  }
+
+  /** Claude or ChatGPT (Phase 12), from the account key. */
+  get provider(): Provider {
+    return providerOf(this.account);
+  }
+
+  /** The Codex folder of a ChatGPT window (CODEX_HOME); null for a Claude window. */
+  get codexHome(): string | null {
+    return this.account !== null && this.provider === 'codex' ? this.host.codexHomeOf(this.account) : null;
+  }
+
+  /** The source mode of this window's provider. */
+  get sourceMode(): SourceMode {
+    const current = this.host.settings.get();
+    return this.provider === 'codex' ? current.codexSource : current.source;
   }
 
   /** This window's own settings: position and view. */
@@ -214,10 +254,12 @@ export class Overlay {
         unlockShortcut: host.unlockShortcut(),
         showAccount: current.showAccount,
       },
-      sourceMode: current.source,
+      provider: this.provider,
+      sourceMode: this.sourceMode,
       selectedAccount: host.accountInfo(this.account),
-      addedAccount: this.account !== null,
+      addedAccount: this.account !== null && (this.provider === 'claude' || codexDirOf(this.account) !== null),
       claudeCode: this.claudeCodeView(),
+      codex: this.codexView(),
       canClose: host.canClose(),
       updateReady: host.updateReady(),
       forecast: service.status.kind === 'ok' ? this.forecast : {},
@@ -245,6 +287,9 @@ export class Overlay {
     this.location = this.host.locationOf(account);
     this.stopWatchingCredentials();
     this.stopWatchingCredentials = this.watchCredentials();
+    this.stopWatchingLogs();
+    this.stopWatchingLogs = this.watchCodexLogs();
+    this.codexSigningIn = false;
     this.history = new UsageHistory(this.host.accountFile(account, 'usage-history.json'));
     this.forecast = {};
     this.notifier.useRecords(this.host.accountFile(account, 'notifications.json'));
@@ -255,7 +300,7 @@ export class Overlay {
     this.signInEnded = false;
     this.noUsageRuns = 0;
     this.stopSignInWatch();
-    this.host.log.info(`[${before}] Claude Code account → ${this.logName}`);
+    this.host.log.info(`[${before}] Account → ${this.logName}`);
     const cache = this.host.accountFile(account, 'last-usage.json');
     this.service.accountChanged(cache ? loadSnapshot(cache) : null);
   }
@@ -275,10 +320,40 @@ export class Overlay {
     );
   }
 
-  /** Claude Code rewrites its credentials file when it renews its token: recover in seconds, not 60 s. */
+  /**
+   * Claude Code rewrites its credentials file when it renews its token: recover in seconds, not 60 s.
+   * A ChatGPT window watches Codex's `auth.json` the same way — only that it changed (a sign-in or
+   * sign-out in Codex), never what is in it.
+   */
   private watchCredentials(): () => void {
     if (this.host.mock) return () => {};
+    const codexHome = this.codexHome;
+    if (codexHome !== null) return watchFileInDirs([codexHome], CODEX_AUTH_FILE, () => this.credentialsChanged());
     return watchFileInDirs([this.location.dir], '.credentials.json', () => this.credentialsChanged());
+  }
+
+  /**
+   * Codex writes the limits into its session logs while the user works with it: the logs source reads
+   * them again at once when it is (or may become) the source. Folder events only; nothing is read here.
+   */
+  private watchCodexLogs(): () => void {
+    const codexHome = this.codexHome;
+    if (this.host.mock || codexHome === null) return () => {};
+    let timer: NodeJS.Timeout | null = null;
+    try {
+      const watcher = watch(join(codexHome, 'sessions'), { recursive: true, persistent: false }, (_event, name) => {
+        if (name && !String(name).endsWith('.jsonl')) return;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => this.service.localDataChanged('codex-logs'), 2000);
+      });
+      watcher.on('error', () => watcher.close());
+      return () => {
+        if (timer) clearTimeout(timer);
+        watcher.close();
+      };
+    } catch {
+      return () => {}; // no sessions folder yet (Codex never ran here): polls still read it
+    }
   }
 
   /** Claude Code renewed, signed in or signed out this account. */
@@ -291,12 +366,29 @@ export class Overlay {
   // --- Sign-in through Claude Code (Phase 8) ---------------------------------------------------------
 
   private claudeCodeView(): ClaudeCodeView {
+    const claude = this.provider === 'claude';
     return {
-      installed: this.host.claudeCodeInstalled(),
+      installed: claude && this.host.claudeCodeInstalled(),
       renewing: this.renewing,
       signInEnded: this.signInEnded,
       signingIn: this.signInTimer !== null,
     };
+  }
+
+  private codexView(): CodexView {
+    return { installed: this.provider === 'codex' && this.host.codexInstalled(), signingIn: this.codexSigningIn };
+  }
+
+  /**
+   * Codex's ChatGPT sign-in for this account opened in the browser (true) or ended (false; main.ts
+   * runs it, codex-app-server.ts). Afterwards Codex's sign-in file has changed: look again at once.
+   */
+  setCodexSigningIn(on: boolean): void {
+    if (this.codexSigningIn === on) return;
+    this.codexSigningIn = on;
+    if (!on) this.credentialsChanged();
+    this.send();
+    this.host.changed();
   }
 
   /**
@@ -358,6 +450,7 @@ export class Overlay {
    */
   maybeRenew(): void {
     const { service } = this;
+    if (this.provider !== 'claude') return; // Codex renews its own sign-in whenever it runs (Phase 12)
     const claudeCode = service.status.kind === 'token-expired' ? service.status : service.unavailable['claude-code'];
     const renewable = claudeCode?.kind === 'token-expired' && (claudeCode.reason === 'expired' || claudeCode.reason === 'rejected');
     if (!renewable || this.renewCall || this.signInEnded || this.disposed || !this.renewal.due(Date.now())) return;
@@ -406,7 +499,13 @@ export class Overlay {
       this.forecast = this.history.forecasts(snapshot.meters);
       if (!this.host.screenshot) {
         const { notifyAt, notifyReset } = this.host.settings.get();
-        this.notifier.check(snapshot, { thresholds: notifyAt, reset: notifyReset }, this.forecast, this.host.notificationLabel(this.account));
+        this.notifier.check(
+          snapshot,
+          { thresholds: notifyAt, reset: notifyReset },
+          this.forecast,
+          this.host.notificationLabel(this.account),
+          this.provider === 'codex' ? 'ChatGPT' : null,
+        );
       }
       const cache = this.host.accountFile(this.account, 'last-usage.json');
       if (cache) saveSnapshot(cache, snapshot);
@@ -753,6 +852,7 @@ export class Overlay {
   /** Stops polling and watching (quit, close). */
   stop(): void {
     this.stopWatchingCredentials();
+    this.stopWatchingLogs();
     if (this.signInTimer) clearInterval(this.signInTimer);
     this.signInTimer = null;
     this.hover.setActive(false);

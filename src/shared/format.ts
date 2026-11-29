@@ -1,6 +1,6 @@
 // Pure time/text formatting helpers (unit-tested in format.test.ts). Used by the renderer and by the
 // main process (notification text), so no DOM and no Node APIs here.
-import type { ClaudeCodeView, LimitMeter, Status } from './types';
+import type { ClaudeCodeView, CodexView, LimitMeter, Status } from './types';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -56,9 +56,24 @@ export function compactMeters(meters: readonly LimitMeter[], hidden: readonly st
   const session = meters.find((m) => m.group === 'session');
   const weekly = meters.filter((m) => m.group === 'weekly' && !hidden.includes(m.id));
   return [
-    ...(session ? [{ meter: session, label: 'Session' }] : []),
-    ...weekly.map((meter) => ({ meter, label: meter.id === 'weekly_all' ? 'Week' : meter.label.replace(/^Weekly · /, '') })),
+    ...(session ? [{ meter: session, label: session.short ?? 'Session' }] : []),
+    ...weekly.map((meter) => ({ meter, label: meter.short ?? (meter.id === 'weekly_all' ? 'Week' : meter.label.replace(/^Weekly · /, '')) })),
   ];
+}
+
+/** What a ChatGPT card and its menu offer (Phase 12): get Codex, or sign in through it. */
+export type CodexAction = 'get' | 'sign-in';
+
+/**
+ * No Codex → *Get Codex*; not signed in, signed in with an API key, or the sign-in has ended →
+ * *Sign in* (Codex's own ChatGPT sign-in in the browser). Null: nothing to offer — also while a
+ * sign-in is open in the browser.
+ */
+export function codexAction(status: Status, codex: CodexView): CodexAction | null {
+  const needsSignIn = status.kind === 'no-credentials' || (status.kind === 'token-expired' && status.reason === 'sign-in-ended');
+  if (!needsSignIn) return null;
+  if (!codex.installed) return 'get';
+  return codex.signingIn ? null : 'sign-in';
 }
 
 /**

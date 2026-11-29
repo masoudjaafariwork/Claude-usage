@@ -42,9 +42,10 @@ export class Notifier {
 
   /**
    * Checks a freshly fetched snapshot. `forecast`: meter id → ISO time of the projected 100 %;
-   * `account`: whose limits they are, named while several accounts have a window (Phase 7).
+   * `account`: whose limits they are, named while several accounts have a window (Phase 7);
+   * `product`: "ChatGPT" for a ChatGPT window's limits (Phase 12), at the start of the title.
    */
-  check(snapshot: UsageSnapshot, prefs: NotifyPrefs, forecast: Readonly<Record<string, string>>, account: string | null = null): void {
+  check(snapshot: UsageSnapshot, prefs: NotifyPrefs, forecast: Readonly<Record<string, string>>, account: string | null = null, product: string | null = null): void {
     const now = Date.now();
     const { events, records } = checkThresholds(snapshot.meters, this.records, prefs, now);
     if (JSON.stringify(records) !== JSON.stringify(this.records)) {
@@ -53,7 +54,7 @@ export class Notifier {
     }
     for (const event of events) {
       const limitAt = forecast[event.meter.id];
-      this.show(notificationText(event, new Date(now), limitAt ? Date.parse(limitAt) : null, account));
+      this.show(notificationText(event, new Date(now), limitAt ? Date.parse(limitAt) : null, account, product));
     }
   }
 

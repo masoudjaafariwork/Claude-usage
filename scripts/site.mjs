@@ -83,6 +83,8 @@ const SITE_IMAGES = [
   { file: 'pill-normal.png', scenario: 'normal', view: 'compact', theme: 'dark' },
   { file: 'pill-several.png', scenario: 'several-accounts', view: 'compact', theme: 'dark' },
   { file: 'pill-locked.png', scenario: 'locked', view: 'compact', theme: 'dark' },
+  { file: 'card-chatgpt.png', scenario: 'chatgpt', view: 'expanded', theme: 'dark' },
+  { file: 'pill-claude-chatgpt.png', scenario: 'claude-and-chatgpt', view: 'compact', theme: 'dark' },
 ];
 
 /** App icon sizes (scripts/make-icon.mjs): favicon, touch icon, and 2× logos for the page. */

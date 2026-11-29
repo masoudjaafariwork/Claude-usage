@@ -3,10 +3,23 @@
 
 export type Severity = 'normal' | 'warning' | 'critical';
 
-/** Where usage data comes from: Claude Code's token, or Claude Desktop's usage history (no sign-in). */
-export type SourceId = 'claude-code' | 'claude-desktop';
-/** 'auto' tries Claude Code first, then Claude Desktop. */
+/**
+ * Whose limits a window shows (Phase 12): a Claude plan (through Claude Code / Claude Desktop) or a
+ * ChatGPT plan (through the user's own Codex — the plan's Codex / agentic allowance).
+ */
+export type Provider = 'claude' | 'codex';
+
+/**
+ * Where usage data comes from: Claude Code's token, Claude Desktop's usage history (no sign-in),
+ * the user's own Codex (its app server, Phase 12), or the limits Codex wrote into its session logs.
+ */
+export type SourceId = 'claude-code' | 'claude-desktop' | 'codex' | 'codex-logs';
+/** 'auto' tries the provider's sources in order (Claude Code, then Claude Desktop; Codex, then its logs). */
 export type SourceMode = 'auto' | SourceId;
+/** The source modes of Claude windows (menu → Source). */
+export type ClaudeSourceMode = 'auto' | 'claude-code' | 'claude-desktop';
+/** The source modes of ChatGPT windows (menu → Source → ChatGPT). */
+export type CodexSourceMode = 'auto' | 'codex' | 'codex-logs';
 
 /** One usage limit as shown in Claude → Settings → Usage (e.g. "Current session", "Weekly · All models"). */
 export interface LimitMeter {
@@ -21,6 +34,8 @@ export interface LimitMeter {
   resetsAt: string | null;
   /** True for the limit that is currently the binding constraint. */
   isActive: boolean;
+  /** Label in the compact pill when it isn't the default ("Session" / "Week" / the scope), e.g. "5h". */
+  short?: string;
 }
 
 /** How this week's usage splits across surfaces (Claude Code, Chats, …). */
@@ -40,13 +55,23 @@ export interface SpendInfo {
   limit: string | null;
 }
 
-/** The Claude account the numbers belong to, from Claude Code's non-secret `.claude.json`. */
+/**
+ * The account the numbers belong to: Claude Code's non-secret `.claude.json`, or what Codex says
+ * about its ChatGPT sign-in (`account/read`, Phase 12).
+ */
 export interface AccountInfo {
   email: string | null;
   /** Display name, e.g. "Ada Lovelace". */
   name: string | null;
-  /** Organization name, only when it isn't the personal default ("<email>'s Organization"). */
+  /** Organization name (a ChatGPT workspace's), only when it isn't the personal default ("<email>'s Organization"). */
   organization: string | null;
+}
+
+/** ChatGPT credits (Phase 12): pay-as-you-go usage after the plan's limits. */
+export interface CreditsInfo {
+  /** Balance as Codex reports it (a number in a string), or null when unknown. */
+  balance: string | null;
+  unlimited: boolean;
 }
 
 export interface UsageSnapshot {
@@ -64,6 +89,17 @@ export interface UsageSnapshot {
   spend: SpendInfo | null;
   /** Where the data came from. Claude Desktop samples have no reset times (and no plan). */
   source: SourceId;
+  /** ChatGPT only (Phase 12): credits, shown while the account has some (or unlimited ones). */
+  credits?: CreditsInfo | null;
+  /** ChatGPT only: banked full resets (5-hour + weekly) the user can redeem in ChatGPT's settings. Never redeemed here. */
+  bankedResets?: number | null;
+  /** ChatGPT only: why included usage stopped when it isn't the plain limit (workspace credits or limits). */
+  notice?: string | null;
+  /**
+   * ChatGPT only: the opaque account id Codex reported. Its session logs count only for this account
+   * (as Claude Desktop's samples only for Claude Code's org, D51). Never shown or logged.
+   */
+  accountId?: string | null;
 }
 
 export type StatusKind =
@@ -84,9 +120,10 @@ export type StatusKind =
  * - 'expired': the access token's time is up (Claude Code renews it itself when it runs);
  * - 'rejected': the API refused the token (401 / 403);
  * - 'sign-in-ended': the sign-in itself is over (its refresh token expired) — only signing in again helps;
- * - 'free-plan': the account has no plan that includes Claude Code.
+ * - 'free-plan': the account has no plan that includes Claude Code;
+ * - 'api-key': Codex is signed in with an API key, which has no plan limits (Phase 12).
  */
-export type StatusReason = 'expired' | 'rejected' | 'sign-in-ended' | 'free-plan';
+export type StatusReason = 'expired' | 'rejected' | 'sign-in-ended' | 'free-plan' | 'api-key';
 
 export interface Status {
   kind: StatusKind;
@@ -113,6 +150,17 @@ export interface ClaudeCodeView {
   signingIn: boolean;
 }
 
+/**
+ * The user's own Codex as it concerns a ChatGPT window (Phase 12): the overlay reads the limits and
+ * signs in only through it — it never sees a ChatGPT token.
+ */
+export interface CodexView {
+  /** A Codex the overlay can run was found (command-line tool, desktop app or editor extension); false → *Get Codex*. */
+  installed: boolean;
+  /** Codex's ChatGPT sign-in is open in the browser for this account; the overlay waits for it. */
+  signingIn: boolean;
+}
+
 /** Settings the renderer needs to know about. */
 export interface ViewSettings {
   compact: boolean;
@@ -133,6 +181,9 @@ export interface AppState {
   status: Status;
   refreshing: boolean;
   view: ViewSettings;
+  /** Claude or ChatGPT (Phase 12): title, accent colour, texts and actions follow it. */
+  provider: Provider;
+  /** The window's source mode (Claude's or ChatGPT's setting, by provider). */
   sourceMode: SourceMode;
   /**
    * The Claude Code account this window shows, read from its `.claude.json` now. Shown while there
@@ -141,8 +192,10 @@ export interface AppState {
   selectedAccount: AccountInfo | null;
   /** True when this window shows an added config folder instead of the default account (Phase 6). */
   addedAccount: boolean;
-  /** Sign-in through Claude Code: install / sign in / renewing (Phase 8). */
+  /** Sign-in through Claude Code: install / sign in / renewing (Phase 8). Claude windows only. */
   claudeCode: ClaudeCodeView;
+  /** Sign-in through Codex (Phase 12). ChatGPT windows only. */
+  codex: CodexView;
   /**
    * More than one overlay window is open (one per account, Phase 7): this one can be closed on its
    * own, so it shows a close button. The last window can only be hidden.
@@ -175,10 +228,15 @@ export interface OverlayApi {
   closeWindow(): void;
   /** Open the user's Claude Code (VS Code or a terminal) so it renews its own sign-in. */
   openClaudeCode(): void;
-  /** Sign this account in through Claude Code (`claude auth login` in a terminal, the browser does the rest). */
+  /**
+   * Sign this account in: Claude — through Claude Code (`claude auth login` in a terminal, the browser
+   * does the rest); ChatGPT — through Codex's own ChatGPT sign-in in the browser (Phase 12).
+   */
   signIn(): void;
   /** Install Claude Code with Anthropic's installer (after a confirmation), then sign in. */
   installClaudeCode(): void;
+  /** No Codex on this computer: explains and opens OpenAI's Codex page (Phase 12). */
+  getCodex(): void;
   /** Whether the page is hidden (Page Visibility API): hidden while the window is shown means Chromium stopped drawing it (D60). */
   pageVisibility(hidden: boolean): void;
 }

@@ -22,6 +22,7 @@ const api: OverlayApi = {
   openClaudeCode: () => ipcRenderer.send('claude-code:open'),
   signIn: () => ipcRenderer.send('claude-code:sign-in'),
   installClaudeCode: () => ipcRenderer.send('claude-code:install'),
+  getCodex: () => ipcRenderer.send('codex:get'),
   pageVisibility: (hidden) => ipcRenderer.send('page:visibility', hidden),
 };
 

@@ -2,8 +2,9 @@
 // Pure module (Node fs only) so sanitizing can be unit-tested.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { SourceMode } from '../shared/types';
+import type { ClaudeSourceMode, CodexSourceMode } from '../shared/types';
 import { MAX_FOLDERS } from './claude-accounts';
+import { CODEX_DEFAULT_KEY, MAX_CODEX_HOMES, codexDirOf, codexKey, isCodexKey } from './codex-accounts';
 import { NOTIFY_THRESHOLDS } from './notifications-core';
 import { DEFAULT_SHORTCUTS, isValidShortcut } from './shortcuts-core';
 import { sanitizeDesktopSet, type DesktopSet } from './virtual-desktops-core';
@@ -11,9 +12,13 @@ import { sanitizeDesktopSet, type DesktopSet } from './virtual-desktops-core';
 /** Overlay colours: 'system' follows the OS light/dark setting. */
 export type ThemeSetting = 'system' | 'dark' | 'light';
 
-/** One overlay window (Phase 7): the Claude Code account it shows, where it is, how it looks. */
+/** One overlay window (Phase 7): the account it shows, where it is, how it looks. */
 export interface WindowSettings {
-  /** The account shown: an added config folder (one of `claudeCodeDirs`), or null for the default one. */
+  /**
+   * The account shown: a Claude Code account — an added config folder (one of `claudeCodeDirs`) or
+   * null for the default one — or a ChatGPT account (Phase 12): `codex:default` or `codex:<folder>`
+   * (one of `codexHomes`).
+   */
   account: string | null;
   /** Top-left corner in screen DIPs; null = the first free spot at the top of the primary display. */
   position: { x: number; y: number } | null;
@@ -38,10 +43,14 @@ export interface Settings {
   refreshIntervalSec: number;
   /** Start with the OS. Mirrors the OS login item; reconciled with it on startup (login-item-core.ts). */
   launchAtLogin: boolean;
-  /** Where usage comes from; 'auto' = Claude Code, then Claude Desktop. */
-  source: SourceMode;
+  /** Where a Claude window's usage comes from; 'auto' = Claude Code, then Claude Desktop. */
+  source: ClaudeSourceMode;
+  /** Where a ChatGPT window's usage comes from (Phase 12); 'auto' = Codex, then Codex's session logs. */
+  codexSource: CodexSourceMode;
   /** Claude Code config folders the user added (several accounts, one CLAUDE_CONFIG_DIR each). */
   claudeCodeDirs: string[];
+  /** Codex folders the user added (several ChatGPT accounts, one CODEX_HOME each, Phase 12). */
+  codexHomes: string[];
   /** Click-through: the overlay ignores the mouse. Unlocked from the tray menu or the lock shortcut. */
   locked: boolean;
   /** Zoom factor of the overlay, one of SCALE_OPTIONS. */
@@ -81,7 +90,9 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   refreshIntervalSec: 180,
   launchAtLogin: false,
   source: 'auto',
+  codexSource: 'auto',
   claudeCodeDirs: [],
+  codexHomes: [],
   locked: false,
   scale: 1,
   theme: 'dark',
@@ -94,7 +105,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   renewStopped: [],
 };
 
-export const SOURCE_MODES: readonly SourceMode[] = ['auto', 'claude-code', 'claude-desktop'];
+export const SOURCE_MODES: readonly ClaudeSourceMode[] = ['auto', 'claude-code', 'claude-desktop'];
+export const CODEX_SOURCE_MODES: readonly CodexSourceMode[] = ['auto', 'codex', 'codex-logs'];
 
 export const REFRESH_INTERVAL_OPTIONS_SEC = [60, 120, 180, 300, 600] as const;
 export const OPACITY_OPTIONS = [1, 0.9, 0.8, 0.7, 0.6, 0.5] as const;
@@ -130,12 +142,20 @@ function sanitizePosition(v: unknown): { x: number; y: number } | null {
  * `claudeCodeDir` — and become its entry; windows from before Phase 10 are on all desktops, and
  * 1.5.0's one desktop (`desktop`) becomes a set of one (Phase 11).
  */
-function sanitizeWindows(r: Record<string, unknown>, dirs: readonly string[]): WindowSettings[] {
+function sanitizeWindows(r: Record<string, unknown>, dirs: readonly string[], codexHomes: readonly string[]): WindowSettings[] {
   const list = Array.isArray(r.windows) ? r.windows : [{ account: r.claudeCodeDir, position: r.position, compact: r.compact }];
   const windows: WindowSettings[] = [];
+  const known = (account: unknown): string | null => {
+    if (typeof account !== 'string') return null;
+    if (!isCodexKey(account)) return dirs.includes(account) ? account : null;
+    // A ChatGPT account: Codex's default folder, or an added one that is still in the list.
+    if (account === CODEX_DEFAULT_KEY) return account;
+    const dir = codexDirOf(account);
+    return dir !== null && codexHomes.includes(dir) ? codexKey(dir) : null;
+  };
   for (const item of list) {
     const w = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>;
-    const account = typeof w.account === 'string' && dirs.includes(w.account) ? w.account : null;
+    const account = known(w.account);
     // An entry whose folder was removed (or never valid) falls back to the default account.
     if (windows.some((known) => known.account === account)) continue;
     windows.push({
@@ -164,8 +184,9 @@ function sanitizeRenewStopped(v: unknown, dirs: readonly string[]): RenewStop[] 
 export function sanitizeSettings(raw: unknown): Settings {
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const claudeCodeDirs = sanitizeStringList(r.claudeCodeDirs, 1024, MAX_FOLDERS);
+  const codexHomes = sanitizeStringList(r.codexHomes, 1024, MAX_CODEX_HOMES).filter((dir) => !isCodexKey(dir));
   return {
-    windows: sanitizeWindows(r, claudeCodeDirs),
+    windows: sanitizeWindows(r, claudeCodeDirs, codexHomes),
     compactHidden: sanitizeStringList(r.compactHidden),
     showAccount: typeof r.showAccount === 'boolean' ? r.showAccount : DEFAULT_SETTINGS.showAccount,
     alwaysOnTop: typeof r.alwaysOnTop === 'boolean' ? r.alwaysOnTop : DEFAULT_SETTINGS.alwaysOnTop,
@@ -174,8 +195,10 @@ export function sanitizeSettings(raw: unknown): Settings {
       ? Math.min(MAX_REFRESH_SEC, Math.max(MIN_REFRESH_SEC, Math.round(r.refreshIntervalSec)))
       : DEFAULT_SETTINGS.refreshIntervalSec,
     launchAtLogin: typeof r.launchAtLogin === 'boolean' ? r.launchAtLogin : DEFAULT_SETTINGS.launchAtLogin,
-    source: SOURCE_MODES.includes(r.source as SourceMode) ? (r.source as SourceMode) : DEFAULT_SETTINGS.source,
+    source: SOURCE_MODES.includes(r.source as ClaudeSourceMode) ? (r.source as ClaudeSourceMode) : DEFAULT_SETTINGS.source,
+    codexSource: CODEX_SOURCE_MODES.includes(r.codexSource as CodexSourceMode) ? (r.codexSource as CodexSourceMode) : DEFAULT_SETTINGS.codexSource,
     claudeCodeDirs,
+    codexHomes,
     locked: typeof r.locked === 'boolean' ? r.locked : DEFAULT_SETTINGS.locked,
     scale: SCALE_OPTIONS.find((option) => option === r.scale) ?? DEFAULT_SETTINGS.scale,
     theme: THEMES.includes(r.theme as ThemeSetting) ? (r.theme as ThemeSetting) : DEFAULT_SETTINGS.theme,

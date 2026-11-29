@@ -2,7 +2,9 @@
 
 Always-on-top desktop overlay (Electron + TypeScript, Windows/macOS/Linux) that shows the user's
 Claude plan usage limits — current session, weekly, per-model weekly, weekly split by app — i.e. the
-same numbers as Claude → Settings → Usage, refreshed automatically.
+same numbers as Claude → Settings → Usage, refreshed automatically. Since Phase 12 also a ChatGPT
+plan's Codex limits (5-hour, weekly, per-model, banked resets) in windows of their own, read through
+the user's own Codex.
 
 ## Every session
 
@@ -67,8 +69,9 @@ SemVer, checks, docs, commit, annotated tag, CI, release notes; the owner publis
 
 Mock scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`,
 `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`,
-`several-accounts` (two windows), `first-run` (no Claude Code installed), `renewing`, `sign-in-again`, `leftover-sign-in` (expired sign-in, no Claude Code)
-(defined in `src/main/mock.ts`). Mock runs never start Claude Code (sign-in, install, renewal only log).
+`several-accounts` (two windows), `first-run` (no Claude Code installed), `renewing`, `sign-in-again`, `leftover-sign-in` (expired sign-in, no Claude Code),
+`chatgpt` (ChatGPT Pro through Codex, per-model limit, banked reset, pace), `claude-and-chatgpt` (two windows), `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`
+(defined in `src/main/mock.ts`). Mock runs never start Claude Code or Codex (sign-in, install, renewal only log).
 Extra flags: `--compact`, `--expanded`, `--theme=<system|dark|light>`, `--scale=<0.9|1|1.15|1.3|1.5>`,
 `--screenshot=<file>` (render, save PNG, quit; more windows → `<file>-2.png` …), `--keep-occlusion` (Windows: leave Chromium's window
 occlusion tracker on, to test the blank-overlay watchdog, D60). Mock runs use a separate userData dir and keep
@@ -95,7 +98,11 @@ src/
     recovery-core.ts     Crash-loop budget, relaunch target (portable exe / AppImage), process-gone text (D60) [pure]
     claude-code-launcher.ts  Finds a directly runnable Claude Code; "Open Claude Code" (D34, D53); sign-in / install terminals (Phase 8) [pure]
     claude-code-renewal.ts   Background renewal: hidden `claude -p /usage`, output check, schedule (Phase 8) [pure]
-    usage-service.ts     Source selection (Auto/single), polling, backoff, status, emits 'change' [pure]
+    codex-accounts.ts    ChatGPT accounts (Phase 12): `codex:` account keys, CODEX_HOME folders, labels, findCodexBinary [pure]
+    codex-app-server.ts  The user's Codex over stdio JSON-RPC: limits read, ChatGPT sign-in, error classes [pure]
+    codex-usage.ts       Codex rate limits / session-log records → UsageSnapshot (tolerant; buckets, banked resets) [pure]
+    codex-source.ts      CodexSource (app server) and CodexLogsSource (session logs), the log reader [pure]
+    usage-service.ts     Source selection (Auto/single, per window's provider), polling, backoff, status, emits 'change' [pure]
     notifications-core.ts  75/90/100 % + reset notices: once per limit/threshold/window (D35)   [pure]
     notifications.ts     Shows them (Electron Notification), records in notifications.json
     pace.ts              24 h snapshot history (usage-history.json) + "at this pace" forecast   [pure]
@@ -153,6 +160,12 @@ window moves its credentials watch, cached snapshot, pace history and notificati
 account (`userData/accounts/<key>/` for added folders) and discards a request still running for the
 old one. Look, lock, source, interval and notifications settings are global. Claude Desktop's
 samples count only for the shown account's org (D51).
+A ChatGPT window (Phase 12, D89–D95) has an account key `codex:default` / `codex:<CODEX_HOME>`; its
+service asks `codex` (the user's Codex binary, run hidden: `codex app-server` → `initialize` →
+`account/read` → `account/rateLimits/read`, then stdin closed) and falls back to `codex-logs` (the
+newest `rate_limits` record in `<CODEX_HOME>/sessions/**/rollout-*.jsonl`, same account only). Its
+own source mode is `settings.codexSource`. Sign-in = Codex's `account/login/start` → ChatGPT's page in
+the user's browser → `account/login/completed`.
 
 `[pure]` modules must not import `electron`, so `npm test` can run them under plain Node.
 
@@ -187,7 +200,15 @@ samples count only for the shown account's org (D51).
    its sign-in (D26).
 8. **Severity colours live in three places** — keep them in sync: CSS vars in
    `renderer/styles.css`, SVG gradients in `renderer/index.html`, `SEVERITY_RGB` in
-   `main/tray-icon.ts`.
+   `main/tray-icon.ts`. (The card's accent is separate: `--brand-rgb` & co., coral for Claude,
+   periwinkle for `.provider-codex`; the update dot stays coral everywhere.)
+9. **ChatGPT only through the user's own Codex** (Phase 12, D89): never read Codex's `auth.json` (only
+   its existence / time, for the watch), never handle a ChatGPT token, never call chatgpt.com from the
+   app, never redeem a banked reset (`account/rateLimitResetCredit/consume`), never start a thread or
+   turn (no prompts). Codex is spawned directly (no shell), with the account's `CODEX_HOME`, without
+   API-key variables, in `userData/codex-runs`, and ended by closing its stdin (tree kill after a
+   timeout). Session logs: read only `session_meta`'s account id and `token_count`'s `rate_limits` —
+   never prompts or answers.
 
 ## Gotchas
 
@@ -227,6 +248,14 @@ samples count only for the shown account's org (D51).
   Mock runs use their own userData and are not affected.
 - The packaged exe also runs as plain Node when `ELECTRON_RUN_AS_NODE=1` is inherited; start it via
   `explorer.exe <exe or .lnk>` from these terminals.
+- To try the real app (real sources) while the installed one runs: a scratch entry script that calls
+  `app.setPath('userData', <scratch>)` and then `require`s `dist/main/main.js`, started with the
+  `electron` binary (add `--remote-debugging-port=<port>` to capture the page via DevTools). Never let
+  a test copy share the installed app's userData — its `second-instance` would reveal (and may
+  activate) the owner's overlay. Kill the test copy by its PID tree (session 38).
+- Codex's exact app-server protocol for the installed version: `codex app-server
+  generate-json-schema --out <dir>` (into the scratchpad). Probe Codex with a Node script, read-only
+  (`account/read`, `account/rateLimits/read`), and print shapes, never e-mails or ids.
 - `APP_ID` in `main.ts` = `build.appId` in `package.json` = the Run-key value name that
   `build/installer.nsh` removes (`${APP_ID}`). Change all three together.
 - Windows login items: Electron 44's `launchItems` / `executableWillLaunchAtLogin` ignore paths

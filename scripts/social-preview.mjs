@@ -109,8 +109,8 @@ function html(work) {
   const features = [
     ['ok', 'Session, weekly and per-model limits with reset countdowns'],
     ['warn', 'Pace forecast and alerts at 75 / 90 / 100 %'],
-    ['brand', 'Compact pill, tray ring, several Claude Code accounts'],
-    ['muted', 'Reads Claude Code’s sign-in — read-only, no telemetry'],
+    ['brand', 'Several accounts — and your ChatGPT limits too'],
+    ['muted', 'Through your own Claude Code and Codex — no telemetry'],
   ];
   return `<!doctype html>
 <html lang="en">

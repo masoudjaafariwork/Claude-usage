@@ -9,6 +9,10 @@ It needs no sign-in of its own: it reads the sign-in Claude Code already keeps o
 Claude Code with Anthropic's own installer and signs it in through your browser. No claude.ai
 login in the app, no telemetry.
 
+Use ChatGPT too? **Your ChatGPT plan's Codex limits** — 5-hour and weekly windows, per-model
+limits, banked resets — get a card of their own, read through your own Codex
+([ChatGPT limits](#chatgpt-limits-through-codex)).
+
 Windows · macOS · Linux — Electron + TypeScript. **Website:**
 [masoudjaafariwork.github.io/Claude-usage](https://masoudjaafariwork.github.io/Claude-usage/)
 
@@ -35,6 +39,11 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   (`CLAUDE_CONFIG_DIR`, e.g. one VS Code per account), add the folders in menu → *Claude Code
   account* and switch between them — or give each account **a window of its own** and see them all
   at once, closing any one on its own ([below](#several-claude-code-accounts)).
+- **ChatGPT limits too**: menu → *Show ChatGPT usage* opens a ChatGPT card next to the Claude one —
+  the 5-hour and weekly limits of your ChatGPT plan (shared by Codex, ChatGPT Work, ChatGPT for
+  Excel and Workspace Agents), per-model limits, credits and **banked resets**, with the same
+  rings, pace forecast and alerts. Read through your own Codex; several ChatGPT accounts work like
+  several Claude accounts ([below](#chatgpt-limits-through-codex)).
 - Tray / menu-bar icon with a live ring for your most-constrained limit; its tooltip lists your
   limits (on macOS the percentage also sits next to the icon).
 - **Notifications** when a limit reaches 75 %, 90 % and 100 % — once per limit and usage window —
@@ -108,8 +117,42 @@ The overlay never offers a claude.ai sign-in of its own: Anthropic does not allo
 to offer Claude.ai login or to store claude.ai session tokens. Signing in always happens in Claude
 Code's own sign-in, in your browser ([Signing in](#signing-in)).
 
-> The usage endpoint is not an official public API. It can change without notice. This project is
-> not affiliated with Anthropic.
+### ChatGPT limits through Codex
+
+<img src="docs/images/overlay-chatgpt.png" alt="The ChatGPT card: 5-hour limit with a pace forecast, the weekly limit, a per-model limit and a banked reset" width="312" align="right">
+
+A ChatGPT plan's Codex allowance has the same shape as Claude's limits: a **5-hour window** and a
+**weekly window**, shared by Codex, ChatGPT Work, ChatGPT for Excel and Workspace Agents, sometimes
+with a separate limit for one model, plus credits and **banked resets** (a full reset of both
+windows you can redeem in ChatGPT). These are the numbers ChatGPT shows at
+`chatgpt.com/codex/settings/usage`; regular ChatGPT chats aren't part of them.
+
+- Menu → **Show ChatGPT usage** opens a ChatGPT card (or *ChatGPT account* → pick one to switch a
+  window). Its accent is periwinkle instead of coral; the title says *ChatGPT Usage*.
+- The overlay reads them through **your own Codex** — the Codex app, the `codex` command-line tool
+  or the Codex extension for VS Code (also in Cursor, Windsurf, VSCodium). Every 3 minutes it starts
+  `codex app-server` hidden, asks it for the account (`account/read`) and the limits
+  (`account/rateLimits/read`) — the interface OpenAI documents for apps that integrate Codex — and
+  closes it again (2–3 s). **Codex uses and renews its own ChatGPT sign-in for that**; the overlay
+  never reads `auth.json`, never sees a ChatGPT token, sends no prompt and starts no session.
+- **Not signed in?** *Sign in* on the card asks Codex for ChatGPT's sign-in page, which opens in your
+  browser; Codex stores the sign-in itself. On Codex's own folder (`~/.codex`) that is Codex's
+  sign-in for the app, the command line and your editors too, so the overlay asks first when one
+  is there. **No Codex?** *Get Codex* opens OpenAI's Codex page.
+- **Several ChatGPT accounts** = several Codex folders (`CODEX_HOME`): menu → *ChatGPT account* →
+  *Add account (sign in)…* makes `~/.codex-account-2` (`-3`, …), signs it in through your browser
+  and gives it a window of its own; *Add Codex folder…* adds one you already use. Start the app with
+  `--codex-home=<folder|default>` to show that account, as with `--claude-config-dir`.
+- **Codex's session logs as a fallback.** Codex writes your limits into its session logs
+  (`~/.codex/sessions/…`) while you work with it. In *Auto*, when Codex can't answer (too old, not
+  signed in), a record at most 20 minutes old of the same account is shown ("via Codex's logs · as
+  of 14:32"). Menu → *Source* → *Codex session logs only* uses only them: no process, no network,
+  older records shown with their time. Only the limit records are read — never your prompts.
+- Notifications of a ChatGPT card start with "ChatGPT ·", and its pill says *ChatGPT* in front of
+  the e-mail.
+
+> The usage endpoints are not official public APIs. They can change without notice. This project is
+> not affiliated with Anthropic or OpenAI.
 
 ## Requirements
 
@@ -120,6 +163,9 @@ Code's own sign-in, in your browser ([Signing in](#signing-in)).
   include Claude Code.
 - Or the Claude desktop app (Windows / macOS), running: the overlay then shows its recorded usage
   (up to ~20 minutes old, without reset times).
+- For ChatGPT limits: a ChatGPT plan and [Codex](https://developers.openai.com/codex) — the Codex
+  app, the `codex` command-line tool or the Codex extension for VS Code — signed in with ChatGPT
+  (the card's *Sign in* does it through your browser).
 - Node.js 22+ only if you run from source.
 
 ## Install
@@ -347,7 +393,7 @@ installed app.
 | --- | --- |
 | `npm start` | Build and run with real data |
 | `npm run start:mock` | Run with fake data |
-| `node scripts/start.mjs --mock=critical` | Other scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`, `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`, `several-accounts` (two windows); add `--theme=light` or `--scale=1.5` to try those |
+| `node scripts/start.mjs --mock=critical` | Other scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`, `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`, `several-accounts` (two windows), `first-run`, `renewing`, `sign-in-again`, `leftover-sign-in`, `chatgpt`, `claude-and-chatgpt` (two windows), `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`; add `--theme=light` or `--scale=1.5` to try those |
 | `npm run screenshot` | Render every mock scenario (plus light-theme and size variants) to `screenshots/` |
 | `npm run screenshot:readme` | Re-render the screenshots at the top of this README (`docs/images/`) |
 | `npm run social-preview` | Render the image link previews show for this repository (`docs/images/social-preview.png`; upload it in the repository's *Settings → Social preview*) |
@@ -439,6 +485,14 @@ Project guide for AI-assisted development: [CLAUDE.md](CLAUDE.md). Status and de
 - **"No recent data from Claude Desktop"**: the desktop app isn't running, or the computer was idle
   (it doesn't sample then). Open it and use it for a moment; the overlay picks the new sample up
   within seconds.
+- **ChatGPT card: "Codex isn't installed"** although you use Codex: the overlay looks for the `codex`
+  command (also npm's copy), the Codex app (`%LOCALAPPDATA%\OpenAI\Codex\bin` on Windows,
+  `/Applications/Codex.app` on macOS) and the Codex extension of VS Code, Cursor, Windsurf and
+  VSCodium. Another place isn't found yet — please open an issue.
+- **ChatGPT card: "Codex uses an API key"**: Codex is signed in with an OpenAI API key, which has no
+  plan limits. *Sign in* switches that Codex folder to your ChatGPT account.
+- **ChatGPT card: "This Codex is too old to report your limits"**: update Codex; meanwhile *Auto*
+  shows the limits from Codex's session logs while you use Codex.
 - **"Couldn't check for updates"**: *No connection to GitHub* — check your connection, VPN or proxy
   (update checks use the system proxy settings too); *No update information on GitHub* — the latest
   release has no `latest*.yml`, or only pre-releases exist. The app tries again after an hour, or

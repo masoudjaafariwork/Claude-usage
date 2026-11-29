@@ -8,10 +8,11 @@
 //   --theme=<system|dark|light>, --scale=<0.9|1|1.15|1.3|1.5> override theme and size (screenshots)
 //   --keep-occlusion       Windows: leave Chromium's window occlusion tracker on (to test the
 //                          blank-overlay watchdog, D60)
-// User option:
+// User options:
 //   --claude-config-dir=<folder|default>  show that Claude Code account (config folder): its own
 //                          window if it has one, else the main window switches to it; a running copy
 //                          does the same (claude-accounts.ts)
+//   --codex-home=<folder|default>  the same for a ChatGPT account (a Codex folder, CODEX_HOME; Phase 12)
 import {
   app,
   BrowserWindow,
@@ -32,7 +33,29 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { claudeCodeAction } from '../shared/format';
+import { claudeCodeAction, codexAction } from '../shared/format';
+import type { AccountInfo } from '../shared/types';
+import {
+  CODEX_AUTH_FILE,
+  CODEX_DEFAULT_KEY,
+  CODEX_SETUP_URL,
+  CODEX_USAGE_URL,
+  chooseCodexFolder,
+  codexDirOf,
+  codexHomeArg,
+  codexHomeOf,
+  codexKey,
+  codexLogName,
+  codexMenuEntries,
+  codexShortLabel,
+  codexStateKey,
+  defaultCodexHome,
+  findCodexBinary,
+  isCodexKey,
+  nextCodexFolder,
+} from './codex-accounts';
+import { codexEnv, readCodexUsage, startCodexLogin, type CodexLogin } from './codex-app-server';
+import { CodexLogsSource, CodexSource, readCodexLogLimits } from './codex-source';
 import {
   accountLogName,
   accountMenuEntries,
@@ -149,7 +172,18 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 /** Menu items that act on the window whose menu it is, or on all windows (menuFor below). */
-type WindowAction = 'closeWindow' | 'refresh' | 'setCompact' | 'setClaudeCodeDir' | 'addClaudeCodeDir' | 'moveToDisplay' | 'resetPosition' | 'setDesktops' | 'openDesktopPicker';
+type WindowAction =
+  | 'closeWindow'
+  | 'refresh'
+  | 'setCompact'
+  | 'setClaudeCodeDir'
+  | 'addClaudeCodeDir'
+  | 'setCodexAccount'
+  | 'addCodexHome'
+  | 'moveToDisplay'
+  | 'resetPosition'
+  | 'setDesktops'
+  | 'openDesktopPicker';
 
 /** How long a sign-in for a new account may take before its empty folder is removed again. */
 const NEW_ACCOUNT_WAIT_MS = 15 * 60_000;
@@ -186,18 +220,37 @@ function start(): void {
   // or with --claude-config-dir. Each open window shows one of them (Phase 7).
   const home = homedir();
   const startDir = folderFromArgs(process.argv.slice(1), process.cwd());
+  const startCodexHome = codexHomeFromArgs(process.argv.slice(1), process.cwd());
   // An account's launch script sets CLAUDE_CONFIG_DIR for its own VS Code and passes it to us with
   // --claude-config-dir too. The option names the account; the inherited variable would also turn
-  // the default account into that folder (and reach Open Claude Code's terminal), so drop it.
+  // the default account into that folder (and reach Open Claude Code's terminal), so drop it. The
+  // same for CODEX_HOME and --codex-home (Phase 12).
   if (startDir !== undefined) delete process.env.CLAUDE_CONFIG_DIR;
-  const locationOf = (dir: string | null): ClaudeCodeLocation => claudeCodeLocation(dir, process.platform, process.env, home);
+  if (startCodexHome !== undefined) delete process.env.CODEX_HOME;
+  const locationOf = (dir: string | null): ClaudeCodeLocation => claudeCodeLocation(isCodexKey(dir) ? null : dir, process.platform, process.env, home);
   const defaultLocation = locationOf(null);
-  const accountStateDir = (dir: string) => join(userData, 'accounts', accountStateKey(dir, process.platform));
-  /** An account's own files: cached snapshot, pace history, notification records (mock runs: memory only). */
+  /** Codex's own folder: the default ChatGPT account (Phase 12). */
+  const defaultCodexDir = defaultCodexHome(process.platform, process.env, home);
+  const codexHomeFor = (key: string) => codexHomeOf(key, process.platform, process.env, home);
+  const accountStateDir = (dir: string) =>
+    join(userData, 'accounts', isCodexKey(dir) ? codexStateKey(dir, process.platform) : accountStateKey(dir, process.platform));
+  /**
+   * An account's own files: cached snapshot, pace history, notification records (mock runs: memory
+   * only). The default Claude account keeps them in userData itself, every other account — ChatGPT
+   * ones too — in `userData/accounts/<key>/`.
+   */
   const accountFile = (dir: string | null, name: string): string | null =>
     cli.mock ? null : dir === null ? join(userData, name) : join(accountStateDir(dir), name);
-  /** Every account as its `.claude.json` says (null key = the default account): menu and card. */
+  /**
+   * Every account as far as it is known (null key = the default Claude account): Claude accounts as
+   * their `.claude.json` says, ChatGPT accounts as Codex last said (their cached snapshot): menu and card.
+   */
   const accounts = new Map<string | null, ClaudeCodeAccount | null>();
+  /** A ChatGPT account as the card shows it (Codex's workspace name in the org line). */
+  const fromAccountInfo = (info: AccountInfo | null | undefined): ClaudeCodeAccount | null =>
+    info ? { email: info.email, name: info.name, orgName: info.organization, orgUuid: null } : null;
+  /** How the log names any account (no folder paths). */
+  const logNameOf = (account: string | null) => (isCodexKey(account) ? codexLogName(account, process.platform) : accountLogName(account, process.platform));
 
   const userAgent = `ClaudeUsage/${app.getVersion()} (${process.platform}; Electron ${process.versions.electron})`;
   const desktopDirs = desktopDataDirs(process.platform, process.env, home);
@@ -213,8 +266,13 @@ function start(): void {
     const before = settings.get().windows;
     settings.update({
       source: mock.mode,
+      codexSource: mock.codexMode,
       locked: mock.locked,
-      claudeCodeDirs: folders.map((folder) => folder.dir),
+      claudeCodeDirs: folders.filter((folder) => !isCodexKey(folder.dir)).map((folder) => folder.dir),
+      codexHomes: folders.flatMap((folder) => {
+        const dir = isCodexKey(folder.dir) ? codexDirOf(folder.dir) : null;
+        return dir === null ? [] : [dir];
+      }),
       windows: [mock.folder?.dir ?? null, ...extra.map((folder) => folder.dir)].map((account) => ({
         ...DEFAULT_WINDOW,
         ...before.find((w) => w.account === account),
@@ -226,16 +284,19 @@ function start(): void {
   }
   const compact = cli.compact;
   if (compact !== null) settings.update({ windows: settings.get().windows.map((w) => ({ ...w, compact })) });
-  // --claude-config-dir at start: that account's window, or the main window shows it (as in Phase 6).
-  if (startDir !== undefined) {
-    const account = resolveAccount(startDir);
+  // --claude-config-dir / --codex-home at start: that account's window, or the main window shows it (as in Phase 6).
+  for (const account of [
+    startDir === undefined ? undefined : resolveAccount(startDir),
+    startCodexHome === undefined ? undefined : resolveCodexAccount(startCodexHome),
+  ]) {
+    if (account === undefined) continue;
     const { windows } = settings.get();
     if (!windows.some((w) => w.account === account)) settings.update({ windows: windows.map((w, i) => (i === 0 ? { ...w, account } : w)) });
   }
   log.info(
     `Claude Usage ${app.getVersion()} starting (${process.platform}, Electron ${process.versions.electron}, ` +
       `${app.isPackaged ? 'installed' : 'dev'}${cli.mock ? `, mock=${cli.mock}` : ''}, source=${settings.get().source}, ` +
-      `windows=${settings.get().windows.map((w) => accountLogName(w.account, process.platform)).join(' + ')})`,
+      `chatgpt source=${settings.get().codexSource}, windows=${settings.get().windows.map((w) => logNameOf(w.account)).join(' + ')})`,
   );
 
   /** The open overlay windows, one per account; the first is the main window. */
@@ -295,6 +356,8 @@ function start(): void {
     screenshot: Boolean(cli.screenshot),
     home,
     locationOf,
+    codexHomeOf: codexHomeFor,
+    codexInstalled: () => codexBinary() !== null,
     accountFile,
     accountInfo: (account) => accountInfo(accounts.get(account) ?? null),
     notificationLabel: (account) => (overlays.length > 1 ? shortLabel(account) : null),
@@ -331,7 +394,7 @@ function start(): void {
   function setupFor(account: string | null, show: boolean): OverlaySetup {
     if (mock) {
       const extra = mock.extraWindows.find((w) => w.folder.dir === account);
-      if (extra) return { account, show, sources: () => extra.sources, initialSnapshot: null };
+      if (extra) return { account, show, sources: () => extra.sources, initialSnapshot: extra.initialSnapshot ?? null, initialHistory: extra.history };
       const { sources, initialSnapshot, history } = mock;
       return { account, show, sources: () => sources, initialSnapshot, initialHistory: history };
     }
@@ -339,6 +402,7 @@ function start(): void {
     return {
       account,
       show,
+      // Claude's two sources and Codex's two: the window's account decides which ones it asks.
       sources: (overlay) => ({
         'claude-code': new ClaudeCodeSource({
           readCredentials: () => readCredentials(overlay.location),
@@ -352,9 +416,50 @@ function start(): void {
           orgMatch: () => (overlay.account !== null ? 'strict' : settings.get().source === 'auto' ? 'if-known' : 'off'),
           now: Date.now,
         }),
+        codex: new CodexSource({
+          findCodex: () => codexBinary(),
+          read: (bin) => readCodex(overlay, bin),
+          now: Date.now,
+        }),
+        'codex-logs': new CodexLogsSource({
+          readLatest: () => readCodexLogLimits(overlay.codexHome ?? defaultCodexDir),
+          expectedAccountId: () => overlay.service.snapshot?.accountId ?? null,
+          logsOnly: () => settings.get().codexSource === 'codex-logs',
+          now: Date.now,
+        }),
       }),
       initialSnapshot: cache ? loadSnapshot(cache) : null,
     };
+  }
+
+  // --- ChatGPT through the user's own Codex (Phase 12) ------------------------------------------------
+  // Codex runs hidden for a poll and ends (codex-app-server.ts); it uses and renews its own ChatGPT
+  // sign-in. The app never reads Codex's auth.json and never sees a ChatGPT token.
+  /** Working folder of the hidden Codex runs: the app's own, so no project's settings apply. */
+  const codexRunsDir = join(userData, 'codex-runs');
+  /** A found Codex, looked up again after 5 s (the card asks with every state it gets). */
+  let codexLookup: { at: number; path: string | null } | null = null;
+  function codexBinary(fresh = false): string | null {
+    if (mock) return mock.codex.installed ? 'codex' : null;
+    if (fresh || !codexLookup || Date.now() - codexLookup.at > 5000) {
+      codexLookup = { at: Date.now(), path: findCodexBinary({ platform: process.platform, env: process.env, home }) };
+    }
+    return codexLookup.path;
+  }
+  /** The environment of a hidden Codex for a window's account: its CODEX_HOME (added folders). */
+  const codexEnvFor = (key: string) => codexEnv(process.env, codexDirOf(key));
+  const codexVersions = new Set<string>();
+
+  async function readCodex(overlay: Overlay, bin: string) {
+    const key = overlay.account ?? CODEX_DEFAULT_KEY;
+    mkdirSync(codexRunsDir, { recursive: true });
+    const read = await readCodexUsage(bin, app.getVersion(), { env: codexEnvFor(key), cwd: codexRunsDir });
+    const version = read.version ?? 'unknown version';
+    if (!codexVersions.has(version)) {
+      codexVersions.add(version);
+      log.info(`[${overlay.logName}] Reading ChatGPT limits through Codex ${version} (its app server, hidden)`);
+    }
+    return read;
   }
 
   function addOverlay(account: string | null, show: boolean): Overlay {
@@ -429,8 +534,33 @@ function start(): void {
       settings.update({ source: mode });
       log.info(`Source mode → ${mode}`);
       broadcast();
-      for (const overlay of overlays) overlay.service.sourcesChanged();
+      for (const overlay of overlays) if (overlay.provider === 'claude') overlay.service.sourcesChanged();
     },
+    setCodexSource: (mode) => {
+      if (mode === settings.get().codexSource) return;
+      settings.update({ codexSource: mode });
+      log.info(`ChatGPT source mode → ${mode}`);
+      broadcast();
+      for (const overlay of overlays) if (overlay.provider === 'codex') overlay.service.sourcesChanged();
+    },
+    showChatGpt: () => openWindow(CODEX_DEFAULT_KEY),
+    addCodexAccountBySignIn: () => void addCodexAccountBySignIn(),
+    removeCodexHome: (dir) => {
+      const key = codexKey(dir);
+      const shown = overlays.find((o) => o.account === key);
+      if (shown && overlays.length > 1) closeWindow(shown, 'folder removed');
+      else if (shown) shown.switchAccount(CODEX_DEFAULT_KEY);
+      settings.update({ codexHomes: settings.get().codexHomes.filter((d) => d !== dir) });
+      accounts.delete(key);
+      if (!cli.mock) rmSync(accountStateDir(key), { recursive: true, force: true });
+      log.info('Codex folder removed');
+      updateTray();
+    },
+    codexSignIn: (key) => {
+      const overlay = overlays.find((o) => o.account === key);
+      if (overlay) void codexSignIn(overlay);
+    },
+    getCodex: () => void getCodex(),
     setAccountWindow: (dir, open) => {
       if (open) openWindow(dir);
       else {
@@ -507,11 +637,20 @@ function start(): void {
       for (const meter of overlay.service.snapshot?.meters ?? []) if (meter.group === 'weekly' && !weekly.has(meter.id)) weekly.set(meter.id, meter);
     }
     const claudeCodeActions = scoped.flatMap((o) => {
+      if (o.provider !== 'claude') return [];
       const { status, claudeCode } = o.state();
       const action = claudeCodeAction(status, claudeCode);
       if (!action) return [];
       const label = { open: 'Open Claude Code', 'sign-in': 'Sign in to Claude Code…', install: 'Install Claude Code…' }[action];
       return [{ dir: o.account, action, label: target ? label : `${label} — ${shortLabel(o.account)}` }];
+    });
+    const codexActions = scoped.flatMap((o) => {
+      if (o.provider !== 'codex' || o.account === null) return [];
+      const { status, codex } = o.state();
+      const action = codexAction(status, codex);
+      if (!action) return [];
+      const label = action === 'sign-in' ? 'Sign in to ChatGPT…' : 'Get Codex…';
+      return [{ key: o.account, action, label: target ? label : `${label} — ${shortLabel(o.account)}` }];
     });
     // Windows has the desktop picker (Phase 11); macOS / Linux X11 two radio items: in a window's menu
     // its own, in the tray menu with several windows a submenu per window.
@@ -542,6 +681,18 @@ function start(): void {
         }),
         claudeCodeActions,
         renewStopped: current.renewStopped.map((stop) => shortLabel(stop.account)),
+        codexAccounts: codexMenuEntries({
+          homes: current.codexHomes,
+          selected: target ? target.account : undefined,
+          windows: overlays.map((o) => o.account),
+          defaultHome: defaultCodexDir,
+          emailOf: (key) => accounts.get(key)?.email ?? null,
+          showEmail: current.showAccount,
+          home,
+          platform: process.platform,
+        }),
+        codexActions,
+        providers: { claude: scoped.some((o) => o.provider === 'claude'), codex: scoped.some((o) => o.provider === 'codex') },
         shortcuts,
         notificationsSupported: notices.supported,
         update: mockUpdate ?? updater.menuItem,
@@ -561,6 +712,10 @@ function start(): void {
           if (target) switchAccount(target, dir);
         },
         addClaudeCodeDir: () => void addClaudeCodeDir(target),
+        setCodexAccount: (key) => {
+          if (target) switchToAccount(target, key);
+        },
+        addCodexHome: () => void addCodexHome(target),
         moveToDisplay: (displayId) => {
           const display = screen.getAllDisplays().find((d) => d.id === displayId);
           if (display && target) target.moveToDisplay(display);
@@ -589,6 +744,11 @@ function start(): void {
 
   function updateTray(): void {
     watchDesktops();
+    // A ChatGPT account is known from what Codex says when its window polls (no file to read, Phase 12).
+    for (const o of overlays) {
+      const info = o.provider === 'codex' ? o.service.snapshot?.account : undefined;
+      if (info) accounts.set(o.account, fromAccountInfo(info));
+    }
     tray.update(
       overlays.map((o) => ({ state: o.state(), who: shortLabel(o.account) })),
       (mockUpdate ?? updater.menuItem).prominent,
@@ -740,15 +900,74 @@ function start(): void {
    * adding the folder when it is new. An account that has a window of its own is shown there instead.
    */
   function switchAccount(overlay: Overlay, dir: string | null): void {
-    const account = resolveAccount(dir);
+    switchToAccount(overlay, resolveAccount(dir));
+  }
+
+  /**
+   * Shows an account (its key: a Claude Code folder, null, or a ChatGPT account `codex:…`) in
+   * `overlay` — from Claude to ChatGPT and back too (Phase 12). One with a window of its own is shown there.
+   */
+  function switchToAccount(overlay: Overlay, account: string | null): void {
     if (overlays.some((o) => o !== overlay && o.account === account)) {
       showAll();
       updateTray();
       return;
     }
     overlay.switchAccount(account);
-    updateTray();
+    broadcast(); // the menus' Source choices and the tray follow the window's kind
     void readAccounts();
+  }
+
+  /** --codex-home from a command line: an existing folder, null for the default, else undefined (Phase 12). */
+  function codexHomeFromArgs(argv: readonly string[], cwd: string): string | null | undefined {
+    const dir = codexHomeArg(argv, cwd, process.platform);
+    if (typeof dir === 'string' && !existsSync(dir)) {
+      log.warn('--codex-home: that folder does not exist; ignored');
+      return undefined;
+    }
+    return dir;
+  }
+
+  /** The ChatGPT account a Codex folder stands for (its key); a new folder is added to the list. */
+  function resolveCodexAccount(dir: string | null): string {
+    const { codexHomes, key } = chooseCodexFolder(settings.get().codexHomes, dir, defaultCodexDir, process.platform);
+    settings.update({ codexHomes });
+    return key;
+  }
+
+  /**
+   * Menu → ChatGPT account → Add Codex folder…: a CODEX_HOME the user already uses (with a warning
+   * when it has no Codex files). From a window's menu the window shows it, from the tray it gets its own.
+   */
+  async function addCodexHome(target: Overlay | null): Promise<void> {
+    const result = await dialog.showOpenDialog({
+      title: 'Add a Codex folder',
+      message: 'Choose the folder that CODEX_HOME points to for that ChatGPT account.',
+      buttonLabel: 'Add folder',
+      defaultPath: home,
+      properties: ['openDirectory', 'showHiddenFiles', 'dontAddToRecent'],
+    });
+    const picked = result.canceled ? undefined : result.filePaths[0];
+    if (!picked) return;
+    const dir = normalizeFolder(picked, process.platform);
+    if (![CODEX_AUTH_FILE, 'config.toml', 'sessions'].some((name) => existsSync(join(dir, name)))) {
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        title: 'Claude Usage',
+        message: 'No Codex files in this folder',
+        detail:
+          `${dir} has no auth.json, config.toml or sessions folder.\n\n` +
+          'Pick the folder that CODEX_HOME is set to for that account, or use ChatGPT account → Add account (sign in)… instead.',
+        buttons: ['Add anyway', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      });
+      if (response !== 0) return;
+    }
+    const key = resolveCodexAccount(dir);
+    if (target && overlays.includes(target)) switchToAccount(target, key);
+    else openWindow(key);
   }
 
   /**
@@ -788,19 +1007,29 @@ function start(): void {
     }
   }
 
-  /** Reads every account's `.claude.json` (no secrets) for the menu and the cards (mock runs: none). */
+  /**
+   * Reads every Claude account's `.claude.json` (no secrets) for the menu and the cards; a ChatGPT
+   * account is known from what Codex last said (its window's snapshot, else its cached one). Mock runs: none.
+   */
   async function readAccounts(): Promise<void> {
     if (cli.mock) return;
     const dirs = [null, ...settings.get().claudeCodeDirs];
     const read = await Promise.all(dirs.map((dir) => readClaudeCodeAccount(locationOf(dir))));
     dirs.forEach((dir, i) => accounts.set(dir, read[i] ?? null));
+    for (const key of [CODEX_DEFAULT_KEY, ...settings.get().codexHomes.map((dir) => codexKey(dir))]) {
+      const shown = overlays.find((o) => o.account === key)?.service.snapshot;
+      const cache = accountFile(key, 'last-usage.json');
+      const info = (shown ?? (cache ? loadSnapshot(cache) : null))?.account;
+      accounts.set(key, fromAccountInfo(info));
+    }
     broadcast();
   }
 
-  /** An account where space is tight (tray tooltip, notifications, menu items): e-mail or folder. */
+  /** An account where space is tight (tray tooltip, notifications, menu items): e-mail or folder; ChatGPT ones say so. */
   function shortLabel(account: string | null): string {
-    const email = accounts.get(account)?.email ?? overlays.find((o) => o.account === account)?.service.snapshot?.account?.email ?? null;
-    return accountShortLabel(account, email, settings.get().showAccount, home, process.platform);
+    const snapshotEmail = overlays.find((o) => o.account === account)?.service.snapshot?.account?.email ?? null;
+    if (isCodexKey(account)) return codexShortLabel(account, snapshotEmail ?? accounts.get(account)?.email ?? null, settings.get().showAccount, home, process.platform);
+    return accountShortLabel(account, accounts.get(account)?.email ?? snapshotEmail, settings.get().showAccount, home, process.platform);
   }
 
   // --- Signing in through Claude Code, installing it, renewing its sign-in (Phase 8) ----------------
@@ -1083,6 +1312,149 @@ function start(): void {
     }
   }
 
+  // --- Signing in to ChatGPT through Codex, getting Codex (Phase 12) --------------------------------
+  // Codex's own sign-in: its app server gives the URL of ChatGPT's sign-in page, the user's browser
+  // shows it, and Codex's local callback stores the sign-in in the account's Codex folder. The app
+  // only opens the page and waits for Codex's result — it never sees a password, a code or a token.
+  /** Sign-ins open in the browser, by account key (one per account). */
+  const codexLogins = new Map<string, CodexLogin>();
+
+  /**
+   * Starts Codex's ChatGPT sign-in for an account key and opens its page (`opened` is called then);
+   * resolves with the result, or null when it didn't start.
+   */
+  async function runCodexLogin(key: string, tag: string, opened: () => void = () => {}): Promise<{ success: boolean; error: string | null } | null> {
+    const bin = codexBinary(true);
+    if (!bin) {
+      void getCodex();
+      return null;
+    }
+    const running = codexLogins.get(key);
+    if (running) {
+      void openExternal(running.authUrl); // the page again (the user may have closed it)
+      return null;
+    }
+    mkdirSync(codexRunsDir, { recursive: true });
+    let login: CodexLogin;
+    try {
+      login = await startCodexLogin(bin, app.getVersion(), { env: codexEnvFor(key), cwd: codexRunsDir });
+    } catch (err) {
+      log.warn(`${tag} ChatGPT sign-in through Codex didn't start: ${describeError(err)}`);
+      void dialog.showMessageBox({
+        type: 'warning',
+        title: 'Claude Usage',
+        message: 'Codex couldn’t start the ChatGPT sign-in',
+        detail: `${describeError(err)}\n\nUpdate Codex, or sign in with "codex login" in a terminal.`,
+        buttons: ['OK'],
+      });
+      return null;
+    }
+    codexLogins.set(key, login);
+    log.info(`${tag} ChatGPT sign-in through Codex: opened in the browser`);
+    void openExternal(login.authUrl);
+    opened();
+    const result = await login.done;
+    codexLogins.delete(key);
+    log.info(`${tag} ChatGPT sign-in through Codex: ${result.success ? 'signed in' : `not signed in (${result.error ?? 'no reason given'})`}`);
+    return result;
+  }
+
+  /** *Sign in* on a ChatGPT card (or its menu item). */
+  async function codexSignIn(overlay: Overlay): Promise<void> {
+    if (mock) return void log.info('ChatGPT sign-in: not started in mock runs');
+    const key = overlay.account;
+    if (!isCodexKey(key)) return;
+    const known = overlay.service.snapshot?.account?.email ?? accounts.get(key)?.email ?? null;
+    // Codex's default folder is Codex's own sign-in: the command-line tool, the app and the editors use it too.
+    if (key === CODEX_DEFAULT_KEY && overlay.service.status.kind === 'ok' && !codexLogins.has(key)) {
+      const { response } = await dialog.showMessageBox({
+        type: 'question',
+        title: 'Claude Usage',
+        message: 'Sign in to ChatGPT in Codex again?',
+        detail:
+          'This signs in Codex itself on this computer — the sign-in that the Codex app, the command line and your editors use too. ' +
+          `Sign in with ${known ?? 'the same account'} to keep that account; another ChatGPT account would replace it there as well.\n\n` +
+          'To see another ChatGPT account next to this one, use ChatGPT account → Add account (sign in)… instead.',
+        buttons: ['Sign in', 'Cancel'],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+      });
+      if (response !== 0) return;
+    }
+    const target = () => overlays.find((o) => o.account === key);
+    // The card says "finish signing in in your browser" while Codex waits for it.
+    const result = await runCodexLogin(key, `[${overlay.logName}]`, () => target()?.setCodexSigningIn(true));
+    target()?.setCodexSigningIn(false);
+    if (result && !result.success && result.error && !/cancel/i.test(result.error)) {
+      void dialog.showMessageBox({ type: 'warning', title: 'Claude Usage', message: 'ChatGPT sign-in didn’t finish', detail: `Codex says: ${result.error}`, buttons: ['OK'] });
+    }
+  }
+
+  /** The new ChatGPT account of *Add account (sign in)…* while its sign-in runs (one at a time). */
+  let pendingCodexAccount: string | null = null;
+
+  /**
+   * ChatGPT account → *Add account (sign in)…*: the app makes a new Codex folder (nextCodexFolder),
+   * Codex signs in with it through the browser, and once it has, the account is added and gets a
+   * window of its own. A folder left without a sign-in is removed again.
+   */
+  async function addCodexAccountBySignIn(): Promise<void> {
+    if (mock) return void log.info('Add ChatGPT account (sign in): not started in mock runs');
+    if (pendingCodexAccount) {
+      const running = codexLogins.get(codexKey(pendingCodexAccount));
+      if (running) void openExternal(running.authUrl);
+      return;
+    }
+    if (!codexBinary(true)) return void getCodex();
+    const dir = nextCodexFolder(home, settings.get().codexHomes, process.platform, existsSync);
+    try {
+      mkdirSync(dir, { recursive: true });
+    } catch (err) {
+      log.error(`Add ChatGPT account: could not create its folder: ${describeError(err)}`);
+      return;
+    }
+    pendingCodexAccount = dir;
+    try {
+      const result = await runCodexLogin(codexKey(dir), '[new ChatGPT account]');
+      if (result?.success) {
+        const key = resolveCodexAccount(dir);
+        log.info(`[${codexLogName(key, process.platform)}] New ChatGPT account signed in`);
+        openWindow(key);
+      } else if (!existsSync(join(dir, CODEX_AUTH_FILE))) {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    } catch (err) {
+      log.warn(`Add ChatGPT account failed: ${describeError(err)}`);
+    } finally {
+      pendingCodexAccount = null;
+    }
+  }
+
+  /** No Codex on this computer: what it is and where to get it (nothing is installed by the app). */
+  async function getCodex(): Promise<void> {
+    if (mock) return void log.info('Get Codex: not opened in mock runs');
+    const { response } = await dialog.showMessageBox({
+      type: 'info',
+      title: 'Get Codex',
+      message: 'Get Codex to see your ChatGPT limits',
+      detail: [
+        "Claude Usage reads your ChatGPT plan's limits through Codex, OpenAI's coding agent, which comes with ChatGPT plans — it never signs in by itself.",
+        '',
+        'Install the Codex app, the Codex command-line tool or the Codex extension for VS Code from OpenAI, then come back here and choose Sign in: ' +
+          'ChatGPT opens in your browser.',
+        '',
+        `These are the same numbers ChatGPT shows at ${CODEX_USAGE_URL.replace('https://', '')}.`,
+      ].join('\n'),
+      buttons: ['Open the Codex page', 'Cancel'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (response === 0) void openExternal(CODEX_SETUP_URL);
+    codexLookup = null; // installed meanwhile? look again
+  }
+
   // --- IPC (only accepted from our own overlay pages; routed to the window that sent it) ------------
   const overlayOf = (event: IpcMainEvent | IpcMainInvokeEvent) =>
     overlays.find((o) => !o.win.isDestroyed() && event.sender === o.win.webContents);
@@ -1106,7 +1478,11 @@ function start(): void {
   ipcMain.on('claude-code:open', (event) => overlayOf(event)?.openClaudeCode());
   ipcMain.on('claude-code:sign-in', (event) => {
     const overlay = overlayOf(event);
-    if (overlay) void signIn(overlay);
+    if (overlay?.provider === 'codex') void codexSignIn(overlay);
+    else if (overlay) void signIn(overlay);
+  });
+  ipcMain.on('codex:get', (event) => {
+    if (overlayOf(event)) void getCodex();
   });
   ipcMain.on('claude-code:install', (event) => {
     const overlay = overlayOf(event);
@@ -1186,8 +1562,10 @@ function start(): void {
   // or the main window switches to it; then everything shows.
   app.on('second-instance', (_event, argv, workingDirectory) => {
     const dir = folderFromArgs(argv, workingDirectory);
+    const codexDir = codexHomeFromArgs(argv, workingDirectory);
     const main = overlays[0];
     if (dir !== undefined && main) switchAccount(main, dir);
+    if (codexDir !== undefined && main) switchToAccount(main, resolveCodexAccount(codexDir));
     revealAll();
   });
   app.on('window-all-closed', () => {
@@ -1205,6 +1583,7 @@ function start(): void {
       else removeUnusedFolder(dir);
     }
     stopWatchingDesktop();
+    for (const login of codexLogins.values()) login.cancel(); // Codex's sign-in waits no longer
     picker.close();
     for (const overlay of overlays) {
       overlay.syncDesktop(); // moved in Task View meanwhile: it comes back there
@@ -1237,10 +1616,10 @@ async function showAbout(): Promise<void> {
     title: 'About Claude Usage',
     message: `Claude Usage ${app.getVersion()}`,
     detail: [
-      'Always-on-top overlay for your Claude plan usage limits.',
+      'Always-on-top overlay for your Claude and ChatGPT plan usage limits.',
       `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
       '',
-      'License: MIT. Not affiliated with Anthropic.',
+      'License: MIT. Not affiliated with Anthropic or OpenAI.',
     ].join('\n'),
     icon: nativeImage.createFromPath(APP_ICON_PATH).resize({ width: 64, height: 64, quality: 'best' }),
     buttons: ['OK'],

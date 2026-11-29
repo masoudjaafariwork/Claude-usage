@@ -247,7 +247,8 @@ export function runHidden(
   });
 }
 
-function killTree(pid: number | undefined, platform: NodeJS.Platform): void {
+/** Ends a process and everything it started (Windows: taskkill /T; elsewhere its process group). */
+export function killTree(pid: number | undefined, platform: NodeJS.Platform): void {
   if (pid === undefined) return;
   if (platform === 'win32') {
     spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {});

@@ -50,6 +50,7 @@ const README_IMAGES = [
   { file: 'overlay-expanded.png', scenario: 'forecast', view: 'expanded', flags: [] },
   { file: 'overlay-stale.png', scenario: 'expired', view: 'expanded', flags: [] },
   { file: 'overlay-compact.png', scenario: 'normal', view: 'compact', flags: [] },
+  { file: 'overlay-chatgpt.png', scenario: 'chatgpt', view: 'expanded', flags: [] },
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');

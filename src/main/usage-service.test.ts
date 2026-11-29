@@ -405,3 +405,93 @@ test('another account: its cached data at once, a request still running for the 
   assert.ok(!sessions.includes(20), 'the old account’s numbers never showed');
   svc.stop();
 });
+
+test('ChatGPT window (Phase 12): Auto asks Codex, then its logs; failures keep their own card state', async () => {
+  const { CodexLogsSource, CodexSource } = await import('./codex-source');
+  const { SourceFailedError } = await import('./usage-source');
+  const { CODEX_AUTO_ORDER } = await import('./usage-service');
+  const limits = { rateLimits: { primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: NOW / 1000 + 3600 }, secondary: { usedPercent: 40, windowDurationMins: 10080 } } };
+  let codexAnswer: () => Promise<unknown> = async () => ({ account: { account: { type: 'chatgpt', email: 'a@b.example', planType: 'plus' } }, limits, version: '0.171.0' });
+  let logReads = 0;
+  const svc = new UsageService({
+    sources: {
+      codex: new CodexSource({ findCodex: () => 'codex', read: () => codexAnswer() as never, now: () => NOW }),
+      'codex-logs': new CodexLogsSource({
+        readLatest: async () => {
+          logReads++;
+          // Written as late as the data Codex itself reported (older records never replace newer data, D29).
+          return { at: NOW, accountId: null, limits: { primary: { used_percent: 30, window_minutes: 300 } } };
+        },
+        expectedAccountId: () => null,
+        logsOnly: () => false,
+        now: () => NOW,
+      }),
+    },
+    mode: () => 'auto',
+    autoOrder: () => CODEX_AUTO_ORDER,
+    serviceName: () => 'OpenAI',
+    intervalSec: () => 180,
+    now: () => NOW,
+  });
+
+  await svc.attempt();
+  assert.deepEqual([svc.status.kind, svc.snapshot?.source, svc.snapshot?.plan], ['ok', 'codex', 'Plus']);
+  assert.equal(logReads, 0, 'the logs are only read when Codex itself is unavailable');
+
+  codexAnswer = async () => ({ account: { account: null }, limits: null, version: null }); // signed out
+  await svc.attempt();
+  assert.deepEqual([svc.status.kind, svc.snapshot?.source], ['ok', 'codex-logs']);
+  assert.equal(svc.unavailable.codex?.kind, 'no-credentials');
+
+  codexAnswer = () => Promise.reject(new SourceFailedError({ kind: 'network-error', message: 'Can’t reach OpenAI (x).' }, 30));
+  const delay = await svc.attempt();
+  assert.deepEqual([svc.status.kind, svc.status.message], ['network-error', 'Can’t reach OpenAI (x).']);
+  assert.equal(delay, 30, 'backs off from the error’s own base');
+  assert.equal(logReads, 1, 'a network error is reported, never hidden behind the logs (D29)');
+
+  codexAnswer = () => Promise.reject(new Error('socket hang up'));
+  await svc.attempt();
+  assert.deepEqual([svc.status.kind, svc.status.message], ['error', 'Codex: socket hang up'], 'Codex’s own words when they match nothing known');
+});
+
+test('ChatGPT window: nothing set up → Codex’s own words; new log records are read when they can help', async () => {
+  const { CodexLogsSource, CodexSource } = await import('./codex-source');
+  const { CODEX_AUTO_ORDER } = await import('./usage-service');
+  let logReads = 0;
+  let mode: SourceMode = 'auto';
+  const svc = new UsageService({
+    sources: {
+      codex: new CodexSource({ findCodex: () => null, read: () => assert.fail('no Codex'), now: () => NOW }),
+      'codex-logs': new CodexLogsSource({
+        readLatest: async () => {
+          logReads++;
+          return null;
+        },
+        expectedAccountId: () => null,
+        logsOnly: () => mode === 'codex-logs',
+        now: () => NOW,
+      }),
+    },
+    mode: () => mode,
+    autoOrder: () => CODEX_AUTO_ORDER,
+    notSetUp: () => ({ kind: 'no-credentials', message: 'Sign in with ChatGPT.' }),
+    intervalSec: () => 180,
+    now: () => NOW,
+  });
+  svc.start();
+  await settle();
+  assert.equal(svc.status.kind, 'no-credentials');
+  assert.match(svc.status.message ?? '', /isn’t installed/);
+  const before = logReads;
+  svc.localDataChanged('claude-desktop'); // not this window's source
+  await settle();
+  assert.equal(logReads, before);
+  svc.localDataChanged('codex-logs');
+  await settle();
+  assert.equal(logReads, before + 1);
+  mode = 'codex-logs';
+  svc.sourcesChanged();
+  await settle();
+  assert.equal(svc.status.kind, 'desktop-unavailable');
+  svc.stop();
+});

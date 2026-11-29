@@ -1,7 +1,10 @@
 // Fake data sources for development: `npm run start:mock` or `electron . --mock=<scenario>`.
 // Lets you design and screenshot every UI state without touching the real APIs. The scenarios use
 // the real source classes with fake I/O, so Auto-mode fallback behaves exactly as in the app.
-import type { SourceId, SourceMode, UsageSnapshot } from '../shared/types';
+import type { ClaudeSourceMode, CodexSourceMode, SourceId, UsageSnapshot } from '../shared/types';
+import { CODEX_DEFAULT_KEY } from './codex-accounts';
+import type { CodexRead } from './codex-app-server';
+import { CodexLogsSource, CodexSource } from './codex-source';
 import { CredentialsNotFoundError, accountInfo, type ClaudeCodeAccount, type ClaudeCredentials } from './credentials';
 import { DesktopSource, desktopSnapshot } from './desktop-source';
 import type { HistoryPoint } from './pace';
@@ -29,6 +32,11 @@ export const MOCK_SCENARIOS = [
   'renewing',
   'sign-in-again',
   'leftover-sign-in',
+  'chatgpt',
+  'claude-and-chatgpt',
+  'chatgpt-sign-in',
+  'chatgpt-no-codex',
+  'chatgpt-logs',
 ] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
@@ -47,6 +55,53 @@ const MOCK_TEAM_ACCOUNT: ClaudeCodeAccount = {
 };
 /** A second account in its own config folder (Phase 6, `other-account` scenario). */
 const MOCK_FOLDER = { dir: 'D:\\Work\\claude-config', account: { ...MOCK_TEAM_ACCOUNT, email: 'ada@analytical-engines.example' } };
+/** Codex's own ChatGPT account (Phase 12): the same person's ChatGPT Pro sign-in. */
+const MOCK_CHATGPT = { dir: CODEX_DEFAULT_KEY, account: { email: 'ada@example.com', name: null, orgName: null, orgUuid: null } satisfies ClaudeCodeAccount };
+
+interface CodexLevels {
+  /** The 5-hour window. */
+  short: number;
+  weekly: number;
+  /** A per-model bucket's weekly window (GPT-5.3-Codex-Spark), when the plan has one. */
+  spark?: number;
+}
+
+const CODEX_LEVELS: Record<'chatgpt' | 'side', CodexLevels> = {
+  chatgpt: { short: 41, weekly: 58, spark: 22 },
+  side: { short: 18, weekly: 46 },
+};
+
+const CODEX_SHORT_RESET_IN = 3 * HOUR + 4 * 60_000;
+const CODEX_WEEKLY_RESET_IN = 2 * DAY + 9 * HOUR + 40 * 60_000;
+
+/** `account/rateLimits/read` as Codex 0.171's app server answers it (src/main/fixtures/codex-rate-limits-2026-11.json). */
+export function mockCodexLimits(now: number, levels: CodexLevels, plan = 'pro'): unknown {
+  const at = (offsetMs: number) => Math.round((now + offsetMs) / 1000);
+  const bucket = (limitId: string, limitName: string | null, short: number, weekly: number) => ({
+    limitId,
+    limitName,
+    normalModelSlug: null,
+    primary: { usedPercent: short, windowDurationMins: 300, resetsAt: at(CODEX_SHORT_RESET_IN) },
+    secondary: { usedPercent: weekly, windowDurationMins: 10080, resetsAt: at(CODEX_WEEKLY_RESET_IN) },
+    credits: { hasCredits: false, unlimited: false, balance: '0' },
+    individualLimit: null,
+    spendControlReached: false,
+    planType: plan,
+    rateLimitReachedType: null,
+  });
+  const main = bucket('codex', null, levels.short, levels.weekly);
+  return {
+    ordinaryUsageAllowed: true,
+    rateLimits: main,
+    rateLimitsByLimitId: {
+      codex: main,
+      ...(levels.spark !== undefined ? { codex_bengalfox: bucket('codex_bengalfox', 'GPT-5.3-Codex-Spark', 6, levels.spark) } : {}),
+    },
+    rateLimitResetCredits: { availableCount: 1, credits: null },
+    accountId: 'mock-chatgpt-account',
+    rateLimitUpsell: null,
+  };
+}
 
 interface Levels {
   session: number;
@@ -106,22 +161,84 @@ export function isMockScenario(value: string): value is MockScenario {
 }
 
 export interface MockSetup {
-  sources: Record<SourceId, UsageSource>;
+  sources: Partial<Record<SourceId, UsageSource>>;
   initialSnapshot: UsageSnapshot | null;
-  /** Source mode the scenario needs. */
-  mode: SourceMode;
+  /** Source mode the scenario needs (Claude windows). */
+  mode: ClaudeSourceMode;
+  /** Source mode of ChatGPT windows. */
+  codexMode: CodexSourceMode;
   /** Start in lock (click-through) mode. */
   locked: boolean;
   /** Usage history to start with (the pace forecast needs earlier points). */
   history: HistoryPoint[];
-  /** An added Claude Code account folder to show instead of the default account. */
+  /** An account to show instead of the default Claude account: an added Claude Code folder, or a ChatGPT key (`codex:…`). */
   folder: { dir: string; account: ClaudeCodeAccount } | null;
   /** Pretend a downloaded update waits for a restart (the coral dots, D56). */
   updateReady: boolean;
   /** More accounts, each in a window of its own after the main one (Phase 7). */
-  extraWindows: Array<{ folder: { dir: string; account: ClaudeCodeAccount }; sources: Record<SourceId, UsageSource> }>;
+  extraWindows: Array<{
+    folder: { dir: string; account: ClaudeCodeAccount };
+    sources: Partial<Record<SourceId, UsageSource>>;
+    initialSnapshot?: UsageSnapshot | null;
+    history?: HistoryPoint[];
+  }>;
   /** The user's Claude Code (Phase 8): found or not, and a background renewal that never ends (`renewing`). */
   claudeCode: { installed: boolean; renewing: boolean };
+  /** The user's Codex (Phase 12): found or not. */
+  codex: { installed: boolean };
+}
+
+/** Codex's sources with fake I/O: signed in with `levels`, not signed in (null), or nothing to read. */
+function codexSources(levels: CodexLevels | null, options: { plan?: string; logAgeMs?: number | null; installed?: boolean } = {}): Partial<Record<SourceId, UsageSource>> {
+  const read = (): Promise<CodexRead> =>
+    delay({
+      account: levels
+        ? { account: { type: 'chatgpt', email: MOCK_CHATGPT.account.email, planType: options.plan ?? 'pro', workspaceName: null }, requiresOpenaiAuth: true }
+        : { account: null, requiresOpenaiAuth: true },
+      limits: levels ? mockCodexLimits(Date.now(), levels, options.plan) : null,
+      version: '0.171.0',
+    });
+  const logAge = options.logAgeMs ?? null;
+  return {
+    codex: new CodexSource({ findCodex: () => (options.installed === false ? null : 'codex'), read, now: Date.now }),
+    'codex-logs': new CodexLogsSource({
+      readLatest: async () => {
+        if (logAge === null || !levels) return null;
+        const at = Date.now() - logAge;
+        const sec = (ms: number) => Math.round((at + ms) / 1000);
+        return {
+          at,
+          accountId: 'mock-chatgpt-account',
+          limits: {
+            limit_id: 'codex',
+            primary: { used_percent: levels.short, window_minutes: 300, resets_at: sec(CODEX_SHORT_RESET_IN) },
+            secondary: { used_percent: levels.weekly, window_minutes: 10080, resets_at: sec(CODEX_WEEKLY_RESET_IN) },
+            credits: { has_credits: false, unlimited: false, balance: '0' },
+            plan_type: options.plan ?? 'pro',
+          },
+        };
+      },
+      expectedAccountId: () => null,
+      logsOnly: () => true,
+      now: Date.now,
+    }),
+  };
+}
+
+/** The 5-hour window filling at 0.4 %/min for its last 90 min: "At this pace" shows on the ChatGPT card too. */
+function codexForecastHistory(now: number, levels: CodexLevels): HistoryPoint[] {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const points: HistoryPoint[] = [];
+  for (let ago = 90 * MIN; ago > 0; ago -= 5 * MIN) {
+    points.push({
+      t: now - ago,
+      m: {
+        session: { p: levels.short - 0.4 * (ago / MIN), r: iso(now + CODEX_SHORT_RESET_IN) },
+        weekly_all: { p: levels.weekly, r: iso(now + CODEX_WEEKLY_RESET_IN) },
+      },
+    });
+  }
+  return points;
 }
 
 /**
@@ -183,27 +300,34 @@ export function createMockSource(scenario: MockScenario): MockSetup {
     sources: Partial<Record<SourceId, UsageSource>>,
     options: {
       initialSnapshot?: UsageSnapshot | null;
-      mode?: SourceMode;
+      mode?: ClaudeSourceMode;
+      codexMode?: CodexSourceMode;
       locked?: boolean;
       history?: HistoryPoint[];
       folder?: MockSetup['folder'];
       updateReady?: boolean;
       extraWindows?: MockSetup['extraWindows'];
       claudeCode?: Partial<MockSetup['claudeCode']>;
+      codex?: Partial<MockSetup['codex']>;
     } = {},
   ): MockSetup => ({
     sources: {
       'claude-code': sources['claude-code'] ?? claudeCode(noCredentials),
       'claude-desktop': sources['claude-desktop'] ?? desktop(null),
+      ...codexSources(null),
+      ...(sources.codex ? { codex: sources.codex } : {}),
+      ...(sources['codex-logs'] ? { 'codex-logs': sources['codex-logs'] } : {}),
     },
     initialSnapshot: options.initialSnapshot ?? null,
     mode: options.mode ?? 'auto',
+    codexMode: options.codexMode ?? 'auto',
     locked: options.locked ?? false,
     history: options.history ?? [],
     folder: options.folder ?? null,
     updateReady: options.updateReady ?? false,
     extraWindows: options.extraWindows ?? [],
     claudeCode: { installed: true, renewing: false, ...options.claudeCode },
+    codex: { installed: true, ...options.codex },
   });
   const withLevels = (levels: Levels, account = MOCK_ACCOUNT) =>
     claudeCode(() => delay(credentials, 0), () => delay(mockRawUsage(Date.now(), levels)), account);
@@ -284,5 +408,24 @@ export function createMockSource(scenario: MockScenario): MockSetup {
     case 'leftover-sign-in':
       // An old, expired sign-in in a `.claude` folder that outlived Claude Code itself (D72).
       return setup({ 'claude-code': claudeCode(() => delay(expired, 0)) }, { claudeCode: { installed: false } });
+    case 'chatgpt':
+      // A ChatGPT Pro account through Codex (Phase 12): the 5-hour and weekly limits, a per-model
+      // limit, a banked reset and the pace forecast.
+      return setup(codexSources(CODEX_LEVELS.chatgpt), { folder: MOCK_CHATGPT, history: codexForecastHistory(now, CODEX_LEVELS.chatgpt) });
+    case 'claude-and-chatgpt':
+      // Claude and ChatGPT side by side, each in its own window.
+      return setup(
+        { 'claude-code': withLevels(LEVELS.normal) },
+        { extraWindows: [{ folder: MOCK_CHATGPT, sources: codexSources(CODEX_LEVELS.side, { plan: 'plus' }) }] },
+      );
+    case 'chatgpt-sign-in':
+      // Codex is here but not signed in: the card offers Codex's ChatGPT sign-in.
+      return setup(codexSources(null), { folder: MOCK_CHATGPT });
+    case 'chatgpt-no-codex':
+      // No Codex on this computer: the card says where to get it.
+      return setup(codexSources(null, { installed: false }), { folder: MOCK_CHATGPT, codex: { installed: false } });
+    case 'chatgpt-logs':
+      // *Codex session logs only*: the limits Codex wrote 12 minutes ago, no process, no network.
+      return setup(codexSources(CODEX_LEVELS.chatgpt, { logAgeMs: 12 * MIN }), { folder: MOCK_CHATGPT, codexMode: 'codex-logs' });
   }
 }

@@ -1,8 +1,9 @@
 // The context menu, shared by the tray icon, the overlay's ⋯ button and right-click.
 import { Menu, app, nativeImage, screen, type MenuItemConstructorOptions, type NativeImage } from 'electron';
-import type { ClaudeCodeAction } from '../shared/format';
-import type { SourceMode } from '../shared/types';
+import type { ClaudeCodeAction, CodexAction } from '../shared/format';
+import type { ClaudeSourceMode, CodexSourceMode } from '../shared/types';
 import type { AccountMenuEntry } from './claude-accounts';
+import type { CodexMenuEntry } from './codex-accounts';
 import { NOTIFY_THRESHOLDS } from './notifications-core';
 import { OPACITY_OPTIONS, REFRESH_INTERVAL_OPTIONS_SEC, SCALE_OPTIONS, type Settings, type ThemeSetting } from './settings';
 import { shortcutLabel, type ShortcutState, type ShortcutsStatus } from './shortcuts-core';
@@ -24,10 +25,17 @@ function updateDotIcon(): NativeImage {
   return updateDot;
 }
 
-const SOURCE_ITEMS: ReadonlyArray<{ mode: SourceMode; label: string }> = [
+const SOURCE_ITEMS: ReadonlyArray<{ mode: ClaudeSourceMode; label: string }> = [
   { mode: 'auto', label: 'Auto — Claude Code, then Claude Desktop' },
   { mode: 'claude-code', label: 'Claude Code only' },
   { mode: 'claude-desktop', label: 'Claude Desktop only' },
+];
+
+/** ChatGPT windows (Phase 12). */
+const CODEX_SOURCE_ITEMS: ReadonlyArray<{ mode: CodexSourceMode; label: string }> = [
+  { mode: 'auto', label: 'Auto — Codex, then its session logs' },
+  { mode: 'codex', label: 'Codex only' },
+  { mode: 'codex-logs', label: 'Codex session logs only (no network)' },
 ];
 
 const THEME_ITEMS: ReadonlyArray<{ theme: ThemeSetting; label: string }> = [
@@ -64,7 +72,22 @@ export interface MenuActions {
   /** Windows: open the desktop picker (a grid of checkboxes that stays open while the user ticks, Phase 11). */
   openDesktopPicker(): void;
   setLaunchAtLogin(on: boolean): void;
-  setSource(mode: SourceMode): void;
+  setSource(mode: ClaudeSourceMode): void;
+  /** Where ChatGPT windows' numbers come from (Phase 12). */
+  setCodexSource(mode: CodexSourceMode): void;
+  /** Show a ChatGPT account (`codex:…`) in this window (Phase 12). */
+  setCodexAccount(key: string): void;
+  /** Open a window for Codex's own ChatGPT account (the menu's way in while no ChatGPT window is open). */
+  showChatGpt(): void;
+  /** A new ChatGPT account: a new Codex folder, signed in through Codex in the browser, in a window of its own. */
+  addCodexAccountBySignIn(): void;
+  /** An existing Codex folder (a CODEX_HOME the user already uses). */
+  addCodexHome(): void;
+  removeCodexHome(dir: string): void;
+  /** Sign a ChatGPT account in through Codex (`account/login/start`, the browser does the rest). */
+  codexSignIn(key: string): void;
+  /** No Codex: explains and opens OpenAI's Codex page. */
+  getCodex(): void;
   /** Show another Claude Code account in this window: an added config folder, or null for the default one. */
   setClaudeCodeDir(dir: string | null): void;
   /** Open a window of its own for an account, or close that window (Phase 7). */
@@ -118,6 +141,12 @@ export interface MenuContext {
   claudeCodeActions: ReadonlyArray<{ dir: string | null; action: ClaudeCodeAction; label: string }>;
   /** Accounts whose background renewal stopped (unexpected answer from Claude Code), by short label. */
   renewStopped: readonly string[];
+  /** Codex's default ChatGPT account and the added Codex folders (codex-accounts.ts, Phase 12). */
+  codexAccounts: readonly CodexMenuEntry[];
+  /** ChatGPT accounts whose sign-in needs the user: Sign in or Get Codex, each with its label. */
+  codexActions: ReadonlyArray<{ key: string; action: CodexAction; label: string }>;
+  /** Which kinds of window the menu is about (its Source choices follow). */
+  providers: { claude: boolean; codex: boolean };
   shortcuts: ShortcutsStatus;
   notificationsSupported: boolean;
   /** The updates item: at the top when there is something to do, else next to About. */
@@ -159,24 +188,43 @@ function accelerator(shortcut: ShortcutState): Pick<MenuItemConstructorOptions, 
  * window; in the tray menu with several windows, a checkbox per account opens or closes its window.
  */
 function accountItems(context: MenuContext, actions: MenuActions): MenuItemConstructorOptions[] {
+  return windowAccountItems(
+    context,
+    context.accounts.map((entry) => ({ ...entry, key: entry.dir })),
+    (key) => actions.setClaudeCodeDir(key),
+    (key, open) => actions.setAccountWindow(key, open),
+  );
+}
+
+/**
+ * The account list of *Claude Code account* and *ChatGPT account* (Phase 12, same rules): radio
+ * items switch this window, *Open in its own window* lists the accounts without one; in the tray menu
+ * with several windows a checkbox per account opens or closes its window.
+ */
+function windowAccountItems(
+  context: MenuContext,
+  entries: ReadonlyArray<{ key: string | null; label: string; selected: boolean; hasWindow: boolean }>,
+  switchTo: (key: string | null) => void,
+  setWindow: (key: string | null, open: boolean) => void,
+): MenuItemConstructorOptions[] {
   if (context.scope === 'all') {
-    return context.accounts.map((entry) => ({
+    return entries.map((entry) => ({
       label: entry.label,
       type: 'checkbox',
       checked: entry.hasWindow,
       enabled: !entry.hasWindow || context.windowCount > 1, // the last window can only be hidden
-      click: (item) => actions.setAccountWindow(entry.dir, item.checked),
+      click: (item) => setWindow(entry.key, item.checked),
     }));
   }
-  const withoutWindow = context.accounts.filter((entry) => !entry.hasWindow);
+  const withoutWindow = entries.filter((entry) => !entry.hasWindow);
   return [
-    ...context.accounts.map(
+    ...entries.map(
       (entry): MenuItemConstructorOptions => ({
         label: entry.hasWindow && !entry.selected ? `${entry.label} (in its own window)` : entry.label,
         type: 'radio',
         checked: entry.selected,
         enabled: entry.selected || !entry.hasWindow,
-        click: () => actions.setClaudeCodeDir(entry.dir),
+        click: () => switchTo(entry.key),
       }),
     ),
     ...(withoutWindow.length > 0
@@ -184,11 +232,32 @@ function accountItems(context: MenuContext, actions: MenuActions): MenuItemConst
           { type: 'separator' as const },
           {
             label: 'Open in its own window',
-            submenu: withoutWindow.map(({ dir, label }) => ({ label, click: () => actions.setAccountWindow(dir, true) })),
+            submenu: withoutWindow.map(({ key, label }) => ({ label, click: () => setWindow(key, true) })),
           },
         ]
       : []),
   ];
+}
+
+/** *Source*: Claude's choices and/or ChatGPT's, for the kinds of window the menu is about. */
+function sourceItems(settings: Readonly<Settings>, context: MenuContext, actions: MenuActions): MenuItemConstructorOptions[] {
+  const { claude, codex } = context.providers;
+  const claudeItems = SOURCE_ITEMS.map(({ mode, label }): MenuItemConstructorOptions => ({
+    label,
+    type: 'radio',
+    checked: settings.source === mode,
+    click: () => actions.setSource(mode),
+  }));
+  const codexItems = CODEX_SOURCE_ITEMS.map(({ mode, label }): MenuItemConstructorOptions => ({
+    label,
+    type: 'radio',
+    checked: settings.codexSource === mode,
+    click: () => actions.setCodexSource(mode),
+  }));
+  if (claude && codex) {
+    return [{ label: 'Claude', enabled: false }, ...claudeItems, { type: 'separator' }, { label: 'ChatGPT', enabled: false }, ...codexItems];
+  }
+  return codex ? codexItems : claudeItems;
 }
 
 export function buildMenu(settings: Readonly<Settings>, context: MenuContext, actions: MenuActions): Menu {
@@ -214,6 +283,8 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
     },
   };
   const added = context.accounts.flatMap(({ dir, label }) => (dir === null ? [] : [{ dir, label }]));
+  const addedCodex = context.codexAccounts.slice(1).map(({ key, label }) => ({ dir: key.slice('codex:'.length), label }));
+  const noChatGptWindow = !context.codexAccounts.some((entry) => entry.hasWindow);
 
   const template: MenuItemConstructorOptions[] = [
     ...(update.prominent ? [updateItem, { type: 'separator' as const }] : []),
@@ -232,15 +303,7 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
     },
     { label: 'Refresh now', click: () => actions.refresh() },
     { type: 'separator' },
-    {
-      label: 'Source',
-      submenu: SOURCE_ITEMS.map(({ mode, label }) => ({
-        label,
-        type: 'radio' as const,
-        checked: settings.source === mode,
-        click: () => actions.setSource(mode),
-      })),
-    },
+    { label: 'Source', submenu: sourceItems(settings, context, actions) },
     {
       label: 'Claude Code account',
       submenu: [
@@ -262,10 +325,35 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
         ...context.renewStopped.map((who) => ({ label: `Renewal stopped for ${who} — see the log`, enabled: false })),
       ],
     },
-    // Sign-ins that need the user: always through their own Claude Code (D3, D28).
+    {
+      // ChatGPT plans through the user's own Codex (Phase 12): never a sign-in of the app's own.
+      label: 'ChatGPT account',
+      submenu: [
+        ...windowAccountItems(
+          context,
+          context.codexAccounts,
+          (key) => {
+            if (key !== null) actions.setCodexAccount(key);
+          },
+          (key, open) => actions.setAccountWindow(key, open),
+        ),
+        { type: 'separator' },
+        { label: 'Add account (sign in)…', click: () => actions.addCodexAccountBySignIn() },
+        { label: 'Add Codex folder…', click: () => actions.addCodexHome() },
+        ...(addedCodex.length > 0
+          ? [{ label: 'Remove folder', submenu: addedCodex.map(({ dir, label }) => ({ label, click: () => actions.removeCodexHome(dir) })) }]
+          : []),
+      ],
+    },
+    ...(noChatGptWindow ? [{ label: 'Show ChatGPT usage', click: () => actions.showChatGpt() }] : []),
+    // Sign-ins that need the user: always through their own Claude Code (D3, D28) or Codex (Phase 12).
     ...context.claudeCodeActions.map(({ dir, action, label }) => ({
       label,
       click: () => (action === 'open' ? actions.openClaudeCode(dir) : action === 'sign-in' ? actions.signIn(dir) : actions.installClaudeCode(dir)),
+    })),
+    ...context.codexActions.map(({ key, action, label }) => ({
+      label,
+      click: () => (action === 'sign-in' ? actions.codexSignIn(key) : actions.getCodex()),
     })),
     { type: 'separator' },
     { label: 'Compact mode', type: 'checkbox', checked: context.compact, click: (item) => actions.setCompact(item.checked) },

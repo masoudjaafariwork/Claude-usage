@@ -982,6 +982,11 @@ h3 {
   margin-top: 4px;
 }
 
+/* Three boxes or legs in a row (Claude Code, Claude Desktop and Codex; Anthropic, OpenAI via Codex, GitHub). */
+.flow-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .combo {
   white-space: nowrap;
 }
@@ -1576,6 +1581,19 @@ h3 {
 
   .flow-box {
     padding: 10px 8px;
+  }
+
+  /* Three legs don't fit side by side on a phone (a domain would be cut): one under the other. */
+  .flow-out.flow-row-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .flow-out.flow-row-3 .flow-link {
+    height: 48px;
+  }
+
+  .flow-out.flow-row-3 .flow-link span {
+    white-space: nowrap;
   }
 }
 

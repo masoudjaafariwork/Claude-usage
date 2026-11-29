@@ -17,12 +17,26 @@ Living record of where the project stands. Update it at the end of every session
 | [9 — Project website (GitHub Pages)](archive/phases/phase-9-website.md) | ✅ Built (2026-09-29) — goes live when the owner switches Pages to *GitHub Actions* and pushes |
 | [10 — Show the overlay on one virtual desktop](archive/phases/phase-10-virtual-desktops.md) | ✅ Done (2026-09-30) — released as 1.5.0; owner's manual tests pending (real tray click on another desktop, Task View drag, removed desktop) |
 | [11 — Several desktops per window, and a desktop picker](archive/phases/phase-11-desktop-sets.md) | ✅ Done (2026-09-30) — released as 1.6.0; tray-opened picker, restart and Task View drag with a set: owner's manual tests |
+| [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — not released yet; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
 [`archive/phases/`](archive/phases/) (D88). Index and general prompts: [`BACKLOG.md`](BACKLOG.md).
 
-## What works today (Phases 1–11)
+## What works today (Phases 1–12)
+
+- **ChatGPT limits through the user's own Codex (Phase 12):** menu → *Show ChatGPT usage* (or
+  *ChatGPT account* → an account) gives a window a ChatGPT account: a "ChatGPT Usage" card in
+  periwinkle with the plan, e-mail (and workspace), the 5-hour window as the ring, the weekly window,
+  per-model limits ("GPT-5.3-Codex-Spark · weekly"), banked resets, credits and workspace notices —
+  the numbers of `chatgpt.com/codex/settings/usage`, with the same pill, pace forecast, notifications
+  ("ChatGPT · …") and tray ring. Every 3 min the user's own Codex (command-line tool, Codex app or
+  editor extension) runs hidden for 2–3 s: `codex app-server` → `account/read` →
+  `account/rateLimits/read`; Codex uses and renews its own sign-in, the app never sees it. Fallback:
+  the newest limits record in Codex's session logs (same account, ≤ 20 min; *Codex session logs
+  only* shows older ones "as of …"). *Sign in* opens ChatGPT's sign-in page through Codex in the
+  browser; *Add account (sign in)…* makes `~/.codex-account-N`; *Add Codex folder…*;
+  `--codex-home=<folder|default>`; *Get Codex* when there is none (D89–D95).
 
 - Frameless, transparent, always-on-top overlay; drag anywhere; position remembered; stays reachable
   when monitors change; "Move to display" menu for multi-monitor setups. The window is exactly the
@@ -236,6 +250,61 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D87 | **Version 1.6.0** for Phase 11 (each overlay on several virtual desktops, chosen in a desktop picker) | Semantic Versioning: a new feature that breaks nothing is a minor version (as D49 / D55 / D65 / D71 / D73 / D84). Settings of 1.5.0 are read as the same choice (`desktop` becomes a one-entry `desktops`); going back to 1.5.0 only forgets the desktop choice (every window on all desktops again). The picker is a second page in the package (two more esbuild entries), so the local `dist:win` checked that it and its preload are in `app.asar` |
 | D49 | **Version 1.0.0** for the first release with the updater (0.2.0 → 1.0.0; no 0.3.x). The real-release updater test becomes 1.0.0 → 1.0.1. README says openly that only Windows 11 is tested; macOS and Linux builds are CI-built but never run | Owner's choice (2026-09-26): all planned phases are done. Recommended first was 0.3.0 → 0.3.1 for the test and 1.0.0 once it passed; the owner preferred 1.0.0 now. Technically the same: a broken updater in the first updater version needs one manual install either way. |
 | D88 | **Finished work goes to `docs/archive/`.** A phase's plan moves from `docs/phases/` to `docs/archive/phases/` (`git mv`, links in PROGRESS and BACKLOG follow) in the session that sets it ✅ Done; later edits (the `/release` skill's "released as …", owner's test results) go to the archived file. `docs/phases/` keeps `_TEMPLATE.md` and the plans not done yet. Old session-log entries move as whole months to `docs/archive/session-log-<yyyy-mm>.md` (unchanged, `##` headings), leaving a pointer and the session numbering in PROGRESS → *Session log*. Decisions, notes and known issues stay in PROGRESS: they still bind or still hold. First move: Phases 1–11 and Sessions 1–36 | Owner's request (2026-11-29): archive what is done. PROGRESS.md is read at the start of every session; at 1,270 lines (~60 k tokens) almost 60 % of it was the session log, and `docs/phases/` mixed eleven finished plans with the template. Archiving instead of deleting keeps the history and the `git log --follow` trail; months keep the archive files a readable size |
+
+| D89 | **ChatGPT limits = the plan's Codex allowance, read only through the user's own Codex app server** (Phase 12). The app never reads Codex's `auth.json` (only that it changed, for a watch), never handles a ChatGPT token, makes no request to chatgpt.com itself, never redeems a banked reset (`account/rateLimitResetCredit/consume`) and never starts a thread or turn. The user's Codex runs hidden: `codex app-server` (JSON-RPC over stdio) → `initialize` (clientInfo `claude_usage` / *Claude Usage* / app version) → `initialized` → `account/read` → `account/rateLimits/read` | The owner's request (2026-11-29). OpenAI's help counts Codex, ChatGPT Work, ChatGPT for Excel and Workspace Agents against one allowance and shows it at `chatgpt.com/codex/settings/usage` — the only ChatGPT plan limits there are numbers for. The app server is the interface OpenAI documents for integrations; the ChatGPT desktop app and the VS Code extension run it themselves (seen). Codex "persists and refreshes" its ChatGPT tokens (its own schema), so the D3 problem — a rotated refresh token signing the tool out — can't arise: the app never holds one. The REST endpoint `chatgpt.com/backend-api/wham/usage` with `auth.json`'s token (what CodexBar's OAuth mode does) is unofficial ("no compatibility guarantee") and would make the app hold a token — rejected. Same legal reading as D66: the user's own, unmodified tool, on their machine, for their own account |
+| D90 | **One hidden Codex run per poll** (the window's normal interval, 3 min by default): spawned directly (no shell), with the account's `CODEX_HOME` (added folders), without `OPENAI_API_KEY` / `CODEX_API_KEY`, in `userData/codex-runs`; `account/rateLimits/read` with `excludeResetCreditDetails: true` (Codex's flag "for background usage polls"); `account/rateLimits/read` only when `account/read` says `chatgpt`; stdin closed afterwards (Codex exits by itself), tree kill after 3 s more or after 45 s without an answer; server requests (approvals) answered "not supported". Errors: "method not found" → unavailable (*too old*, Auto falls back to the logs); 401/403/refresh/sign-in texts → *Sign in again*; 429 → rate-limited; connection texts → *Can't reach OpenAI* (backoff from 30 s); other text → Codex's own words (backoff from 60 s) | Measured on the owner's machine (Codex 0.171, Windows 11): start 0.3–0.5 s, a read 0.8–1.1 s, ~2.3 s per poll in all, 26 MB private memory while it runs, no MCP server started, remote control *disabled*, its temp folder removed on exit, `auth.json` untouched. A server kept running between polls would cost that memory all the time for no fresher numbers (notifications only cover its own threads) and would keep an old binary after a Codex update. Codex's error messages aren't an interface: loose patterns, unknown text shown as it is (`SourceFailedError` carries the card state) |
+| D91 | **ChatGPT accounts in the existing window list.** A window's account key is `codex:default` (Codex's folder: the app's `CODEX_HOME`, else `~/.codex`) or `codex:<folder>` (one of `settings.codexHomes`, ≤ 20) next to Claude's `null` / folder keys — a Claude folder is absolute, so it never starts with `codex:`. Per-account state in `userData/accounts/<sha256 of the key>`; log names `chatgpt default` / `chatgpt folder <6 hex>`. `settings.codexSource` (*Auto* / *Codex only* / *Codex session logs only*) is ChatGPT's own Source; menu → *Source* shows the choices of the windows it is about (both with headers). A window can switch from Claude to ChatGPT and back (its sources follow the key). Menu → *ChatGPT account* works like *Claude Code account* (radio / own window / tray checkboxes); *Show ChatGPT usage* while no ChatGPT window is open; `--codex-home=<folder|default>` at start or into a running copy | One window list keeps every Phase 7 rule (one window per account, close / hide, positions, desktops, tray) without a second mechanism. Keys that are plain strings keep `settings.json` readable and old settings valid (an unknown `codex:` folder falls back like a removed Claude folder). A separate Source setting: the two providers' sources have nothing in common |
+| D92 | **Codex's session logs as the local fallback** (`codex-logs`): the newest of up to 6 `<CODEX_HOME>/sessions/yyyy/mm/dd/rollout-*.jsonl` (date folders walked from the newest), the last `rate_limits` record in a file's last 256 KB and the account id (`creator_account_id`) matched in the first 64 KB of its `session_meta` line. Counts when the account is the one Codex last reported (if both are known), it is ≤ 20 min old in *Auto* (≤ 7 days in *Codex session logs only*, shown "as of …") and not older than the data shown. A recursive folder watch re-reads it when it can help. Only those two kinds of line are read — never prompts or answers | Codex writes a `token_count` event with the limits after every turn (seen in 0.171): numbers with no process and no network, the analogue of Claude Desktop's history (D29, D51) and with the same rules. `creator_account_id` equals `tokens.account_id` and the app server's `accountId` (checked on the owner's machine, values not printed). The `session_meta` line holds Codex's long instructions, so the id is matched, not parsed |
+| D93 | **Signing in to ChatGPT = Codex's own sign-in, in the user's browser**: `account/login/start` (`type: chatgpt`) returns ChatGPT's page (`auth.openai.com/oauth/authorize`, PKCE, Codex's own client), the app opens it with `shell.openExternal` and waits for `account/login/completed` (15 min, then `account/login/cancel`); Codex's local callback stores the sign-in. No terminal. The default folder asks first while it shows numbers (it is the sign-in of the Codex app, the command line and the editors too). *Add account (sign in)…* makes `~/.codex-account-2`, `-3`, … and opens it in its own window once Codex says signed in; a cancelled one is deleted again (unless it has an `auth.json`). *Get Codex* only explains and opens OpenAI's Codex page — nothing is installed by the app | The owner prefers sign-ins in their own browser (memory) and one-click flows where the app picks the folder (D69). Codex's sign-in through its app server needs no terminal window, unlike `claude auth login` (D66). Codex writes its databases into a new folder even without a sign-in (seen), so a cancelled new account is removed as a whole. OpenAI ships Codex as an app, a CLI and an extension: a page that lists them beats guessing one installer |
+| D94 | **The ChatGPT card.** Title *ChatGPT Usage* (tooltip: what the allowance covers), periwinkle accent `#8694ff` through `--brand-rgb` / `--brand*` on `.provider-codex` (coral stays Claude's; the update dot stays coral everywhere — it is the app's); no OpenAI logo. The main bucket's short window is the ring with id `session` and the label from its length (`5-hour limit`, pill `5h`), the long one `weekly_all` (`Weekly limit`, pill `Week`); a bucket of one model (`rateLimitsByLimitId`) gets `<model> · weekly` (a pill ring labelled with the model's last word, e.g. *Spark*, hideable like Claude's per-model rings) and `<model> · 5h`. Under the limits: workspace notice (`rateLimitReachedType`), credits (when there are some or unlimited), banked resets ("1 banked reset", stressed with "— use one in ChatGPT" while a limit is reached). Spend control of a workspace member is a meter. Pill: "ChatGPT · e-mail"; tray / menus / picker: "ChatGPT · e-mail"; notification titles "ChatGPT · 5-hour limit: 90% used"; About: not affiliated with Anthropic or OpenAI | Same ids as Claude's limits keep the pill switches (D33), the pace forecast (D39) and notification records working unchanged. The same e-mail can have a Claude and a ChatGPT window side by side, so the product is named wherever a window is named in a few characters. A colour far from mint / amber / red keeps the severity colours (hard rule 8) unambiguous; a brand colour or logo of OpenAI's isn't the app's to use (as D77 for Apple / Microsoft) |
+| D95 | **Finding the user's Codex** (`findCodexBinary`, looked up again after 5 s): 1. `codex.exe` / `codex` on PATH or in the installers' folders (npm's global folder, WinGet `Links`, `~/.local/bin`, Homebrew); behind npm's shim (`codex.cmd`, or a symlink to `bin/codex.js`) the package's native binary `@openai/codex*/vendor/<target>/codex/codex[.exe]`, also in a nested platform package; 2. the Codex app — Windows `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\codex.exe` (newest), macOS `/Applications/Codex.app/Contents/Resources/codex`; 3. the newest `openai.chatgpt-<version>-*/bin/<target>/codex[.exe]` in the extensions of VS Code, Insiders, Cursor, Windsurf and VSCodium | The owner has no `codex` on PATH but the Codex app (MSIX; it copies its CLI to `LocalAppData\OpenAI\Codex\bin`) and the VS Code extension (which ships `codex.exe`). npm's `codex` is a Node script a GUI app can't always run (no `node` on its PATH); the vendored binary needs nothing. The MSIX folder in `WindowsApps` isn't listable for a normal user, the copy is |
+
+## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
+
+- **Folder:** `CODEX_HOME`, else `~/.codex`. Sign-in in `auth.json` (key names only): `auth_mode`
+  (`chatgpt`), `OPENAI_API_KEY` (null), `tokens.{id_token, access_token, refresh_token,
+  oauth_provenance{issuer, client_id}, login_owner_id, account_id}`, `last_refresh`; `auth.lock` and
+  `auth.json.lock` next to it. The access token lives 240 h (10 days), the id token 1 h; Codex renews
+  after ~8 days (`last_refresh`). A `cli_auth_credentials_store` keyring option exists (not seen here).
+- **Who runs it:** on the owner's machine `codex.exe … app-server` runs as a child of the ChatGPT desktop
+  app (`ChatGPT.exe`, from `%LOCALAPPDATA%\OpenAI\Codex\bin\<build>\`) and of every VS Code window (from
+  the `openai.chatgpt` extension's `bin\windows-x86_64\`). No `codex` on PATH; the Codex app is the MSIX
+  `OpenAI.Codex` (its own `app\resources\codex.exe`).
+- **App server:** `codex app-server` (marked `[experimental]` in `--help`; documented for integrations),
+  newline-delimited JSON-RPC without `"jsonrpc"`. `codex app-server generate-json-schema --out <dir>`
+  writes the exact schema of the installed version (331 files) — the reliable reference. Client
+  methods include `initialize`, `account/read`, `account/rateLimits/read`, `account/login/start`,
+  `account/login/cancel`, `account/logout`, `account/usage/read` (token usage), `account/rateLimitResetCredit/consume`.
+  `initialize` answers `userAgent` (`<clientInfo.name>/<version> (<OS>; <arch>) …`), `codexHome`,
+  `platformFamily`, `platformOs`; notifications seen right after: `remoteControl/status/changed`
+  (`disabled`), later `account/updated` (`reason: workspaceRoutingReady`).
+- **`account/read`:** `{ account: { type: chatgpt, email, planType, workspaceName } | { type: apiKey } |
+  null, userId, requiresOpenaiAuth, workspaceRouting }`; `refreshToken: true` asks Codex to renew first.
+- **`account/rateLimits/read`** (params `excludeResetCreditDetails`, `supportsLunaReserve`):
+  `rateLimits` (the `codex` bucket, kept for old clients) and `rateLimitsByLimitId` — per bucket
+  `limitId`, `limitName`, `normalModelSlug`, `primary` / `secondary` `{ usedPercent (int), windowDurationMins,
+  resetsAt (Unix s) }`, `credits { hasCredits, unlimited, balance (string) }`, `individualLimit
+  { limit, used, remainingPercent, resetsAt }`, `spendControlReached`, `planType`,
+  `rateLimitReachedType` (`rate_limit_reached`, `workspace_{owner,member}_{credits_depleted,usage_limit_reached}`);
+  plus `rateLimitResetCredits { availableCount, credits }`, `ordinaryUsageAllowed`, `accountId`,
+  `rateLimitUpsell`. Real sample (Plus): 5-hour 300 min, weekly 10080 min, 1 banked reset —
+  `src/main/fixtures/codex-rate-limits-2026-11.json`. Plan types include free, go, plus, pro, prolite,
+  promax, team, business variants, enterprise variants, edu variants, sci.
+- **Sign-in:** `account/login/start {type: chatgpt}` → `{ type, loginId, authUrl }` in ~0.1 s,
+  `authUrl` = `https://auth.openai.com/oauth/authorize?…` (`response_type, client_id, redirect_uri,
+  code_challenge, code_challenge_method, state, scope, id_token_add_organizations,
+  codex_cli_simplified_flow, originator`); `account/login/completed { loginId, success, error }`.
+  Also `chatgptDeviceCode` (user code + verification URL). An empty `CODEX_HOME` answers
+  `account: null` and gets Codex's SQLite databases, `installation_id`, `.sandbox`, `skills` on the first run.
+- **Session logs:** `sessions/yyyy/mm/dd/rollout-<time>-<id>.jsonl`; first line `session_meta`
+  (`account_scoped`, `creator_user_id`, `creator_account_id` = the account id, `originator`,
+  `cli_version`, `source`, long `base_instructions`); `event_msg` / `token_count` lines carry
+  `rate_limits { limit_id, limit_name, primary / secondary { used_percent (float), window_minutes,
+  resets_at }, credits { has_credits, unlimited, balance }, individual_limit, spend_control_reached,
+  plan_type, rate_limit_reached_type }`. The owner's 11 logs were all `codex_exec` sessions; the newest
+  was a day old while the account's usage had grown since (other surfaces share the allowance).
+- **Side effects of a run:** Codex refreshes `models_cache.json` (with an ETag) and writes to its
+  SQLite logs, like any start; an `arg0` temp folder in `<CODEX_HOME>/tmp` is removed on a clean exit.
 
 ## Usage API notes (observed 2026-09-24)
 
@@ -532,6 +601,25 @@ Kept for the record in case Anthropic ever offers an official way.
   - Not seen here: the picker opened from the tray (placement unit-tested), a restart with a set, a
     real Task View drag or removed desktop with a set (the rule is unit-tested), Windows 10, macOS /
     Linux (radio items only).
+- **ChatGPT through Codex (Phase 12):**
+  - Each poll of a ChatGPT window starts the user's Codex for 2–3 s (~26 MB while it runs); Codex
+    then makes its own requests (account, limits, sometimes its models list). At the default 3 min
+    that is the same rate as Claude's polls.
+  - The app server is `[experimental]` in Codex's `--help` although OpenAI documents it for
+    integrations; a Codex update may change it. Parsing is tolerant, an old or changed method makes
+    *Auto* fall back to Codex's logs, and Codex's error text is shown as it is.
+  - Codex's session logs only know what Codex wrote on this computer: usage in ChatGPT itself (Work,
+    Excel, agents) or on another computer moves the numbers without a new record. Seen: the owner's
+    newest log was a day old while the account's usage had grown. *Auto* therefore uses them only
+    when ≤ 20 min old; *Codex session logs only* says "as of …".
+  - A Codex sign-in kept in the OS keyring (`cli_auth_credentials_store`) leaves no `auth.json`: the
+    file watch can't see a sign-in or sign-out there, the next poll (≤ 60 s while not signed in) does.
+  - Not verified with real data: a sign-in completed in the browser (the page starts and cancels), a
+    second ChatGPT account, an API-key sign-in, workspace notices, credits, spend control, a
+    per-model bucket (only in mock data and the schema), npm's Codex layout on any OS (unit-tested),
+    the Codex app on macOS, Linux.
+  - Codex isn't searched in other places (Scoop, a custom npm prefix outside PATH, a portable copy):
+    it is found when it is on PATH.
 
 ## Session log
 
@@ -553,4 +641,46 @@ entries go below and keep numbering on.
   paths on purpose; its header says where the plans are now.
 - Electron book: the docs chapter's file table has the archive, the paths to the phase plans point
   to `docs/archive/phases/`, changelog entry. `npm run check` passed.
+
+### 2026-11-29 — Session 38: Phase 12 — ChatGPT limits through the user's own Codex
+
+- The owner asked to add ChatGPT: a ChatGPT account added by the user, with its own numbers — "Codex
+  looks like the same thing" — and to do it the best way. Planned and built in one session; the plan
+  file was written at the end, straight into `docs/archive/phases/` (D88).
+- Research: OpenAI's help article (one allowance for Codex, ChatGPT Work, Excel, Workspace Agents;
+  `chatgpt.com/codex/settings/usage`; banked resets), the community's use of `wham/usage` (rejected,
+  D89), and the owner's machine: the Codex app and the VS Code extension, both running `codex
+  app-server`; key names of `auth.json` and token lifetimes; the session logs' `rate_limits` records.
+  The exact protocol came from `codex app-server generate-json-schema` of the installed Codex (the
+  docs pages didn't load). Three read-only probes of the app server on the owner's default account
+  (shape and numbers only, the e-mail masked; `auth.json` checked unchanged), one check that the
+  log's, the token's and the server's account ids are the same (true/false only).
+- Built: `codex-accounts.ts`, `codex-app-server.ts`, `codex-usage.ts`, `codex-source.ts` (all pure);
+  account keys, settings, overlay, main, menu, tray labels, notifications, renderer and styles
+  (`--brand-rgb`, `.provider-codex`), mock scenarios `chatgpt`, `claude-and-chatgpt`,
+  `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`; fixtures from the real answers; 43 new
+  tests, `npm run check` 238 / 238 (D89–D95).
+- Verified for real: the bundled modules against the owner's Codex (found in 6 ms, read in 2.3 s,
+  logs in 21 ms with a matching account); the built app with real sources in a scratch user-data
+  folder (entry script setting `userData` before loading `dist/main/main.js`, so the installed app's
+  settings and single-instance lock were never touched; only a ChatGPT window, so no Claude request
+  or hidden Claude Code run): "ok via Codex", the card with the real Plus limits, captured through
+  `--remote-debugging-port`; test process tree killed by PID; the four `app-server` processes left
+  were the owner's ChatGPT app and VS Code windows. An empty scratch `CODEX_HOME`: "not signed in",
+  Codex's sign-in page started and cancelled (no browser opened).
+- Screenshots of every ChatGPT state (dark, light, pill, two windows) reviewed; the pill's per-model
+  label shortened to the model's last word and the pill's account line got "ChatGPT ·" after the
+  first review. Claude's card is unchanged (the three Claude README renders and the site's Claude
+  renders were left as they are; only clock times would differ).
+- README: intro, a feature bullet, *ChatGPT limits through Codex* (with `docs/images/overlay-chatgpt.png`,
+  new in `README_IMAGES`), requirements, troubleshooting, mock list, "not affiliated with Anthropic or
+  OpenAI". Website: description, hero line, trust list ("No login of its own"), a *ChatGPT limits too*
+  tile (the two sign-in tiles merged to keep four full rows), two gallery figures
+  (`card-chatgpt.png`, `pill-claude-chatgpt*.png`), privacy text and diagram (Codex box, a third leg
+  "asked by your Codex → chatgpt.com"; stacked on phones), *What you need*, two FAQ answers; captured
+  at 1280 / 1024 / 390 px. Social preview: lines 3–4 name ChatGPT and Codex — **the owner uploads it
+  again** (Settings → General → Social preview). CLAUDE.md: summary, architecture, data flow, hard rule
+  9, mock scenarios.
+- Electron book: a chapter on child processes and JSON-RPC over stdio (Phase 12), changelog, phase list.
+- Not released (a new minor version when the owner asks).
 

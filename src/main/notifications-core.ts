@@ -114,15 +114,18 @@ export function sanitizeRecords(raw: unknown): NotifyRecord[] {
 /**
  * Title and body of a notification. `limitAt` = projected time of 100 % at the current pace, if any.
  * `account` names whose limit it is while several accounts have a window (Phase 7): it leads the body.
+ * `product` leads the title of a ChatGPT window's notices ("ChatGPT · 5-hour limit: 90% used", Phase
+ * 12): Claude's limits have always gone without one.
  */
 export function notificationText(
   event: NotifyEvent,
   now: Date,
   limitAt: number | null = null,
   account: string | null = null,
+  product: string | null = null,
 ): { title: string; body: string } {
   const { title, body } = plainText(event, now, limitAt);
-  return { title, body: account ? `${account} · ${body}` : body };
+  return { title: product ? `${product} · ${title}` : title, body: account ? `${account} · ${body}` : body };
 }
 
 function plainText(event: NotifyEvent, now: Date, limitAt: number | null): { title: string; body: string } {

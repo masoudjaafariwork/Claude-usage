@@ -20,6 +20,7 @@ a finished phase's plan moves to [`archive/phases/`](archive/phases/) (D88).
 | 9 | Project website on GitHub Pages (landing page, downloads, FAQ) | ✅ Done (2026-09-29) — live after the owner switches Pages to *GitHub Actions* | [phase-9-website.md](archive/phases/phase-9-website.md) |
 | 10 | Show the overlay on one virtual desktop (Windows desktops listed; macOS / Linux X11: this desktop only) | ✅ Done (2026-09-30) — released as 1.5.0; owner's manual tests pending | [phase-10-virtual-desktops.md](archive/phases/phase-10-virtual-desktops.md) |
 | 11 | Several desktops per window (it follows the user) and a desktop picker that stays open (Windows) | ✅ Done (2026-09-30) — released as 1.6.0; picker from the tray, restart with a set: owner's manual tests | [phase-11-desktop-sets.md](archive/phases/phase-11-desktop-sets.md) |
+| 12 | ChatGPT limits through the user's own Codex (a ChatGPT account per window, sign-in in the browser, Codex's logs as a fallback) | ✅ Done (2026-11-29) — not released yet; browser sign-in, a second account, macOS / Linux: owner's manual tests | [phase-12-chatgpt-codex.md](archive/phases/phase-12-chatgpt-codex.md) |
 
 **Running a phase:** open a new Claude Code session in this repo, open the phase file, copy the
 text in its **Prompt** block, paste it, send. Run phases in order, one per session.
@@ -63,7 +64,9 @@ Move an idea into a phase file (with the "Plan a new phase" prompt) when it's ti
   per-window look settings (size, opacity, theme are shared today). (No claude.ai sign-ins — D28.)
 - Weekly usage history sparkline (Claude Desktop's `plan-usage-history.json` keeps 30 days of
   samples; `desktop-source.ts` already parses it).
-- Other providers (e.g. Codex) side by side.
+- More providers next to Claude and ChatGPT (Phase 12): Gemini, Cursor, GitHub Copilot — each only
+  through the user's own, official tool (D89's rule), never a login of the app's own.
+- ChatGPT: start with a ChatGPT window when Codex is signed in but Claude Code isn't (first run).
 - Persian (fa) UI with RTL layout and a language setting.
 - "Hide from screen capture" option (`win.setContentProtection`) for screen sharing.
 - Tray-only / menu-bar-only mode (no overlay).

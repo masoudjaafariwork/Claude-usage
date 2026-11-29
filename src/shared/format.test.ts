@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ClaudeCodeView, LimitMeter, Status } from './types';
-import { claudeCodeAction, compactMeters, formatAgo, formatApprox, formatClock, formatDuration, initials, shortenEmail } from './format';
+import { claudeCodeAction, codexAction, compactMeters, formatAgo, formatApprox, formatClock, formatDuration, initials, shortenEmail } from './format';
 
 test('claudeCodeAction: install / sign in / open Claude Code / nothing (Phase 8)', () => {
   const view = (overrides: Partial<ClaudeCodeView> = {}): ClaudeCodeView => ({ installed: true, renewing: false, signInEnded: false, signingIn: false, ...overrides });
@@ -102,4 +102,31 @@ test('initials: first and last name, else the e-mail’s first letter', () => {
   assert.equal(initials('  ', 'bob@example.com'), 'B');
   assert.equal(initials(null, null), '');
   assert.equal(initials('مسعود جعفری', null), 'مج');
+});
+
+test('codexAction: get Codex / sign in / nothing (Phase 12)', () => {
+  const view = (installed: boolean, signingIn = false) => ({ installed, signingIn });
+  const status = (kind: Status['kind'], reason?: Status['reason']): Status => ({ kind, ...(reason ? { reason } : {}) });
+  assert.equal(codexAction(status('no-credentials'), view(false)), 'get');
+  assert.equal(codexAction(status('no-credentials'), view(true)), 'sign-in');
+  assert.equal(codexAction(status('no-credentials', 'api-key'), view(true)), 'sign-in');
+  assert.equal(codexAction(status('token-expired', 'sign-in-ended'), view(true)), 'sign-in');
+  assert.equal(codexAction(status('no-credentials'), view(true, true)), null, 'the browser sign-in is open already');
+  assert.equal(codexAction(status('ok'), view(true)), null);
+  assert.equal(codexAction(status('network-error'), view(true)), null);
+});
+
+test('compactMeters uses a meter’s own short label (ChatGPT’s "5h")', () => {
+  const meter = (id: string, group: LimitMeter['group'], label: string, short?: string): LimitMeter => ({
+    id,
+    group,
+    label,
+    percent: 10,
+    severity: 'normal',
+    resetsAt: null,
+    isActive: false,
+    ...(short ? { short } : {}),
+  });
+  const items = compactMeters([meter('session', 'session', '5-hour limit', '5h'), meter('weekly_all', 'weekly', 'Weekly limit'), meter('codex_bucket:x:secondary', 'weekly', 'Spark · weekly', 'Spark')], []);
+  assert.deepEqual(items.map((i) => i.label), ['5h', 'Week', 'Spark']);
 });

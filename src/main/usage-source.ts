@@ -35,6 +35,22 @@ export class SourceUnavailableError extends Error {
   }
 }
 
+/**
+ * A transient failure that knows what it means for the card (Phase 12: Codex reports its errors as
+ * text, classified in codex-app-server.ts): the service shows `status` and backs off from `baseSec`.
+ */
+export class SourceFailedError extends Error {
+  override name = 'SourceFailedError';
+  readonly status: Status;
+  readonly baseSec: number;
+
+  constructor(status: Status, baseSec: number) {
+    super(status.message ?? status.kind);
+    this.status = status;
+    this.baseSec = baseSec;
+  }
+}
+
 export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }

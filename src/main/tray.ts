@@ -27,6 +27,8 @@ const SHORT_STATUS: Partial<Record<StatusKind, string>> = {
 /** A status for the tooltip; Claude Code renewing the sign-in in the background (Phase 8) says so. */
 function statusText(state: AppState, short: boolean): string | undefined {
   if (state.status.kind === 'token-expired' && state.claudeCode.renewing) return short ? 'renewing sign-in…' : 'Claude Code is renewing its sign-in…';
+  // A ChatGPT window's local fallback is Codex's session logs, not Claude Desktop (Phase 12).
+  if (short && state.provider === 'codex' && state.status.kind === 'desktop-unavailable') return 'no Codex logs';
   return short ? SHORT_STATUS[state.status.kind] : state.status.message;
 }
 

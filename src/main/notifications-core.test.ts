@@ -138,3 +138,11 @@ test('notificationText', () => {
     body: 'ops@revaal.example · Usage is back to 3%.',
   });
 });
+
+test('notificationText: a ChatGPT window’s notices name ChatGPT in the title (Phase 12)', () => {
+  const now = new Date(NOW);
+  const meter = { ...session(91), label: '5-hour limit' };
+  const text = notificationText({ kind: 'threshold', meter, threshold: 90 }, now, null, 'ChatGPT · ada@example.com', 'ChatGPT');
+  assert.equal(text.title, 'ChatGPT · 5-hour limit: 91% used');
+  assert.match(text.body, /^ChatGPT · ada@example\.com · /);
+});
