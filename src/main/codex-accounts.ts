@@ -111,6 +111,26 @@ export function codexShortLabel(key: string, email: string | null, showEmail: bo
   return dir === null ? 'ChatGPT' : `ChatGPT · ${folderLabel(dir, home, platform, 24)}`;
 }
 
+/**
+ * ChatGPT must not hide in the menu (D101). When Codex is signed in to ChatGPT on this computer (its
+ * `auth.json` exists — only that is checked, never what is in it) and no ChatGPT window was ever
+ * open, the app starts with one, once: 'main' — the only window, a Claude one with nothing to show
+ * yet (no Claude Code, never signed in), shows ChatGPT instead; 'add' — a ChatGPT window opens next
+ * to the Claude ones; 'none' — nothing changes.
+ */
+export function chatGptAtStart(input: {
+  /** The accounts of the saved windows (settings.windows), the main window first. */
+  windows: readonly (string | null)[];
+  /** settings.chatGptShown: a ChatGPT window was open before (also one the user closed again). */
+  chatGptShown: boolean;
+  codexSignedIn: boolean;
+  /** Claude Code is installed or has signed in on this computer before. */
+  claudeSetUp: boolean;
+}): 'none' | 'main' | 'add' {
+  if (input.chatGptShown || input.windows.some((account) => isCodexKey(account)) || !input.codexSignedIn) return 'none';
+  return !input.claudeSetUp && input.windows.length === 1 && input.windows[0] === null ? 'main' : 'add';
+}
+
 export interface CodexMenuEntry {
   /** The account key (`codex:…`). */
   key: string;

@@ -9,7 +9,7 @@ import type { ChildProcess } from 'node:child_process';
 import { watch, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AccountInfo, AppState, ClaudeCodeView, CodexView, Provider, SourceId, SourceMode, Status, UsageSnapshot } from '../shared/types';
+import type { AccountInfo, AppState, ChatGptOffer, ClaudeCodeView, CodexView, Provider, SourceId, SourceMode, Status, UsageSnapshot } from '../shared/types';
 import { accountLogName, type ClaudeCodeLocation } from './claude-accounts';
 import { CODEX_AUTH_FILE, codexDirOf, codexLogName, providerOf } from './codex-accounts';
 import { gatherLaunchFacts, planClaudeCodeLaunch, runLaunchPlan } from './claude-code-launcher';
@@ -43,6 +43,8 @@ export interface OverlayHost {
   codexHomeOf(account: string): string;
   /** A Codex the overlay can run was found (Phase 12): the card offers Sign in, else Get Codex. */
   codexInstalled(): boolean;
+  /** What a Claude card may offer about ChatGPT while no window shows a ChatGPT account (D101). */
+  chatGptOffer(): ChatGptOffer | null;
   /** The account's own file (cached snapshot, pace history, notification records); null = memory only (mock runs). */
   accountFile(account: string | null, name: string): string | null;
   /** The account as its `.claude.json` says: shown on the card before any data. */
@@ -260,6 +262,7 @@ export class Overlay {
       addedAccount: this.account !== null && (this.provider === 'claude' || codexDirOf(this.account) !== null),
       claudeCode: this.claudeCodeView(),
       codex: this.codexView(),
+      chatGpt: this.provider === 'claude' ? host.chatGptOffer() : null,
       canClose: host.canClose(),
       updateReady: host.updateReady(),
       forecast: service.status.kind === 'ok' ? this.forecast : {},

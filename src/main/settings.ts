@@ -51,6 +51,11 @@ export interface Settings {
   claudeCodeDirs: string[];
   /** Codex folders the user added (several ChatGPT accounts, one CODEX_HOME each, Phase 12). */
   codexHomes: string[];
+  /**
+   * A ChatGPT window was open at some point (by the user, or by the app at start when Codex was
+   * signed in, D101). Until then a start with Codex signed in opens one; afterwards never again.
+   */
+  chatGptShown: boolean;
   /** Click-through: the overlay ignores the mouse. Unlocked from the tray menu or the lock shortcut. */
   locked: boolean;
   /** Zoom factor of the overlay, one of SCALE_OPTIONS. */
@@ -93,6 +98,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   codexSource: 'auto',
   claudeCodeDirs: [],
   codexHomes: [],
+  chatGptShown: false,
   locked: false,
   scale: 1,
   theme: 'dark',
@@ -199,6 +205,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     codexSource: CODEX_SOURCE_MODES.includes(r.codexSource as CodexSourceMode) ? (r.codexSource as CodexSourceMode) : DEFAULT_SETTINGS.codexSource,
     claudeCodeDirs,
     codexHomes,
+    chatGptShown: typeof r.chatGptShown === 'boolean' ? r.chatGptShown : DEFAULT_SETTINGS.chatGptShown,
     locked: typeof r.locked === 'boolean' ? r.locked : DEFAULT_SETTINGS.locked,
     scale: SCALE_OPTIONS.find((option) => option === r.scale) ?? DEFAULT_SETTINGS.scale,
     theme: THEMES.includes(r.theme as ThemeSetting) ? (r.theme as ThemeSetting) : DEFAULT_SETTINGS.theme,

@@ -46,7 +46,7 @@ const THEME_ITEMS: ReadonlyArray<{ theme: ThemeSetting; label: string }> = [
 
 /**
  * What the menu items do. Items about one window (its account, view and position) act on the window
- * whose menu it is — or, in the tray menu while several windows are open, on all of them.
+ * whose menu it is (its ⋯ button, a right-click, its own tray icon — one per window, D102).
  */
 export interface MenuActions {
   toggleWindow(): void;
@@ -64,11 +64,8 @@ export interface MenuActions {
   setRefreshInterval(seconds: number): void;
   moveToDisplay(displayId: number): void;
   resetPosition(): void;
-  /**
-   * Show a window on some virtual desktops, or on all of them (null) (Phases 10, 11). `group`: which
-   * window of *Show on desktop* (MenuContext.desktops.groups).
-   */
-  setDesktops(group: number, set: DesktopSet): void;
+  /** Show the window on some virtual desktops, or on all of them (null) (Phases 10, 11). */
+  setDesktops(set: DesktopSet): void;
   /** Windows: open the desktop picker (a grid of checkboxes that stays open while the user ticks, Phase 11). */
   openDesktopPicker(): void;
   setLaunchAtLogin(on: boolean): void;
@@ -90,8 +87,8 @@ export interface MenuActions {
   getCodex(): void;
   /** Show another Claude Code account in this window: an added config folder, or null for the default one. */
   setClaudeCodeDir(dir: string | null): void;
-  /** Open a window of its own for an account, or close that window (Phase 7). */
-  setAccountWindow(dir: string | null, open: boolean): void;
+  /** Open a window of its own for an account (Phase 7). */
+  openAccountWindow(key: string | null): void;
   addClaudeCodeDir(): void;
   removeClaudeCodeDir(dir: string): void;
   setNotifyAt(threshold: number, on: boolean): void;
@@ -124,12 +121,7 @@ export interface MenuContext {
   windowVisible: boolean;
   /** How many overlay windows are open (one per account, Phase 7). */
   windowCount: number;
-  /**
-   * 'window': the menu of one window (⋯ button, right-click; the tray while there is one window).
-   * 'all': the tray menu while several windows are open.
-   */
-  scope: 'window' | 'all';
-  /** Compact mode of that window, or of every window. */
+  /** Compact mode of the window. */
   compact: boolean;
   /** Launch at login works only in the packaged app. */
   loginItemAvailable: boolean;
@@ -153,11 +145,9 @@ export interface MenuContext {
   update: UpdateMenuItem;
   /**
    * *Show on desktop*. Windows (`picker`): one item, *Show on desktops…*, that opens the desktop
-   * picker (Phase 11). Elsewhere a submenu (virtual-desktops-core.ts builds the entries): one group
-   * without a label in a window's menu; in the tray menu with several windows one group per window,
-   * labelled with its account, so every window can be set from any desktop.
+   * picker (Phase 11). Elsewhere a submenu with the window's entries (virtual-desktops-core.ts).
    */
-  desktops: { title: string; picker: boolean; groups: ReadonlyArray<{ label: string | null; entries: readonly DesktopMenuEntry[] }> };
+  desktops: { title: string; picker: boolean; entries: readonly DesktopMenuEntry[] };
 }
 
 /** Menu items of *Show on desktop* entries; `pick` gets the window's desktops after a click. */
@@ -169,13 +159,6 @@ function desktopEntryItems(entries: readonly DesktopMenuEntry[], pick: (set: Des
   });
 }
 
-/** The items of *Show on desktop*: the window's own, or a submenu per window. */
-function desktopItems(groups: MenuContext['desktops']['groups'], actions: MenuActions): MenuItemConstructorOptions[] {
-  const [only] = groups;
-  if (groups.length === 1 && only && only.label === null) return desktopEntryItems(only.entries, (set) => actions.setDesktops(0, set));
-  return groups.map((g, i) => ({ label: g.label ?? '', submenu: desktopEntryItems(g.entries, (set) => actions.setDesktops(i, set)) }));
-}
-
 
 /** Shows a working global shortcut next to its menu item (the menu doesn't register it again). */
 function accelerator(shortcut: ShortcutState): Pick<MenuItemConstructorOptions, 'accelerator' | 'registerAccelerator'> {
@@ -183,39 +166,26 @@ function accelerator(shortcut: ShortcutState): Pick<MenuItemConstructorOptions, 
 }
 
 /**
- * *Claude Code account*: in a window's menu, radio items switch that window (an account shown in
- * another window can't be picked) and *Open in its own window* opens one for an account without a
- * window; in the tray menu with several windows, a checkbox per account opens or closes its window.
+ * *Claude Code account*: radio items switch this window (an account shown in another window can't
+ * be picked) and *Open in its own window* opens one for an account without a window.
  */
 function accountItems(context: MenuContext, actions: MenuActions): MenuItemConstructorOptions[] {
   return windowAccountItems(
-    context,
     context.accounts.map((entry) => ({ ...entry, key: entry.dir })),
     (key) => actions.setClaudeCodeDir(key),
-    (key, open) => actions.setAccountWindow(key, open),
+    (key) => actions.openAccountWindow(key),
   );
 }
 
 /**
  * The account list of *Claude Code account* and *ChatGPT account* (Phase 12, same rules): radio
- * items switch this window, *Open in its own window* lists the accounts without one; in the tray menu
- * with several windows a checkbox per account opens or closes its window.
+ * items switch this window, *Open in its own window* lists the accounts without one.
  */
 function windowAccountItems(
-  context: MenuContext,
   entries: ReadonlyArray<{ key: string | null; label: string; selected: boolean; hasWindow: boolean }>,
   switchTo: (key: string | null) => void,
-  setWindow: (key: string | null, open: boolean) => void,
+  openWindow: (key: string | null) => void,
 ): MenuItemConstructorOptions[] {
-  if (context.scope === 'all') {
-    return entries.map((entry) => ({
-      label: entry.label,
-      type: 'checkbox',
-      checked: entry.hasWindow,
-      enabled: !entry.hasWindow || context.windowCount > 1, // the last window can only be hidden
-      click: (item) => setWindow(entry.key, item.checked),
-    }));
-  }
   const withoutWindow = entries.filter((entry) => !entry.hasWindow);
   return [
     ...entries.map(
@@ -232,7 +202,7 @@ function windowAccountItems(
           { type: 'separator' as const },
           {
             label: 'Open in its own window',
-            submenu: withoutWindow.map(({ key, label }) => ({ label, click: () => setWindow(key, true) })),
+            submenu: withoutWindow.map(({ key, label }) => ({ label, click: () => openWindow(key) })),
           },
         ]
       : []),
@@ -293,7 +263,7 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
       ...accelerator(shortcuts.toggle),
       click: () => actions.toggleWindow(),
     },
-    ...(context.scope === 'window' && several ? [{ label: 'Close this window', click: () => actions.closeWindow() }] : []),
+    ...(several ? [{ label: 'Close this window', click: () => actions.closeWindow() }] : []),
     {
       label: 'Lock (click-through)',
       type: 'checkbox',
@@ -330,12 +300,11 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
       label: 'ChatGPT account',
       submenu: [
         ...windowAccountItems(
-          context,
           context.codexAccounts,
           (key) => {
             if (key !== null) actions.setCodexAccount(key);
           },
-          (key, open) => actions.setAccountWindow(key, open),
+          (key) => actions.openAccountWindow(key),
         ),
         { type: 'separator' },
         { label: 'Add account (sign in)…', click: () => actions.addCodexAccountBySignIn() },
@@ -409,7 +378,7 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
     },
     context.desktops.picker
       ? { label: 'Show on desktops…', click: () => actions.openDesktopPicker() }
-      : { label: context.desktops.title, submenu: desktopItems(context.desktops.groups, actions) },
+      : { label: context.desktops.title, submenu: desktopEntryItems(context.desktops.entries, (set) => actions.setDesktops(set)) },
   ];
 
   if (displays.length > 1) {

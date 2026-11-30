@@ -40,6 +40,7 @@ import {
   CODEX_DEFAULT_KEY,
   CODEX_SETUP_URL,
   CODEX_USAGE_URL,
+  chatGptAtStart,
   chooseCodexFolder,
   codexDirOf,
   codexHomeArg,
@@ -111,8 +112,8 @@ import { fetchUsageJson } from './usage-api';
 import { ClaudeCodeSource } from './usage-source';
 import { VirtualDesktops } from './virtual-desktops';
 import { DesktopPicker } from './desktop-picker';
-import { desktopMenuEntries, desktopMenuTitle, desktopPickerState, menuText, pickDesktop, type DesktopSet } from './virtual-desktops-core';
-import { APP_ICON_PATH, arrangeOnDisplay } from './window';
+import { desktopMenuEntries, desktopMenuTitle, desktopPickerState, pickDesktop, type DesktopSet } from './virtual-desktops-core';
+import { APP_ICON_PATH } from './window';
 
 interface CliOptions {
   mock: MockScenario | null;
@@ -171,7 +172,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 
-/** Menu items that act on the window whose menu it is, or on all windows (menuFor below). */
+/** Menu items that act on the window whose menu it is (menuFor below). */
 type WindowAction =
   | 'closeWindow'
   | 'refresh'
@@ -358,6 +359,7 @@ function start(): void {
     locationOf,
     codexHomeOf: codexHomeFor,
     codexInstalled: () => codexBinary() !== null,
+    chatGptOffer: () => (overlays.some((o) => o.provider === 'codex') ? null : { signedIn: codexSignedIn() }),
     accountFile,
     accountInfo: (account) => accountInfo(accounts.get(account) ?? null),
     notificationLabel: (account) => (overlays.length > 1 ? shortLabel(account) : null),
@@ -445,6 +447,11 @@ function start(): void {
       codexLookup = { at: Date.now(), path: findCodexBinary({ platform: process.platform, env: process.env, home }) };
     }
     return codexLookup.path;
+  }
+  /** Codex is signed in to ChatGPT in its own folder: its `auth.json` exists (never read, hard rule 9). */
+  function codexSignedIn(): boolean {
+    if (mock) return mock.codex.installed;
+    return existsSync(join(defaultCodexDir, CODEX_AUTH_FILE));
   }
   /** The environment of a hidden Codex for a window's account: its CODEX_HOME (added folders). */
   const codexEnvFor = (key: string) => codexEnv(process.env, codexDirOf(key));
@@ -561,13 +568,7 @@ function start(): void {
       if (overlay) void codexSignIn(overlay);
     },
     getCodex: () => void getCodex(),
-    setAccountWindow: (dir, open) => {
-      if (open) openWindow(dir);
-      else {
-        const overlay = overlays.find((o) => o.account === dir);
-        if (overlay) closeWindow(overlay, 'menu');
-      }
-    },
+    openAccountWindow: (key) => openWindow(key),
     removeClaudeCodeDir: (dir) => {
       const shown = overlays.find((o) => o.account === dir);
       if (shown && overlays.length > 1) closeWindow(shown, 'folder removed');
@@ -624,54 +625,37 @@ function start(): void {
   };
 
   /**
-   * The menu of one window (its ⋯ button, a right-click, or the tray while there is one window) —
-   * or, for `null`, the tray menu while several windows are open: then the window items (compact
-   * mode, refresh, position) act on all of them, and the account list opens and closes windows.
+   * The menu of one window: its ⋯ button, a right-click, and its own tray icon (one per window, D102).
+   * Its window items (compact mode, refresh, account, position) act on that window.
    */
-  function menuFor(target: Overlay | null): Menu {
-    const scoped = target ? [target] : overlays;
-    for (const overlay of scoped) overlay.syncDesktop(); // the menu shows where a window really is
+  function menuFor(target: Overlay): Menu {
+    target.syncDesktop(); // the menu shows where the window really is
     const current = settings.get();
-    const weekly = new Map<string, { id: string; label: string }>();
-    for (const overlay of scoped) {
-      for (const meter of overlay.service.snapshot?.meters ?? []) if (meter.group === 'weekly' && !weekly.has(meter.id)) weekly.set(meter.id, meter);
-    }
-    const claudeCodeActions = scoped.flatMap((o) => {
-      if (o.provider !== 'claude') return [];
-      const { status, claudeCode } = o.state();
-      const action = claudeCodeAction(status, claudeCode);
-      if (!action) return [];
-      const label = { open: 'Open Claude Code', 'sign-in': 'Sign in to Claude Code…', install: 'Install Claude Code…' }[action];
-      return [{ dir: o.account, action, label: target ? label : `${label} — ${shortLabel(o.account)}` }];
-    });
-    const codexActions = scoped.flatMap((o) => {
-      if (o.provider !== 'codex' || o.account === null) return [];
-      const { status, codex } = o.state();
-      const action = codexAction(status, codex);
-      if (!action) return [];
-      const label = action === 'sign-in' ? 'Sign in to ChatGPT…' : 'Get Codex…';
-      return [{ key: o.account, action, label: target ? label : `${label} — ${shortLabel(o.account)}` }];
-    });
-    // Windows has the desktop picker (Phase 11); macOS / Linux X11 two radio items: in a window's menu
-    // its own, in the tray menu with several windows a submenu per window.
+    const { status, claudeCode, codex } = target.state();
+    const weeklyMeters = (target.service.snapshot?.meters ?? []).filter((meter) => meter.group === 'weekly');
+    const claudeAction = target.provider === 'claude' ? claudeCodeAction(status, claudeCode) : null;
+    const claudeCodeActions = claudeAction
+      ? [{ dir: target.account, action: claudeAction, label: { open: 'Open Claude Code', 'sign-in': 'Sign in to Claude Code…', install: 'Install Claude Code…' }[claudeAction] }]
+      : [];
+    const chatGptAction = target.provider === 'codex' && target.account !== null ? codexAction(status, codex) : null;
+    const codexActions =
+      chatGptAction && target.account !== null
+        ? [{ key: target.account, action: chatGptAction, label: chatGptAction === 'sign-in' ? 'Sign in to ChatGPT…' : 'Get Codex…' }]
+        : [];
+    // Windows has the desktop picker (Phase 11); macOS / Linux X11 the window's two radio items.
     const desktopSupport = desktops.support;
-    const desktopEntries = (o: Overlay) => desktopMenuEntries({ support: desktopSupport, platform: process.platform, desktops: [], selected: o.view.desktops });
-    const perWindow = scoped.length > 1 && desktopSupport === 'this-only';
-    const desktopGroups = perWindow
-      ? scoped.map((o) => ({ label: menuText(shortLabel(o.account), process.platform), entries: desktopEntries(o) }))
-      : scoped.slice(0, 1).map((o) => ({ label: null, entries: desktopEntries(o) }));
+    const desktopEntries = desktopMenuEntries({ support: desktopSupport, platform: process.platform, desktops: [], selected: target.view.desktops });
     return buildMenu(
       current,
       {
         windowVisible: overlays.some((o) => o.isVisibleHere()),
         windowCount: overlays.length,
-        scope: target ? 'window' : 'all',
-        compact: scoped.every((o) => o.view.compact),
+        compact: target.view.compact,
         loginItemAvailable: loginItem.available,
-        weeklyMeters: [...weekly.values()],
+        weeklyMeters: weeklyMeters.map(({ id, label }) => ({ id, label })),
         accounts: accountMenuEntries({
           dirs: current.claudeCodeDirs,
-          selected: target ? target.account : undefined,
+          selected: target.account,
           windows: overlays.map((o) => o.account),
           defaultDir: defaultLocation.dir,
           emailOf: (dir) => accounts.get(dir)?.email ?? null,
@@ -683,7 +667,7 @@ function start(): void {
         renewStopped: current.renewStopped.map((stop) => shortLabel(stop.account)),
         codexAccounts: codexMenuEntries({
           homes: current.codexHomes,
-          selected: target ? target.account : undefined,
+          selected: target.account,
           windows: overlays.map((o) => o.account),
           defaultHome: defaultCodexDir,
           emailOf: (key) => accounts.get(key)?.email ?? null,
@@ -692,55 +676,45 @@ function start(): void {
           platform: process.platform,
         }),
         codexActions,
-        providers: { claude: scoped.some((o) => o.provider === 'claude'), codex: scoped.some((o) => o.provider === 'codex') },
+        providers: { claude: target.provider === 'claude', codex: target.provider === 'codex' },
         shortcuts,
         notificationsSupported: notices.supported,
         update: mockUpdate ?? updater.menuItem,
-        desktops: { title: desktopMenuTitle(process.platform), picker: desktopSupport === 'list', groups: desktopGroups },
+        desktops: { title: desktopMenuTitle(process.platform), picker: desktopSupport === 'list', entries: desktopEntries },
       },
       {
         ...actions,
-        closeWindow: () => {
-          if (target) closeWindow(target, 'menu');
-        },
-        refresh: () => scoped.forEach((o) => o.refresh()),
+        closeWindow: () => closeWindow(target, 'menu'),
+        refresh: () => target.refresh(),
         setCompact: (on) => {
-          for (const overlay of scoped) overlay.setCompact(on);
+          target.setCompact(on);
           updateTray();
         },
-        setClaudeCodeDir: (dir) => {
-          if (target) switchAccount(target, dir);
-        },
+        setClaudeCodeDir: (dir) => switchAccount(target, dir),
         addClaudeCodeDir: () => void addClaudeCodeDir(target),
-        setCodexAccount: (key) => {
-          if (target) switchToAccount(target, key);
-        },
+        setCodexAccount: (key) => switchToAccount(target, key),
         addCodexHome: () => void addCodexHome(target),
         moveToDisplay: (displayId) => {
           const display = screen.getAllDisplays().find((d) => d.id === displayId);
-          if (display && target) target.moveToDisplay(display);
-          else if (display) arrangeOnDisplay(overlays.map((o) => o.win), display);
+          if (display) target.moveToDisplay(display);
           showAll();
         },
         resetPosition: () => {
-          if (target) target.resetPosition();
-          else arrangeOnDisplay(overlays.map((o) => o.win), screen.getPrimaryDisplay());
+          target.resetPosition();
           showAll();
         },
-        setDesktops: (group, set) => {
-          const overlay = scoped[group];
-          if (overlay) setDesktops(overlay, set);
-        },
-        openDesktopPicker: () => picker.open(target ? windowKey(target) : null),
+        setDesktops: (set) => setDesktops(target, set),
+        openDesktopPicker: () => picker.open(windowKey(target)),
       },
     );
   }
 
-  // Hovering the tray icon rebuilds its menu, so a right-click shows the desktops as they are now.
-  const tray = new TrayController(
-    () => toggleAll(),
-    () => updateTray(),
-  );
+  /**
+   * One tray icon per window (D102), created and removed with the windows. A left click shows or
+   * hides that window; hovering an icon rebuilds the menus, so a right-click shows the desktops as
+   * they are now.
+   */
+  const trays = new Map<Overlay, TrayController>();
 
   function updateTray(): void {
     watchDesktops();
@@ -749,11 +723,26 @@ function start(): void {
       const info = o.provider === 'codex' ? o.service.snapshot?.account : undefined;
       if (info) accounts.set(o.account, fromAccountInfo(info));
     }
-    tray.update(
-      overlays.map((o) => ({ state: o.state(), who: shortLabel(o.account) })),
-      (mockUpdate ?? updater.menuItem).prominent,
-      menuFor(overlays.length === 1 ? (overlays[0] ?? null) : null),
-    );
+    // Once a ChatGPT window was open, the app never opens one on its own again (D101).
+    if (!settings.get().chatGptShown && overlays.some((o) => o.provider === 'codex')) settings.update({ chatGptShown: true });
+    for (const [overlay, icon] of trays) {
+      if (overlays.includes(overlay)) continue;
+      icon.destroy();
+      trays.delete(overlay);
+    }
+    const updateReady = (mockUpdate ?? updater.menuItem).prominent;
+    overlays.forEach((overlay, i) => {
+      let icon = trays.get(overlay);
+      if (!icon) {
+        icon = new TrayController(
+          () => toggleOne(overlay),
+          () => updateTray(),
+        );
+        trays.set(overlay, icon);
+      }
+      // The update dot only on the main window's icon: five dots would be noise (D56).
+      icon.update({ state: overlay.state(), who: shortLabel(overlay.account) }, updateReady && i === 0, menuFor(overlay));
+    });
   }
 
   /** Menu → *Show on desktop* (macOS / Linux) or a checkbox of the desktop picker (Windows): the window goes to its new desktops. */
@@ -851,6 +840,23 @@ function start(): void {
     updateTray();
   }
 
+  /**
+   * A click on a window's own tray icon (D102): shows or hides that window alone. Hidden, or on
+   * another virtual desktop, it is shown — and activated when it still can't be seen here (Phase 10).
+   */
+  function toggleOne(overlay: Overlay): void {
+    if (!overlays.includes(overlay)) return;
+    if (overlay.isVisibleHere()) {
+      overlay.hide();
+      log.info(`[${overlay.logName}] Overlay hidden (its tray icon)`);
+    } else {
+      overlay.show();
+      if (!overlay.isVisibleHere()) overlay.activate();
+      log.info(`[${overlay.logName}] Overlay shown (its tray icon)`);
+    }
+    updateTray();
+  }
+
   /** Opens a window of its own for an account, next to the others (or shows the one it has). */
   function openWindow(account: string | null): void {
     if (!overlays.some((o) => o.account === account)) {
@@ -937,7 +943,7 @@ function start(): void {
 
   /**
    * Menu → ChatGPT account → Add Codex folder…: a CODEX_HOME the user already uses (with a warning
-   * when it has no Codex files). From a window's menu the window shows it, from the tray it gets its own.
+   * when it has no Codex files). The window whose menu it was shows it; without one it gets its own.
    */
   async function addCodexHome(target: Overlay | null): Promise<void> {
     const result = await dialog.showOpenDialog({
@@ -972,7 +978,7 @@ function start(): void {
 
   /**
    * Menu → Add folder…: a folder picker, with a warning when the folder has no Claude Code files.
-   * From a window's menu the window shows it; from the tray (several windows) it gets its own window.
+   * The window whose menu it was shows it; without one it gets its own window.
    */
   async function addClaudeCodeDir(target: Overlay | null): Promise<void> {
     const result = await dialog.showOpenDialog({
@@ -1484,6 +1490,13 @@ function start(): void {
   ipcMain.on('codex:get', (event) => {
     if (overlayOf(event)) void getCodex();
   });
+  // A Claude card's "Show ChatGPT usage" (D101): that window shows Codex's ChatGPT account instead.
+  ipcMain.on('codex:show', (event) => {
+    const overlay = overlayOf(event);
+    if (overlay?.provider !== 'claude') return;
+    log.info(`[${overlay.logName}] Show ChatGPT usage (card)`);
+    switchToAccount(overlay, CODEX_DEFAULT_KEY);
+  });
   ipcMain.on('claude-code:install', (event) => {
     const overlay = overlayOf(event);
     if (overlay) void installFor(overlay);
@@ -1592,7 +1605,7 @@ function start(): void {
     desktops.dispose();
     updater.stop();
     settings.flush();
-    tray.destroy();
+    for (const icon of trays.values()) icon.destroy();
   });
   app.on('will-quit', () => unregisterShortcuts());
 
@@ -1604,6 +1617,24 @@ function start(): void {
     void captureAndQuit(() => overlays.map((o) => o.win), file);
   }
 
+  // ChatGPT must not hide in the menu (D101): with Codex signed in and no ChatGPT window ever open,
+  // the app starts with one, once — first run and the first start after an update alike.
+  if (!cli.mock) {
+    const { windows, chatGptShown } = settings.get();
+    const start = chatGptAtStart({
+      windows: windows.map((w) => w.account),
+      chatGptShown,
+      codexSignedIn: codexSignedIn(),
+      claudeSetUp: claudeBinary() !== null || existsSync(defaultLocation.accountFile) || existsSync(join(defaultLocation.dir, '.credentials.json')),
+    });
+    if (start === 'main') {
+      settings.update({ windows: windows.map((w, i) => (i === 0 ? { ...w, account: CODEX_DEFAULT_KEY } : w)) });
+      log.info('Codex is signed in to ChatGPT and Claude Code is not set up: the main window shows ChatGPT');
+    } else if (start === 'add') {
+      settings.update({ windows: [...windows, { ...DEFAULT_WINDOW, account: CODEX_DEFAULT_KEY }] });
+      log.info('Codex is signed in to ChatGPT: a ChatGPT window opens next to the Claude ones (once)');
+    }
+  }
   for (const { account } of settings.get().windows) addOverlay(account, true);
   updateTray();
   updater.start();

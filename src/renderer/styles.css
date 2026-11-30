@@ -719,10 +719,21 @@ body {
   font-size: 10.5px;
 }
 
+/* A Claude card's line about ChatGPT, above its button (D101). */
+.banner-note {
+  margin-top: 4px;
+}
+
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
 /* Clickable inside the drag region, so it must opt out of dragging (see CLAUDE.md gotchas). */
 .banner-action {
   -webkit-app-region: no-drag;
-  margin-top: 7px;
   padding: 4px 10px;
   border: 1px solid rgba(var(--brand-rgb), 0.4);
   border-radius: 7px;

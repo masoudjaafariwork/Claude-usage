@@ -66,7 +66,6 @@ Move an idea into a phase file (with the "Plan a new phase" prompt) when it's ti
   samples; `desktop-source.ts` already parses it).
 - More providers next to Claude and ChatGPT (Phase 12): Gemini, Cursor, GitHub Copilot — each only
   through the user's own, official tool (D89's rule), never a login of the app's own.
-- ChatGPT: start with a ChatGPT window when Codex is signed in but Claude Code isn't (first run).
 - Persian (fa) UI with RTL layout and a language setting.
 - "Hide from screen capture" option (`win.setContentProtection`) for screen sharing.
 - Tray-only / menu-bar-only mode (no overlay).

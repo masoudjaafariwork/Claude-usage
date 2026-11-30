@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   CODEX_DEFAULT_KEY,
+  chatGptAtStart,
   chooseCodexFolder,
   codexDirOf,
   codexHomeArg,
@@ -168,4 +169,19 @@ test('findCodexBinary (macOS / Linux): a native codex, npm’s Node script resol
 
   const app = fakeFs(['/Applications/Codex.app/Contents/Resources/codex']);
   assert.equal(findCodexBinary({ platform: 'darwin', env: { PATH: '' }, home: '/Users/ada', ...app }), '/Applications/Codex.app/Contents/Resources/codex');
+});
+
+test('ChatGPT at start (D101): once, when Codex is signed in and no ChatGPT window was ever open', () => {
+  const base = { windows: [null], chatGptShown: false, codexSignedIn: true, claudeSetUp: true };
+  assert.equal(chatGptAtStart(base), 'add', 'next to a working Claude window');
+  assert.equal(chatGptAtStart({ ...base, claudeSetUp: false }), 'main', 'the only window had nothing to show: it shows ChatGPT');
+  assert.equal(chatGptAtStart({ ...base, claudeSetUp: false, windows: [null, 'D:\\claude-2'] }), 'add', 'several Claude windows stay');
+  assert.equal(chatGptAtStart({ ...base, claudeSetUp: false, windows: ['D:\\claude-2'] }), 'add', 'an added Claude folder stays');
+  assert.equal(chatGptAtStart({ ...base, codexSignedIn: false }), 'none', 'Codex not signed in');
+  assert.equal(chatGptAtStart({ ...base, chatGptShown: true }), 'none', 'shown before (maybe closed by the user)');
+  assert.equal(chatGptAtStart({ ...base, windows: [null, CODEX_DEFAULT_KEY] }), 'none', 'already open');
+  assert.equal(chatGptAtStart({ ...base, windows: ['codex:D:\\codex-work'] }), 'none', 'another ChatGPT account is open');
+  assert.equal(sanitizeSettings({}).chatGptShown, false);
+  assert.equal(sanitizeSettings({ chatGptShown: true }).chatGptShown, true);
+  assert.equal(sanitizeSettings({ chatGptShown: 'yes' }).chatGptShown, false);
 });

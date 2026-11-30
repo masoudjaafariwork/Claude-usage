@@ -1,8 +1,8 @@
-// System tray / menu bar icon: a live progress ring for the most constrained limit (of every open
-// account window), a tooltip with the limits, and the shared context menu.
+// System tray / menu bar icons: one per overlay window, i.e. per account (D102) — a live progress
+// ring of that account's most constrained limit, a tooltip with its limits, and that window's menu.
 import { Tray, nativeImage, type Menu, type NativeImage } from 'electron';
 import type { AppState, LimitMeter, Severity, StatusKind } from '../shared/types';
-import { ringPng } from './tray-icon';
+import { CODEX_BRAND_RGB, ringPng } from './tray-icon';
 import { SOURCE_LABELS } from './usage-service';
 
 const TOOLTIP_MAX = 127; // Windows truncates longer tooltips.
@@ -25,11 +25,11 @@ const SHORT_STATUS: Partial<Record<StatusKind, string>> = {
 };
 
 /** A status for the tooltip; Claude Code renewing the sign-in in the background (Phase 8) says so. */
-function statusText(state: AppState, short: boolean): string | undefined {
-  if (state.status.kind === 'token-expired' && state.claudeCode.renewing) return short ? 'renewing sign-in…' : 'Claude Code is renewing its sign-in…';
+function statusText(state: AppState): string | undefined {
+  if (state.status.kind === 'token-expired' && state.claudeCode.renewing) return 'renewing sign-in…';
   // A ChatGPT window's local fallback is Codex's session logs, not Claude Desktop (Phase 12).
-  if (short && state.provider === 'codex' && state.status.kind === 'desktop-unavailable') return 'no Codex logs';
-  return short ? SHORT_STATUS[state.status.kind] : state.status.message;
+  if (state.provider === 'codex' && state.status.kind === 'desktop-unavailable') return 'no Codex logs';
+  return SHORT_STATUS[state.status.kind];
 }
 
 /** One overlay window's account (Phase 7): its state and a short name for it (e-mail or folder). */
@@ -38,16 +38,21 @@ export interface TrayAccount {
   who: string;
 }
 
+/**
+ * The tray icon of one overlay window (D102): with four Claude accounts and a ChatGPT one open, the
+ * tray has five rings, each with its own account's numbers, tooltip and menu.
+ */
 export class TrayController {
   private readonly tray: Tray;
   private iconKey = '';
 
   /**
+   * @param onClick a left click (Windows, Linux): show or hide this icon's window.
    * @param onHover the cursor is on the icon (Windows, macOS), e.g. to rebuild the menu with fresh
    *   data before a right-click opens it (the virtual desktops, Phase 10); at most once a second.
    */
   constructor(onClick: () => void, onHover: () => void) {
-    this.tray = new Tray(this.icon(null, 'normal', false, false));
+    this.tray = new Tray(this.icon(null, 'normal', false, false, false));
     this.tray.setToolTip('Claude Usage');
     // On macOS any click opens the context menu; elsewhere a left click toggles the overlay.
     if (process.platform !== 'darwin') this.tray.on('click', onClick);
@@ -59,26 +64,18 @@ export class TrayController {
     });
   }
 
-  /** `accounts`: one per open window; the ring shows the most constrained limit among all of them. */
-  update(accounts: readonly TrayAccount[], updateReady: boolean, menu: Menu): void {
-    let top: LimitMeter | null = null;
-    let stale = false;
-    for (const { state } of accounts) {
-      const meter = state.snapshot ? mostConstrained(state.snapshot.meters) : null;
-      if (meter && (top === null || meter.percent > top.percent)) {
-        top = meter;
-        stale = isStale(state);
-      }
-    }
-    if (!top) stale = accounts.some(({ state }) => isStale(state));
-    const key = `${top?.percent ?? 'none'}|${top?.severity ?? ''}|${stale}|${updateReady}`;
+  /** The ring shows the account's most constrained limit; `badge`: an update is ready (D56). */
+  update({ state, who }: TrayAccount, badge: boolean, menu: Menu): void {
+    const top = state.snapshot ? mostConstrained(state.snapshot.meters) : null;
+    const stale = isStale(state);
+    const chatgpt = state.provider === 'codex';
+    const key = `${top?.percent ?? 'none'}|${top?.severity ?? ''}|${stale}|${badge}|${chatgpt}`;
     if (key !== this.iconKey) {
       this.iconKey = key;
-      this.tray.setImage(this.icon(top?.percent ?? null, top?.severity ?? 'normal', stale, updateReady));
+      this.tray.setImage(this.icon(top?.percent ?? null, top?.severity ?? 'normal', stale, badge, chatgpt));
     }
     if (process.platform === 'darwin') this.tray.setTitle(top ? `${Math.round(top.percent)}%` : '');
-    const only = accounts.length === 1 ? accounts[0] : undefined;
-    this.tray.setToolTip(only ? this.tooltip(only.state) : this.accountsTooltip(accounts));
+    this.tray.setToolTip(tooltip(state, who));
     this.tray.setContextMenu(menu);
   }
 
@@ -86,36 +83,26 @@ export class TrayController {
     this.tray.destroy();
   }
 
-  /** The ring; with `badge`, a coral dot in the corner says an update is ready (D56). */
-  private icon(percent: number | null, severity: Severity, dim: boolean, badge: boolean): NativeImage {
+  /** The ring; a ChatGPT account's has a periwinkle dot in the middle, `badge` a coral one in the corner (D56). */
+  private icon(percent: number | null, severity: Severity, dim: boolean, badge: boolean, chatgpt: boolean): NativeImage {
     const image = nativeImage.createEmpty();
     for (const scaleFactor of [1, 2]) {
       const size = 16 * scaleFactor;
-      image.addRepresentation({ scaleFactor, width: size, height: size, buffer: ringPng(size, { percent, severity, dim, badge }) });
+      const buffer = ringPng(size, { percent, severity, dim, badge, ...(chatgpt ? { mark: CODEX_BRAND_RGB } : {}) });
+      image.addRepresentation({ scaleFactor, width: size, height: size, buffer });
     }
     return image;
   }
+}
 
-  private tooltip(state: AppState): string {
-    const source = state.snapshot ? ` · via ${SOURCE_LABELS[state.snapshot.source]}` : '';
-    const lines = [`Claude Usage${source}`];
-    for (const meter of state.snapshot?.meters ?? []) lines.push(`${meter.label}: ${Math.round(meter.percent)}%`);
-    const status = state.status.kind !== 'ok' ? statusText(state, false) : undefined;
-    if (status) lines.push(status);
-    return fit(lines);
-  }
-
-  /** Several windows: one line per account with its most constrained limit (or what is wrong). */
-  private accountsTooltip(accounts: readonly TrayAccount[]): string {
-    const lines = ['Claude Usage'];
-    for (const { state, who } of accounts) {
-      const top = state.snapshot ? mostConstrained(state.snapshot.meters) : null;
-      const status = state.status.kind !== 'ok' ? statusText(state, true) : undefined;
-      const usage = top ? `${Math.round(top.percent)}% ${top.label}` : null;
-      lines.push(`${who}: ${[usage, status].filter(Boolean).join(' · ') || '—'}`);
-    }
-    return fit(lines);
-  }
+/** Whose numbers they are first (several icons look alike), then every limit, the status and the source. */
+function tooltip(state: AppState, who: string): string {
+  const lines = [`Claude Usage — ${who}`]; // a ChatGPT account's `who` says "ChatGPT · …"
+  for (const meter of state.snapshot?.meters ?? []) lines.push(`${meter.label}: ${Math.round(meter.percent)}%`);
+  const status = state.status.kind !== 'ok' ? statusText(state) : undefined;
+  if (status) lines.push(status);
+  if (state.snapshot) lines.push(`via ${SOURCE_LABELS[state.snapshot.source]}`);
+  return fit(lines);
 }
 
 /** Windows cuts tooltips at 127 characters. */

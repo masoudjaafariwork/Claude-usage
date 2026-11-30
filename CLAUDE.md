@@ -120,8 +120,8 @@ src/
     virtual-desktops-core.ts  Desktop list from the registry values, GUID bytes, saved set ↔ list, target desktop, adoption, checkbox menu entries (Phases 10, 11) [pure]
     virtual-desktops.ts  Windows: koffi → registry (read-only, plus a change watch) + IVirtualDesktopManager + user32 foreground; macOS / Linux: setVisibleOnAllWorkspaces
     desktop-picker.ts    Windows: the "Show on desktops…" window — a checkbox grid (windows × desktops) that stays open (Phase 11)
-    tray.ts / tray-icon.ts  Tray with a live progress ring drawn into a PNG at runtime  [tray-icon pure]
-    menu.ts              Context menu: one window's (⋯, right-click) or all windows' (tray with several)
+    tray.ts / tray-icon.ts  A tray icon per window (D102): live progress ring drawn into a PNG at runtime  [tray-icon pure]
+    menu.ts              Context menu of one window (⋯, right-click, its tray icon)
     mock.ts              Fake data sources for dev and screenshots                                [pure]
     fixtures/            Real API responses used by tests
   preload/preload.ts     contextBridge → window.overlay (OverlayApi); picker-preload.ts → window.picker (DesktopPickerApi)

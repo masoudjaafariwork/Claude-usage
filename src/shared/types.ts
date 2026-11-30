@@ -161,6 +161,15 @@ export interface CodexView {
   signingIn: boolean;
 }
 
+/**
+ * ChatGPT is there too (D101): a Claude window with nothing to show offers it while no window shows a
+ * ChatGPT account, so a ChatGPT user finds it without the menu.
+ */
+export interface ChatGptOffer {
+  /** Codex is signed in to ChatGPT on this computer (its `auth.json` exists; never read). */
+  signedIn: boolean;
+}
+
 /** Settings the renderer needs to know about. */
 export interface ViewSettings {
   compact: boolean;
@@ -196,6 +205,8 @@ export interface AppState {
   claudeCode: ClaudeCodeView;
   /** Sign-in through Codex (Phase 12). ChatGPT windows only. */
   codex: CodexView;
+  /** Claude windows while no window shows a ChatGPT account: the card can offer it (D101); else null. */
+  chatGpt: ChatGptOffer | null;
   /**
    * More than one overlay window is open (one per account, Phase 7): this one can be closed on its
    * own, so it shows a close button. The last window can only be hidden.
@@ -237,6 +248,8 @@ export interface OverlayApi {
   installClaudeCode(): void;
   /** No Codex on this computer: explains and opens OpenAI's Codex page (Phase 12). */
   getCodex(): void;
+  /** This Claude window shows Codex's ChatGPT account instead (the card's offer, D101). */
+  showChatGpt(): void;
   /** Whether the page is hidden (Page Visibility API): hidden while the window is shown means Chromium stopped drawing it (D60). */
   pageVisibility(hidden: boolean): void;
 }

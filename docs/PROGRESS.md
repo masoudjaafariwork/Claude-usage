@@ -25,6 +25,19 @@ planned and running phases in [`phases/`](phases/), finished ones in
 
 ## What works today (Phases 1–12)
 
+- **ChatGPT is found by itself (D101):** with Codex signed in to ChatGPT on the computer (its
+  `auth.json` exists — never opened) and no ChatGPT window ever open, the first start — also the
+  first after an update — opens a ChatGPT window next to the Claude ones; on a computer without
+  Claude Code (not installed, never signed in) the only window shows ChatGPT instead. Once a ChatGPT
+  window was open (`settings.chatGptShown`) never again. A Claude card with nothing to show (not
+  installed, not signed in, a leftover sign-in) has a second button, *Show ChatGPT usage*, in
+  ChatGPT's periwinkle, with a line saying whether Codex is signed in; it switches that window.
+- **A tray icon per account (D102):** every overlay window has its own tray / menu-bar icon — its
+  account's fullest limit as the ring (a ChatGPT account's with a periwinkle dot in the middle), a
+  tooltip "Claude Usage — <account>" with its limits, that window's menu; a left click shows or hides
+  just that window (the menu's *Show/Hide overlays* and the shortcut still act on all). The update
+  dot sits on the main window's icon only.
+
 - **ChatGPT limits through the user's own Codex (Phase 12):** menu → *Show ChatGPT usage* (or
   *ChatGPT account* → an account) gives a window a ChatGPT account: a "ChatGPT Usage" card in
   periwinkle with the plan, e-mail (and workspace), the 5-hour window as the ring, the weekly window,
@@ -48,15 +61,16 @@ planned and running phases in [`phases/`](phases/), finished ones in
   *Compact mode shows* hides any weekly one (D33). Under each ring's label, small, the time until
   that limit resets ("in 2h 17m", "in 4d 17h"; red once the limit is reached) (D99). Refresh and
   expand buttons on the right.
-- Tray icon: live ring of the most constrained limit, tooltip with all limits, same menu as the card
-  (show/hide, refresh, compact, always-on-top, opacity, refresh interval, move to display, reset
-  position, quit). macOS shows the percentage next to the menu-bar icon.
+- Tray icon (one per window since D102): live ring of that account's most constrained limit,
+  tooltip with its limits, that window's menu (show/hide, refresh, compact, always-on-top, opacity,
+  refresh interval, move to display, reset position, quit). macOS shows the percentage next to each
+  menu-bar icon.
 - Polling every 3 min (configurable 1–10 min), extra poll ~5 s after the earliest reset, backoff on
   errors, `Retry-After` on 429, refresh on wake/unlock, manual refresh.
 - Stale data handling: last snapshot cached to disk and shown (desaturated, with banner) on startup,
   offline, rate-limited or expired sign-in.
 - Dev tooling: mock scenarios, screenshot mode (plus light-theme and 90 % / 150 % variants),
-  `--theme=` / `--scale=` flags, README images from `npm run screenshot:readme` (D43), 190 unit tests.
+  `--theme=` / `--scale=` flags, README images from `npm run screenshot:readme` (D43), 241 unit tests.
 - **Data sources (Phase 3):** menu → *Source*: *Auto* (Claude Code; when its sign-in is missing,
   expired or rejected, the newest Claude Desktop sample ≤ 20 min old), *Claude Code only*,
   *Claude Desktop only*. Claude Desktop's `plan-usage-history.json` is read-only, needs no sign-in
@@ -124,9 +138,9 @@ planned and running phases in [`phases/`](phases/), finished ones in
   notifies for its own account and keeps its own position and compact mode. While several are open
   each has a × (and *Close this window*, Alt+F4) that closes only it; the last one can only be
   hidden. A window's menu is about that window; the tray menu about all (account checkboxes open
-  and close windows). Show/hide, lock and the look are global. The tray ring shows the fullest limit
-  of all windows, the tooltip one line per account, notifications name the account. Without a
-  second window everything is as in 1.2 (D62–D64).
+  and close windows). Show/hide, lock and the look are global. Notifications name the account.
+  Since D102 every window has its own tray icon (the all-windows tray menu and ring of D63 / D64 are
+  gone). Without a second window everything is as in 1.2 (D62–D64).
 - **Sign in through Claude Code (Phase 8):** always the user's own, unmodified Claude Code — no login
   of the app's own (D28 stands). *Sign in* (banner, menu) opens a terminal running `claude auth
   login` (the account's `CLAUDE_CONFIG_DIR`, `--email` prefilled); Claude Code signs in through the
@@ -265,6 +279,8 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D98 | **Version 1.7.1** for the products' marks and the website (D97), on top of 1.7.0 (Phase 12) — the first version with ChatGPT published to users; 1.7.0's draft stays unpublished | Semantic Versioning: a fix of how 1.7.0 looks (two accounts of one e-mail looked alike) is a patch (as D73). A pushed tag is never moved or reused (D83), so 1.7.0 couldn't take the change; publishing only 1.7.1 gives users one update with everything. Settings as in D96 (going back to 1.6.0 closes the ChatGPT windows) |
 | D99 | **The compact pill shows when each limit resets:** a third, small line under every ring's label (9.5 px, muted, tabular figures) with the time left — `resetCountdown()` in `format.ts`: "in 2h 17m", "in 4d 17h", "in <1m"; "reset" once the moment has passed (until fresh numbers arrive); "—" without a reset time (no session running yet). In the critical text colour, semi-bold, once the limit is at 100 %. No line at all when none of the pill's limits has a reset time (Claude Desktop's samples). Always on (no menu switch); updates with the 30 s render tick. The expanded card is unchanged | Owner's request (2026-11-30): "under each weekly / hourly limit, in a small font, the reset time, so I don't have to expand the overlay to see it". A countdown rather than a clock time: the same form as the card's main line ("Resets in 2h 17m"), the shortest text (keeps the pill narrow: "Mon 19:29" or "tomorrow 09:00" would widen every chip) and what the user needs at a glance — how long until they can go on. Under the label rather than next to it, so the pill grows ~11 px in height, not in width. At 100 % that line is the one that matters, hence the colour. A row of dashes for Desktop data would say nothing; Desktop's card already explains the missing reset time |
 | D100 | **Version 1.8.0** for the reset countdowns in the compact pill (D99) | Semantic Versioning: a new user-visible feature that breaks nothing is a minor version (as D49 / D55 / D65 / D71 / D73 / D84 / D87 / D96). Settings of 1.7.1 are read unchanged (no new setting); going back to 1.7.1 only loses the countdown line. No packaging input changed |
+| D101 | **ChatGPT must not hide in the menu.** At start (not in mock runs), when `<CODEX_HOME>/auth.json` of Codex's own folder exists (existence only, hard rule 9) and `settings.chatGptShown` is false and no window shows a ChatGPT account, `chatGptAtStart()` (codex-accounts.ts) decides: the only window, Claude's default account with Claude Code not set up (no binary found, no `.claude.json`, no `.credentials.json`), shows `codex:default` instead; otherwise a ChatGPT window is added. `chatGptShown` turns true as soon as any ChatGPT window is open (also one the user opened), so it happens at most once — also for people updating from 1.8.0, once. A Claude card whose banner is about Claude not being set up (`no-credentials`, or a leftover sign-in without Claude Code) offers *Show ChatGPT usage* (`AppState.chatGpt`, IPC `codex:show` → that window switches to `codex:default`) while no window shows ChatGPT; not for added folders and not while a Claude sign-in runs | Owner (2026-11-30): on a fresh install the first window only offered Claude Code's install / sign-in, even on a computer whose Codex was signed in and detected — ChatGPT was reachable only through the ⋯ menu. The common practice for a multi-provider tray app (CodexBar & co.) is to detect the providers already set up on the machine and show them without asking, and to offer the others where the user looks first; doing it once respects a user who closes the ChatGPT window. Switching the window (not opening a second one) because a Claude card with nothing to show is no use next to the ChatGPT one. |
+| D102 | **One tray icon per overlay window (account).** `TrayController` is per window (`main.ts` keeps a `Map<Overlay, TrayController>`, synced in `updateTray()`): ring = that account's most constrained limit (stale → faded), a ChatGPT account's ring has a periwinkle dot in the middle (`mark`, `CODEX_BRAND_RGB` in tray-icon.ts = `.provider-codex`'s `--brand-rgb`), tooltip `Claude Usage — <short label>` + its limits + status + source, context menu = that window's menu, left click (Windows / Linux) shows or hides only that window (shown on another virtual desktop → activated, Phase 10). The update dot (D56) only on the main (first) window's icon. The tray menu "of all windows" (D63's checkboxes per account, D64's all-windows ring / tooltip and lining windows up) is gone; `buildMenu` lost its `scope`, `arrangeOnDisplay` was removed. No Windows tray `guid` | Owner (2026-11-30): with four Claude accounts and a ChatGPT one, one ring for all hid which account was close to a limit. One icon per account is what the owner asked for and what per-account monitors do; the menu of an icon then naturally belongs to its window. A Windows tray GUID would pin each icon's place across restarts but ties it to the exe path (a moved portable exe or AppImage-like updates then fail to create the icon), so the icons stay GUID-less. One dot instead of five keeps the update hint quiet. |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -628,6 +644,16 @@ Kept for the record in case Anthropic ever offers an official way.
   - Codex isn't searched in other places (Scoop, a custom npm prefix outside PATH, a portable copy):
     it is found when it is on PATH.
 
+- **Tray icon per account (D102):** not seen on screen in session 43 (screen capture from the
+  session was black); the mock run started both windows' icons without errors. Windows 11 puts new
+  tray icons in the overflow (^) at first; the user drags them onto the taskbar. Their order follows
+  the window order but Windows may reorder after a restart (no GUID). macOS (several menu-bar items)
+  and Linux (several StatusNotifierItems; GNOME needs the AppIndicator extension) untested.
+- **ChatGPT at start (D101):** Codex set to keep its sign-in in the OS keyring
+  (`cli_auth_credentials_store`) writes no `auth.json`, so the start-up check misses it; the menu and
+  the Claude card's button still offer ChatGPT. Not tested on a really fresh computer (unit-tested
+  decision; the card's button seen in mock screenshots).
+
 ## Session log
 
 Older entries are archived by month (D88): Sessions 1–36 (2026-09-24 – 2026-09-30, Phases 1–11,
@@ -775,5 +801,25 @@ entries go below and keep numbering on.
   stays. Right after a re-run `release:check ci` may still read the old attempt for a few seconds.
 - Published by the owner (2026-11-30T21:29:09Z); `release:check post 1.8.0` passed: `releases/latest`
   is v1.8.0, all 9 files, every `latest*.yml` names 1.8.0 with matching files, the website links to
-  v1.8.0.
+  v1.8.0. The owner's installed copy updated itself to 1.8.0 and shows the reset countdowns.
 
+### 2026-11-30 — Session 43: ChatGPT found at first run, a tray icon per account
+
+- Owner's two requests: (1) a fresh install showed only Claude Code's install / sign-in, even where
+  Codex was signed in and detected — ChatGPT was hidden in the ⋯ menu; (2) the tray had one ring for
+  four Claude accounts and a ChatGPT one — each account should have its own icon.
+- (1) D101: `chatGptAtStart()` (codex-accounts.ts, unit-tested) + `settings.chatGptShown`; at start a
+  ChatGPT window opens once when Codex's `auth.json` exists (or the only, not-set-up Claude window
+  shows ChatGPT). Claude's not-set-up banners got a second button *Show ChatGPT usage* in ChatGPT's
+  colours (`AppState.chatGpt`, `OverlayApi.showChatGpt` → IPC `codex:show`), with a note line.
+- (2) D102: `TrayController` per window, ring / tooltip / menu of its account, click toggles that
+  window; a ChatGPT ring gets a periwinkle centre dot (`RingOptions.mark`, tested). The all-windows
+  tray menu went: `menuFor()` takes one window, `buildMenu` lost `scope`, `windowAccountItems` its
+  checkbox branch (`setAccountWindow` → `openAccountWindow`), `arrangeOnDisplay` removed.
+- README (features, Using it, several accounts, ChatGPT section), website (tray feature, first-run
+  caption, `card-first-run.png` re-rendered; other site images only differed by their clock-dependent
+  times, so they were left as they were), CLAUDE.md architecture line for tray.ts. README images and
+  the social preview don't show these states: not re-rendered.
+- `npm run check` 241 / 241; screenshots `first-run`, `no-credentials`, `leftover-sign-in`, `normal`,
+  `claude-and-chatgpt` looked at; `site:shot` gallery looked at; a mock run with two windows started
+  without errors (the tray itself couldn't be captured here — see Known issues).

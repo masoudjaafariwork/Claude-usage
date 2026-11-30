@@ -42,13 +42,16 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   (`CLAUDE_CONFIG_DIR`, e.g. one VS Code per account), add the folders in menu → *Claude Code
   account* and switch between them — or give each account **a window of its own** and see them all
   at once, closing any one on its own ([below](#several-claude-code-accounts)).
-- **ChatGPT limits too**: menu → *Show ChatGPT usage* opens a ChatGPT card next to the Claude one —
+- **ChatGPT limits too**: when Codex is signed in to ChatGPT on your computer, a ChatGPT card opens by
+  itself the first time (else menu → *Show ChatGPT usage*, or the button on a Claude card that has
+  nothing to show yet) —
   the 5-hour and weekly limits of your ChatGPT plan (shared by Codex, ChatGPT Work, ChatGPT for
   Excel and Workspace Agents), per-model limits, credits and **banked resets**, with the same
   rings, pace forecast and alerts. Read through your own Codex; several ChatGPT accounts work like
   several Claude accounts ([below](#chatgpt-limits-through-codex)).
-- Tray / menu-bar icon with a live ring for your most-constrained limit; its tooltip lists your
-  limits (on macOS the percentage also sits next to the icon).
+- A tray / menu-bar icon **per account** with a live ring for that account's most-constrained limit
+  (a ChatGPT account's has a periwinkle dot in the middle); its tooltip names the account and lists
+  its limits (on macOS the percentage also sits next to the icon).
 - **Notifications** when a limit reaches 75 %, 90 % and 100 % — once per limit and usage window —
   and, optionally, when it resets (menu → *Notifications*). Clicking one brings up the overlay.
 - **Pace forecast**: "At this pace: limit in ~1h 15m" under the session (and a weekly limit) when
@@ -130,6 +133,11 @@ with a separate limit for one model, plus credits and **banked resets** (a full 
 windows you can redeem in ChatGPT). These are the numbers ChatGPT shows at
 `chatgpt.com/codex/settings/usage`; regular ChatGPT chats aren't part of them.
 
+- **Found by itself:** when Codex is signed in to ChatGPT on your computer (its `auth.json` exists —
+  the overlay doesn't open it), the first start — also the first one after updating — opens a ChatGPT
+  card next to the Claude one; with no Claude Code set up, the window shows ChatGPT instead. Once
+  you have seen it (or closed it), it never opens by itself again. A Claude card that has nothing to
+  show (no Claude Code, not signed in) also has a **Show ChatGPT usage** button.
 - Menu → **Show ChatGPT usage** opens a ChatGPT card (or *ChatGPT account* → pick one to switch a
   window). Its accent is periwinkle instead of coral; the title says *ChatGPT Usage*.
 - The overlay reads them through **your own Codex** — the Codex app, the `codex` command-line tool
@@ -224,7 +232,7 @@ folder*), so they share them. Only one copy runs at a time.
 - **Buttons:** the card has *Refresh now*, *Compact view* and **⋯** (the menu); the compact pill has
   *Refresh now* and *Expand*. While several windows are open (one per account), each also has a
   **×** that closes it.
-- **Menu:** the ⋯ button, right-click on the overlay, or the tray icon. It has show/hide, lock
+- **Menu:** the ⋯ button, right-click on the overlay, or that window's tray icon. It has show/hide, lock
   (click-through) and refresh now; the data source and the Claude Code account (add folders, a
   window per account); compact mode and which limits the pill shows, show account, always on top,
   size, opacity, theme, refresh interval, show on desktops, move to display (with more than one
@@ -238,7 +246,8 @@ folder*), so they share them. Only one copy runs at a time.
   with the app closed, e.g. `"toggleShortcut": "CommandOrControl+Shift+F9"` (a modifier is
   required). With the overlay focused, `Ctrl` `+` / `-` / `0` or `Ctrl` + mouse wheel change its
   size.
-- **Tray:** on Windows/Linux, left-click toggles the overlay. On macOS, click the menu-bar icon.
+- **Tray:** one icon per window (account). On Windows/Linux, left-click shows or hides that window. On
+  macOS, click the menu-bar icon for its menu.
 
 ### Virtual desktops
 
@@ -330,11 +339,11 @@ show any of them, in one window you switch or in a window per account:
   account. It opens next to the other overlay, and each window shows its own account's numbers,
   e-mail and warnings. While more than one is open, each has a **×** button (and *Close this
   window* in its menu; Alt+F4 works too) that closes just that one; the last window can only be
-  hidden. A window's menu (⋯ or right-click) is about that window: switching its account, compact
-  mode, moving it. The tray menu is about all of them: tick or untick accounts under *Claude Code
-  account* to open or close their windows; show/hide, lock, size, opacity and theme always apply
-  to every window. The tray icon shows the fullest limit of all windows, its tooltip one line per
-  account, and notifications name the account.
+  hidden. A window's menu (⋯, right-click or its tray icon) is about that window: switching its
+  account, compact mode, moving it; show/hide, lock, size, opacity and theme always apply to every
+  window. **Every window has a tray icon of its own** — four Claude accounts and a ChatGPT one make
+  five rings, each with its account's fullest limit, its name in the tooltip and its window's menu;
+  a left click shows or hides just that window. Notifications name the account.
 - Each account keeps its own last data, pace forecast and notifications. The overlay starts with
   the windows and accounts you had last.
 - Each open window checks its own account's usage (one small request per account per refresh

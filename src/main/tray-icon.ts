@@ -3,7 +3,7 @@
 import { deflateSync } from 'node:zlib';
 import type { Severity } from '../shared/types';
 
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 
 /** Keep in sync with the --ok / --warn / --crit colors in renderer/styles.css. */
 export const SEVERITY_RGB: Record<Severity, Rgb> = {
@@ -13,6 +13,8 @@ export const SEVERITY_RGB: Record<Severity, Rgb> = {
 };
 /** Claude coral, as --brand in renderer/styles.css: the "update ready" dot. */
 export const BRAND_RGB: Rgb = [217, 119, 87];
+/** ChatGPT periwinkle, as --brand of .provider-codex in renderer/styles.css: the dot in a ChatGPT account's tray ring (D102). */
+export const CODEX_BRAND_RGB: Rgb = [134, 148, 255];
 const TRACK_RGB: Rgb = [140, 140, 140];
 const TRACK_ALPHA = 0.55;
 
@@ -70,6 +72,8 @@ export interface RingOptions {
   dim?: boolean;
   /** A coral dot in the top-right corner: an update is ready (D56). */
   badge?: boolean;
+  /** A dot in the ring's middle: a ChatGPT account's icon, in its periwinkle (one tray icon per window, D102). */
+  mark?: Rgb;
 }
 
 /**
@@ -120,7 +124,7 @@ export function dotPng(size: number): Buffer {
 }
 
 /** Renders an anti-aliased progress ring (clockwise from 12 o'clock) as RGBA pixels. */
-export function renderRing(size: number, { percent, severity, dim = false, badge = false }: RingOptions): Uint8Array {
+export function renderRing(size: number, { percent, severity, dim = false, badge = false, mark }: RingOptions): Uint8Array {
   const out = new Uint8Array(size * size * 4);
   const center = size / 2;
   const outer = size / 2 - size * 0.05;
@@ -156,6 +160,7 @@ export function renderRing(size: number, { percent, severity, dim = false, badge
       out[i + 3] = Math.round(Math.min(1, alpha) * 255);
     }
   }
+  if (mark) paintDot(out, size, size / 2, size / 2, size * 0.14, mark);
   if (badge) paintDot(out, size, size * 0.78, size * 0.22, size * 0.2, BRAND_RGB, size * 0.07);
   return out;
 }

@@ -9,7 +9,7 @@ import { inflateSync } from 'node:zlib';
 import { accountInfo, isSignedOutCredentials, parseClaudeCodeAccount, parseCredentials } from './credentials';
 import { DEFAULT_SETTINGS, sanitizeSettings, stepScale } from './settings';
 import { loadSnapshot } from './snapshot-cache';
-import { BRAND_RGB, encodePng, renderDot, renderRing } from './tray-icon';
+import { BRAND_RGB, CODEX_BRAND_RGB, encodePng, renderDot, renderRing } from './tray-icon';
 import { parseRetryAfter } from './usage-errors';
 
 test('parseCredentials extracts the Claude Code OAuth block', () => {
@@ -313,4 +313,14 @@ test('the update dot (D56): coral in the menu icon, and in the tray ring’s cor
   assert.deepEqual(pixel(badged, 25, 7), [...BRAND_RGB, 255], 'the dot sits top-right');
   assert.ok(pixel(plain, 17, 5)[3]! > 200 && pixel(badged, 17, 5)[3]! < 64, 'the ring is cut away around it');
   assert.deepEqual(pixel(badged, 3, 16), pixel(plain, 3, 16), 'the rest of the ring is untouched');
+});
+
+test('one tray icon per window (D102): a ChatGPT account’s ring has a periwinkle dot in its middle', () => {
+  const size = 32;
+  const pixel = (px: Uint8Array, x: number, y: number) => [...px.subarray((y * size + x) * 4, (y * size + x) * 4 + 4)];
+  const claude = renderRing(size, { percent: 40, severity: 'normal' });
+  const chatgpt = renderRing(size, { percent: 40, severity: 'normal', mark: CODEX_BRAND_RGB });
+  assert.equal(pixel(claude, 16, 16)[3], 0, 'a Claude ring is empty inside');
+  assert.deepEqual(pixel(chatgpt, 16, 16), [...CODEX_BRAND_RGB, 255], 'the dot in the middle');
+  assert.deepEqual(pixel(chatgpt, 3, 16), pixel(claude, 3, 16), 'the ring itself is the same');
 });

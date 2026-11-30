@@ -427,6 +427,8 @@ interface BannerSpec {
   title: string;
   body: Child[];
   action?: { label: string; run: () => void };
+  /** ChatGPT is there too (D101): a line and a second button, in ChatGPT's colour, that shows it in this window. */
+  chatGpt?: { note: string; label: string; run: () => void };
 }
 
 /**
@@ -483,8 +485,30 @@ function codexBannerSpec(st: AppState, now: Date): BannerSpec | null {
   return specs[st.status.kind]?.() ?? null;
 }
 
+/**
+ * A Claude card with nothing to show (no Claude Code, not signed in) offers ChatGPT while no window
+ * shows it (D101), so someone with ChatGPT and Codex finds it without the menu.
+ */
+function withChatGpt(spec: BannerSpec | null, st: AppState): BannerSpec | null {
+  const offer = st.chatGpt;
+  if (!spec || !offer || st.addedAccount || st.claudeCode.signingIn) return spec;
+  const notSetUp = st.status.kind === 'no-credentials' || (st.status.kind === 'token-expired' && claudeCodeAction(st.status, st.claudeCode) === 'install');
+  if (!notSetUp) return spec;
+  return {
+    ...spec,
+    chatGpt: {
+      note: offer.signedIn ? 'ChatGPT is signed in through Codex on this computer.' : 'Using ChatGPT? Claude Usage shows its Codex limits too.',
+      label: 'Show ChatGPT usage',
+      run: () => api.showChatGpt(),
+    },
+  };
+}
+
 function bannerSpec(st: AppState, now: Date): BannerSpec | null {
-  if (st.provider === 'codex') return codexBannerSpec(st, now);
+  return st.provider === 'codex' ? codexBannerSpec(st, now) : withChatGpt(claudeBannerSpec(st, now), st);
+}
+
+function claudeBannerSpec(st: AppState, now: Date): BannerSpec | null {
   // Claude Desktop only helps the account it is signed in to; an added folder's, as a rule, not (D51).
   const desktopHint = st.sourceMode === 'auto' && !st.addedAccount;
   const { claudeCode } = st;
@@ -559,18 +583,28 @@ function bannerSpec(st: AppState, now: Date): BannerSpec | null {
 function banner(st: AppState, now: Date): HTMLElement | null {
   const spec = bannerSpec(st, now);
   if (!spec) return null;
-  let action: HTMLButtonElement | null = null;
-  if (spec.action) {
-    const { label, run } = spec.action;
-    action = h('button', 'banner-action', label);
-    action.type = 'button';
-    action.addEventListener('click', run);
-  }
+  const button = (label: string, run: () => void, extra = '') => {
+    const el = h('button', `banner-action${extra}`, label);
+    el.type = 'button';
+    el.addEventListener('click', run);
+    return el;
+  };
+  const buttons: HTMLButtonElement[] = [];
+  if (spec.action) buttons.push(button(spec.action.label, spec.action.run));
+  // ChatGPT's button wears ChatGPT's accent (the .provider-codex colours, D101).
+  if (spec.chatGpt) buttons.push(button(spec.chatGpt.label, spec.chatGpt.run, ' provider-codex'));
   return h(
     'div',
     `banner ${spec.tone}`,
     icon(spec.icon),
-    h('div', null, h('div', 'banner-title', spec.title), h('div', 'banner-body', ...spec.body), action),
+    h(
+      'div',
+      null,
+      h('div', 'banner-title', spec.title),
+      h('div', 'banner-body', ...spec.body),
+      spec.chatGpt ? h('div', 'banner-body banner-note', spec.chatGpt.note) : null,
+      buttons.length > 0 ? h('div', 'banner-actions', ...buttons) : null,
+    ),
   );
 }
 
