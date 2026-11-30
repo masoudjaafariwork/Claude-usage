@@ -909,6 +909,20 @@ body {
   color: var(--muted);
 }
 
+/* Time left until the limit resets (D99): small, under the label, quieter than it. */
+.chip-reset {
+  margin-top: 1px;
+  font-size: 9.5px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.chip.sev-critical .chip-reset.at-limit {
+  font-weight: 600;
+  color: var(--crit-text);
+}
+
 .vsep {
   align-self: stretch;
   width: 1px;

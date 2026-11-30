@@ -10,6 +10,7 @@ import {
   formatApprox,
   formatClock,
   formatDuration,
+  resetCountdown,
   shortenEmail,
   type ClaudeCodeAction,
   type CodexAction,
@@ -663,9 +664,19 @@ function compactStatusText(st: AppState): string {
   return texts[st.status.kind] ?? '';
 }
 
-function compactView(st: AppState): HTMLElement {
+/**
+ * The time left until a limit resets, small, under its label (D99) — so the pill answers "when can I
+ * go on?" without expanding. In the severity's text colour once the limit is reached.
+ */
+function chipReset(meter: LimitMeter, now: Date): HTMLElement {
+  return h('div', `chip-reset${meter.percent >= 100 ? ' at-limit' : ''}`, resetCountdown(meter.resetsAt, now));
+}
+
+function compactView(st: AppState, now: Date): HTMLElement {
   const row = h('div', 'compact-row');
   const items = st.snapshot ? compactMeters(st.snapshot.meters, st.view.compactHidden) : [];
+  // Claude Desktop's samples have no reset times: then no line at all rather than a row of dashes.
+  const resets = items.some(({ meter }) => meter.resetsAt !== null);
   if (items.length > 0) {
     items.forEach(({ meter, label }, i) => {
       if (i > 0) row.append(h('span', 'vsep'));
@@ -674,7 +685,13 @@ function compactView(st: AppState): HTMLElement {
           'div',
           `chip sev-${meter.severity}`,
           h('div', 'ring', ring(meter, 26, 4)),
-          h('div', null, h('div', 'chip-value', pct(meter.percent), h('small', null, '%')), h('div', 'chip-label', label)),
+          h(
+            'div',
+            null,
+            h('div', 'chip-value', pct(meter.percent), h('small', null, '%')),
+            h('div', 'chip-label', label),
+            resets ? chipReset(meter, now) : null,
+          ),
         ),
       );
     });
@@ -709,7 +726,7 @@ function render(): void {
   if (!state) return;
   const now = new Date();
   pendingAnimations = [];
-  const card = state.view.compact ? compactView(state) : expandedView(state, now);
+  const card = state.view.compact ? compactView(state, now) : expandedView(state, now);
   // On #app, which outlives the card, so the fade to a new value (or on hover) isn't cut off.
   root.style.setProperty('--opacity', String(state.view.opacity));
   if (!root.classList.contains('fades')) requestAnimationFrame(() => root.classList.add('fades'));

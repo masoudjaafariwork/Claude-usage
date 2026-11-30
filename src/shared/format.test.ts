@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ClaudeCodeView, LimitMeter, Status } from './types';
-import { claudeCodeAction, codexAction, compactMeters, formatAgo, formatApprox, formatClock, formatDuration, initials, shortenEmail } from './format';
+import { claudeCodeAction, codexAction, compactMeters, formatAgo, formatApprox, formatClock, formatDuration, initials, resetCountdown, shortenEmail } from './format';
 
 test('claudeCodeAction: install / sign in / open Claude Code / nothing (Phase 8)', () => {
   const view = (overrides: Partial<ClaudeCodeView> = {}): ClaudeCodeView => ({ installed: true, renewing: false, signInEnded: false, signingIn: false, ...overrides });
@@ -85,6 +85,20 @@ test('compactMeters shows the session and every weekly limit that is not hidden'
   assert.deepEqual(labels(['weekly_all']), ['Session 11', 'Fable 37']);
   // The session ring can't be hidden.
   assert.deepEqual(labels(['session', 'weekly_all', 'weekly_scoped:fable']), ['Session 11']);
+});
+
+test('resetCountdown: the pill’s time left until a limit resets (D99)', () => {
+  const now = new Date(Date.UTC(2026, 10, 30, 12, 0));
+  const at = (ms: number) => new Date(now.getTime() + ms).toISOString();
+  assert.equal(resetCountdown(at(2 * HOUR + 14 * MIN), now), 'in 2h 14m');
+  assert.equal(resetCountdown(at(4 * DAY + 17 * HOUR + 20 * MIN), now), 'in 4d 17h');
+  assert.equal(resetCountdown(at(20_000), now), 'in <1m');
+  // Passed, while the next poll hasn't brought the new window yet.
+  assert.equal(resetCountdown(at(0), now), 'reset');
+  assert.equal(resetCountdown(at(-5 * MIN), now), 'reset');
+  // No session running yet, or a time that can't be read.
+  assert.equal(resetCountdown(null, now), '—');
+  assert.equal(resetCountdown('not a date', now), '—');
 });
 
 test('shortenEmail cuts the name part and keeps the domain', () => {

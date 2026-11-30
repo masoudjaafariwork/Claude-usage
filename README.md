@@ -32,7 +32,8 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
 - Session ring with reset countdown, weekly bars, per-model limits, weekly split by app
   (Claude Code / Chats / Cowork …), and extra-usage credits when enabled.
 - Compact pill mode for a minimal footprint: the session plus the weekly limits you pick (menu →
-  *Compact mode shows*; all are on by default), with its own refresh button.
+  *Compact mode shows*; all are on by default), each with the time until it resets in small type
+  ("in 2h 17m", "in 4d 17h"), with its own refresh button.
 - Shows **which account** the numbers belong to: the e-mail it is signed in with, after the
   product's mark — Claude's spark or OpenAI's knot — so a Claude and a ChatGPT window of the same
   e-mail differ at a glance (on the card also a Team, Enterprise or workspace name; in the compact

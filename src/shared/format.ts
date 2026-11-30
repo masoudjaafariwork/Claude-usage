@@ -61,6 +61,17 @@ export function compactMeters(meters: readonly LimitMeter[], hidden: readonly st
   ];
 }
 
+/**
+ * The compact pill's small line under a limit (D99): the time left until it resets — "in 2h 14m",
+ * "in 4d 17h" — "reset" once that moment has passed (until fresh numbers arrive), and "—" without a
+ * reset time (no session running yet).
+ */
+export function resetCountdown(resetsAt: string | null, now: Date): string {
+  const at = resetsAt ? Date.parse(resetsAt) : NaN;
+  if (Number.isNaN(at)) return '—';
+  return at <= now.getTime() ? 'reset' : `in ${formatDuration(at - now.getTime())}`;
+}
+
 /** What a ChatGPT card and its menu offer (Phase 12): get Codex, or sign in through it. */
 export type CodexAction = 'get' | 'sign-in';
 
