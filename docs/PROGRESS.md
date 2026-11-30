@@ -767,4 +767,13 @@ entries go below and keep numbering on.
   No packaging input changed, so no local installer build.
 - Version 1.8.0 (D100): `npm version 1.8.0 --no-git-tag-version`; release commit, `main` pushed,
   annotated tag `v1.8.0` pushed by name. The owner publishes the draft by hand.
+- CI (run 46504248945): attempt 1 — Windows and Linux built in ~2 min, but the macOS job never got a
+  machine ("waiting for a hosted runner to come online") and GitHub cancelled it after exactly 15
+  min (no step ran; GitHub status: Actions operational), so the draft job was skipped. The owner
+  re-ran the failed jobs; attempt 2: all three builds and *Draft GitHub Release* succeeded. Lesson:
+  a macOS job cancelled with no steps is GitHub's runner pool, not the code — re-run it, the tag
+  stays. Right after a re-run `release:check ci` may still read the old attempt for a few seconds.
+- Published by the owner (2026-11-30T21:29:09Z); `release:check post 1.8.0` passed: `releases/latest`
+  is v1.8.0, all 9 files, every `latest*.yml` names 1.8.0 with matching files, the website links to
+  v1.8.0.
 
