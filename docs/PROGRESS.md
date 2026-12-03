@@ -34,7 +34,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
   ChatGPT's periwinkle, with a line saying whether Codex is signed in; it switches that window.
 - **A tray icon per account (D102):** every overlay window has its own tray / menu-bar icon — its
   account's fullest limit as the ring (a ChatGPT account's with a periwinkle dot in the middle), a
-  tooltip "Claude Usage — <account>" with its limits, that window's menu; a left click shows or hides
+  tooltip `Claude Usage — <account>` with its limits, that window's menu; a left click shows or hides
   just that window (the menu's *Show/Hide overlays* and the shortcut still act on all). The update
   dot sits on the main window's icon only.
 
@@ -834,3 +834,12 @@ entries go below and keep numbering on.
   `npm run check` 241 / 241, `npm run build`. No packaging input changed, so no local installer build.
 - Version 1.9.0 (D103): `npm version 1.9.0 --no-git-tag-version`; release commit, `main` pushed,
   annotated tag `v1.9.0` pushed by name. The owner publishes the draft by hand.
+- Between the release commit (309e46b) and the tag, the other session committed and pushed its Phase
+  13 plan (780212b, `docs/phases/` only) on top of it, so `git push origin main` found everything
+  up to date and `v1.9.0` points at 780212b. The app's files and `package.json` are the same as in
+  309e46b, so the tag still builds exactly what was tested; a pushed tag isn't moved. Lesson: check
+  `git log -1` right before `git tag`.
+- CI (run 46881080421): all three builds and *Draft GitHub Release* succeeded. The `--wait` watcher
+  ended without a result (the computer slept between 13:34 and 18:03, its 60-minute limit passed);
+  one `release:check ci 1.9.0` afterwards read the success.
+
