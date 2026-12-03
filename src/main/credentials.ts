@@ -135,9 +135,8 @@ export function parseClaudeCodeAccount(text: string): ClaudeCodeAccount | null {
 }
 
 /**
- * Claude Code's account from its config file (`.claude.json` in the config folder, or in the home
- * folder for the default one) — non-secret. Labels the data and picks Claude Desktop samples of the
- * same org.
+ * Claude Code's account from its config file (`.claude.json` in the account's config folder) —
+ * non-secret. Labels the data and picks Claude Desktop samples of the same org.
  */
 export async function readClaudeCodeAccount(location: ClaudeCodeLocation): Promise<ClaudeCodeAccount | null> {
   try {
@@ -155,7 +154,7 @@ export function accountInfo(account: ClaudeCodeAccount | null): AccountInfo | nu
   return { email, name, organization: personal ? null : orgName };
 }
 
-/** The sign-in stored at `location` (claude-accounts.ts: the default account or an added folder). */
+/** The sign-in stored at `location` (claude-accounts.ts: the account's own config folder). */
 export async function readCredentials(location: ClaudeCodeLocation): Promise<ClaudeCredentials> {
   const places: Stored[] = [];
   if (process.platform === 'darwin') places.push(await readFromKeychain(location.keychainService));

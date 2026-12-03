@@ -1,7 +1,8 @@
 // ChatGPT accounts through the user's own Codex (Phase 12): one Codex home folder (CODEX_HOME) per
 // account, how a window's account key names one, where Codex keeps its session logs, and where the
 // user's Codex binary is. The app never reads Codex's sign-in (`auth.json`): Codex itself reads, uses
-// and renews it when the overlay runs it (codex-app-server.ts). Pure module (Node only).
+// and renews it when the overlay runs it (codex-app-server.ts). Every account is a folder of its own:
+// the app never shows Codex's own sign-in on the computer (`~/.codex`, D104). Pure module (Node only).
 import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { posix, win32 } from 'node:path';
@@ -10,13 +11,12 @@ import type { Provider } from '../shared/types';
 import { folderLabel, normalizeFolder, sameFolder } from './claude-accounts';
 
 /**
- * A window's account key is `string | null` (settings.windows): null and absolute folders are Claude
- * Code accounts (Phases 6, 7); ChatGPT accounts carry this prefix — `codex:default` for Codex's own
- * folder, `codex:<folder>` for an added one. A Claude folder is always absolute, so it never starts
- * with it (a Windows drive letter is one character).
+ * A window's account key is `string | null` (settings.windows): absolute folders are Claude Code
+ * accounts (Phases 6, 7), null is a window without an account yet (D104); ChatGPT accounts carry this
+ * prefix — `codex:<folder>`. A Claude folder is always absolute, so it never starts with it (a
+ * Windows drive letter is one character).
  */
 export const CODEX_PREFIX = 'codex:';
-export const CODEX_DEFAULT_KEY = 'codex:default';
 /** Most added Codex folders kept in the settings. */
 export const MAX_CODEX_HOMES = 20;
 /** The Codex sign-in file — only its existence and time are ever looked at, never its contents. */
@@ -36,68 +36,61 @@ export function providerOf(key: string | null): Provider {
   return isCodexKey(key) ? 'codex' : 'claude';
 }
 
-/** The key of a Codex folder (null = Codex's default folder). */
-export function codexKey(dir: string | null): string {
-  return dir === null ? CODEX_DEFAULT_KEY : `${CODEX_PREFIX}${dir}`;
+/** The key of a Codex folder. */
+export function codexKey(dir: string): string {
+  return `${CODEX_PREFIX}${dir}`;
 }
 
-/** The added folder a key names; null for the default account (and for a key that isn't Codex's). */
+/** The folder (CODEX_HOME) a key names; null for a key that isn't Codex's or names no folder. */
 export function codexDirOf(key: string): string | null {
-  return key === CODEX_DEFAULT_KEY || !isCodexKey(key) ? null : key.slice(CODEX_PREFIX.length);
-}
-
-/** Codex's own folder: the app's CODEX_HOME, else `~/.codex` (as Codex itself decides). */
-export function defaultCodexHome(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): string {
-  return env.CODEX_HOME?.trim() || pathFor(platform).join(home, '.codex');
-}
-
-/** The Codex folder (CODEX_HOME) of an account key. */
-export function codexHomeOf(key: string, platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): string {
-  return codexDirOf(key) ?? defaultCodexHome(platform, env, home);
+  return isCodexKey(key) && key.length > CODEX_PREFIX.length ? key.slice(CODEX_PREFIX.length) : null;
 }
 
 /**
- * The account `dir` names (as a key) and the folder list after choosing it: Codex's own folder is the
- * default account, a known folder is used as stored, a new one is added.
+ * Codex's own folder, `~/.codex`: the sign-in of the computer's Codex — its app, command-line tool
+ * and editor extensions. Never an account of the app (D104): it keeps its own.
  */
-export function chooseCodexFolder(
-  homes: readonly string[],
-  dir: string | null,
-  defaultHome: string,
-  platform: NodeJS.Platform,
-): { codexHomes: string[]; key: string } {
-  if (dir === null || sameFolder(dir, defaultHome, platform)) return { codexHomes: [...homes], key: CODEX_DEFAULT_KEY };
+export function isCodexOwnFolder(dir: string, home: string, platform: NodeJS.Platform): boolean {
+  return sameFolder(dir, pathFor(platform).join(home, '.codex'), platform);
+}
+
+/** The account `dir` names (as a key) and the folder list after choosing it: a known folder is used as stored, a new one is added. */
+export function chooseCodexFolder(homes: readonly string[], dir: string, platform: NodeJS.Platform): { codexHomes: string[]; key: string } {
   const known = homes.find((d) => sameFolder(d, dir, platform));
   if (known !== undefined) return { codexHomes: [...homes], key: codexKey(known) };
   return { codexHomes: [...homes, dir].slice(-MAX_CODEX_HOMES), key: codexKey(dir) };
 }
 
 /**
- * Where *Add ChatGPT account (sign in)…* keeps a new account: `~/.codex-account-2`, `-3`, … next to
+ * Where *Add ChatGPT account (sign in)…* keeps a new account: `~/.codex-account-1`, `-2`, … next to
  * Codex's own `~/.codex`, the first number neither on disk nor in the list (the app decides, as for
  * Claude Code accounts, D69). It is that account's CODEX_HOME from then on.
  */
 export function nextCodexFolder(home: string, homes: readonly string[], platform: NodeJS.Platform, exists: (dir: string) => boolean): string {
   const path = pathFor(platform);
-  for (let n = 2; ; n++) {
+  for (let n = 1; ; n++) {
     const dir = path.join(home, `.codex-account-${n}`);
     if (!exists(dir) && !homes.some((d) => sameFolder(d, dir, platform))) return dir;
   }
 }
 
+/** A Codex folder as keys and logs compare it: resolved, lower case where the file system ignores case. */
+function comparableKey(key: string, platform: NodeJS.Platform): string {
+  const dir = codexDirOf(key);
+  if (dir === null) return key;
+  const normal = normalizeFolder(dir, platform);
+  return CODEX_PREFIX + (platform === 'win32' || platform === 'darwin' ? normal.toLowerCase() : normal);
+}
+
 /** How the log names a ChatGPT account: no folder paths, just a short key (D31, D64). */
 export function codexLogName(key: string, platform: NodeJS.Platform): string {
-  const dir = codexDirOf(key);
-  if (dir === null) return 'chatgpt default';
-  const hash = createHash('sha256').update(platform === 'win32' || platform === 'darwin' ? normalizeFolder(dir, platform).toLowerCase() : normalizeFolder(dir, platform));
+  const hash = createHash('sha256').update(comparableKey(key, platform).slice(CODEX_PREFIX.length));
   return `chatgpt folder ${hash.digest('hex').slice(0, 6)}`;
 }
 
 /** Name of a ChatGPT account's own state folder in `userData/accounts/` (cached snapshot, history, notifications). */
 export function codexStateKey(key: string, platform: NodeJS.Platform): string {
-  const dir = codexDirOf(key);
-  const id = dir === null ? CODEX_DEFAULT_KEY : CODEX_PREFIX + (platform === 'win32' || platform === 'darwin' ? normalizeFolder(dir, platform).toLowerCase() : normalizeFolder(dir, platform));
-  return createHash('sha256').update(id).digest('hex').slice(0, 12);
+  return createHash('sha256').update(comparableKey(key, platform)).digest('hex').slice(0, 12);
 }
 
 /**
@@ -111,53 +104,34 @@ export function codexShortLabel(key: string, email: string | null, showEmail: bo
   return dir === null ? 'ChatGPT' : `ChatGPT · ${folderLabel(dir, home, platform, 24)}`;
 }
 
-/**
- * ChatGPT must not hide in the menu (D101). When Codex is signed in to ChatGPT on this computer (its
- * `auth.json` exists — only that is checked, never what is in it) and no ChatGPT window was ever
- * open, the app starts with one, once: 'main' — the only window, a Claude one with nothing to show
- * yet (no Claude Code, never signed in), shows ChatGPT instead; 'add' — a ChatGPT window opens next
- * to the Claude ones; 'none' — nothing changes.
- */
-export function chatGptAtStart(input: {
-  /** The accounts of the saved windows (settings.windows), the main window first. */
-  windows: readonly (string | null)[];
-  /** settings.chatGptShown: a ChatGPT window was open before (also one the user closed again). */
-  chatGptShown: boolean;
-  codexSignedIn: boolean;
-  /** Claude Code is installed or has signed in on this computer before. */
-  claudeSetUp: boolean;
-}): 'none' | 'main' | 'add' {
-  if (input.chatGptShown || input.windows.some((account) => isCodexKey(account)) || !input.codexSignedIn) return 'none';
-  return !input.claudeSetUp && input.windows.length === 1 && input.windows[0] === null ? 'main' : 'add';
-}
-
 export interface CodexMenuEntry {
   /** The account key (`codex:…`). */
   key: string;
+  /** Its Codex folder. */
+  dir: string;
   label: string;
   /** The account of the window whose menu this is. */
   selected: boolean;
   hasWindow: boolean;
 }
 
-/** Menu → *ChatGPT account*: "ada@example.com — ~\.codex (default)", then the added folders. */
+/** Menu → *ChatGPT account*: "ada@example.com — ~\.codex-account-1", one per Codex folder. */
 export function codexMenuEntries(input: {
   homes: readonly string[];
-  selected: string | null | undefined;
+  selected: string | null;
   windows: ReadonlyArray<string | null>;
-  defaultHome: string;
   emailOf(key: string): string | null;
   showEmail: boolean;
   home: string;
   platform: NodeJS.Platform;
 }): CodexMenuEntry[] {
-  const keys = [CODEX_DEFAULT_KEY, ...input.homes.map((dir) => codexKey(dir))];
-  return keys.map((key) => {
-    const dir = codexDirOf(key);
-    const folder = folderLabel(dir ?? input.defaultHome, input.home, input.platform) + (dir === null ? ' (default)' : '');
+  return input.homes.map((dir) => {
+    const key = codexKey(dir);
+    const folder = folderLabel(dir, input.home, input.platform);
     const email = input.showEmail ? input.emailOf(key) : null;
     return {
       key,
+      dir,
       label: email ? `${shortenEmail(email, 40)} — ${folder}` : folder,
       selected: key === input.selected,
       hasWindow: input.windows.includes(key),
@@ -166,15 +140,14 @@ export function codexMenuEntries(input: {
 }
 
 /**
- * `--codex-home=<folder>` among command-line arguments: undefined when absent or empty, null for
- * `default`, else the folder, resolved against `cwd` (like --claude-config-dir, D50).
+ * `--codex-home=<folder>` among command-line arguments: undefined when absent or empty, else the
+ * folder, resolved against `cwd` (like --claude-config-dir, D50).
  */
-export function codexHomeArg(argv: readonly string[], cwd: string, platform: NodeJS.Platform): string | null | undefined {
+export function codexHomeArg(argv: readonly string[], cwd: string, platform: NodeJS.Platform): string | undefined {
   const prefix = '--codex-home=';
   const arg = argv.findLast((a) => a.startsWith(prefix));
   const value = arg?.slice(prefix.length).trim().replace(/^"(.*)"$/, '$1');
   if (!value) return undefined;
-  if (value.toLowerCase() === 'default') return null;
   return normalizeFolder(value, platform, cwd);
 }
 

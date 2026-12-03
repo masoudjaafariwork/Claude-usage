@@ -3,8 +3,9 @@
 // - "Open Claude Code" (banner button / menu): opens Claude Code so that it renews its sign-in — it
 //   refreshes an expired token when a session starts in a trusted folder, and it coordinates
 //   refreshes between its own processes with a lock. It only runs on the user's click and sends no
-//   prompt. For an added config folder (another account) Claude Code must run with CLAUDE_CONFIG_DIR
-//   set, so the VS Code route (which opens the default profile's account) is skipped for it (D34, D53).
+//   prompt. Every account lives in a config folder of its own, so Claude Code always runs in a
+//   terminal with CLAUDE_CONFIG_DIR set — never in VS Code's tab, whose sign-in is the editor's
+//   (D34, D53, D104).
 // - "Sign in" / "Install Claude Code" (Phase 8): a visible terminal runs `claude auth login` (after
 //   Anthropic's own installer, for Install). Claude Code opens the system browser and stores the
 //   sign-in where the overlay already reads it; its fallback (a URL, a pasted code) stays visible in
@@ -26,7 +27,7 @@ export const INSTALL_COMMANDS = {
   windows: 'irm https://claude.ai/install.ps1 | iex',
   unix: 'curl -fsSL https://claude.ai/install.sh | bash',
 } as const;
-/** VS Code extension id; its URI handler `/open` opens a new Claude Code tab. */
+/** Folder-name prefix of the Claude Code extension for VS Code (and the editors based on it). */
 const VSCODE_EXTENSION_PREFIX = 'anthropic.claude-code-';
 /** Linux terminal emulators, most generic first, with how each takes a command. */
 const LINUX_TERMINALS: ReadonlyArray<[string, string]> = [
@@ -40,14 +41,14 @@ const LINUX_TERMINALS: ReadonlyArray<[string, string]> = [
 const SCRIPT_ENV_PREFIX = 'CLAUDE_USAGE_';
 
 export type LaunchPlan =
-  | { kind: 'url'; via: 'vscode' | 'docs'; url: string }
+  | { kind: 'url'; via: 'docs'; url: string }
   | {
       kind: 'spawn';
       via: 'terminal';
       command: string;
       args: string[];
       verbatim: boolean;
-      /** Extra environment for the terminal (CLAUDE_CONFIG_DIR of an added folder, script values). */
+      /** Extra environment for the terminal (the account's CLAUDE_CONFIG_DIR, script values). */
       env?: Record<string, string>;
       /** A script to write first (macOS: Terminal doesn't inherit our environment; sign-in and install). */
       script?: { path: string; text: string };
@@ -58,12 +59,13 @@ export type LaunchPlan =
 export interface LaunchFacts {
   platform: NodeJS.Platform;
   home: string;
-  /** The added config folder whose account is shown, or null for the default account. */
-  configDir: string | null;
+  /**
+   * The account's config folder (CLAUDE_CONFIG_DIR). Always one: the app never runs Claude Code with
+   * its own sign-in on the computer (D104).
+   */
+  configDir: string;
   /** Where a launch script may be written. */
   tempDir: string;
-  /** URL scheme of a VS Code with the Claude Code extension ('vscode' / 'vscode-insiders'), or null. */
-  vscodeScheme: string | null;
   /** Absolute path of a Claude Code binary (findClaudeBinary), or null. */
   claudePath: string | null;
   /** Linux: first terminal emulator found, or null. */
@@ -75,16 +77,13 @@ const quoteWin = (value: string) => `"${value}"`;
 const quoteSh = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 /**
- * VS Code first (where the owner's Claude Code lives), then a terminal with `claude`, else the setup
- * docs. An added config folder goes straight to the terminal, with CLAUDE_CONFIG_DIR set.
+ * A terminal with `claude` for the account's config folder (CLAUDE_CONFIG_DIR set), else the setup
+ * docs. Never VS Code's Claude Code tab: that one is the editor's own sign-in (D53, D104).
  */
 export function planClaudeCodeLaunch(facts: LaunchFacts): LaunchPlan {
   const { configDir } = facts;
-  if (facts.vscodeScheme && configDir === null) {
-    return { kind: 'url', via: 'vscode', url: `${facts.vscodeScheme}://anthropic.claude-code/open` };
-  }
   const claude = facts.claudePath;
-  const env = configDir === null ? {} : { env: { CLAUDE_CONFIG_DIR: configDir } };
+  const env = { env: { CLAUDE_CONFIG_DIR: configDir } };
   if (claude && facts.platform === 'win32') {
     // `start` opens a new console window; the outer cmd only launches it. Verbatim arguments,
     // because Node's own quoting (\" escapes) is not what cmd.exe expects.
@@ -98,13 +97,12 @@ export function planClaudeCodeLaunch(facts: LaunchFacts): LaunchPlan {
     };
   }
   if (claude && facts.platform === 'darwin') {
-    // Terminal runs the file in a new window (home folder); no Automation permission needed.
-    if (configDir === null) return { kind: 'spawn', via: 'terminal', command: 'open', args: ['-a', 'Terminal', claude], verbatim: false };
-    // Terminal starts its shells with its own environment, so a script sets the folder.
+    // Terminal runs the file in a new window (home folder); no Automation permission needed. It
+    // starts its shells with its own environment, so a script sets the folder.
     const path = posix.join(facts.tempDir, 'claude-usage-open-claude-code.command');
     const text = [
       '#!/bin/sh',
-      '# Written by Claude Usage: Claude Code for the account in another config folder.',
+      '# Written by Claude Usage: Claude Code for the account in its own config folder.',
       'cd ~ || exit 1',
       `CLAUDE_CONFIG_DIR=${quoteSh(configDir)} exec ${quoteSh(claude)}`,
       '',
@@ -186,13 +184,14 @@ export function windowsJobScript(job: TerminalJob): string {
 }
 
 /** The script for a macOS / Linux terminal: sh, values single-quoted. */
-export function shJobScript(job: TerminalJob, configDir: string | null): string {
+export function shJobScript(job: TerminalJob, configDir: string): string {
   const lines = [
     '#!/bin/sh',
     `# Written by Claude Usage: ${job.kind === 'install' ? "installs Claude Code with Anthropic's installer, then signs in" : 'signs Claude Code in to your Claude account'}.`,
     'cd ~ || exit 1',
+    `CLAUDE_CONFIG_DIR=${quoteSh(configDir)}`,
+    'export CLAUDE_CONFIG_DIR',
   ];
-  if (configDir !== null) lines.push(`CLAUDE_CONFIG_DIR=${quoteSh(configDir)}`, 'export CLAUDE_CONFIG_DIR');
   const login = (claude: string) => {
     const email = job.kind === 'sign-in' ? scriptSafeEmail(job.email) : null;
     return `${claude} auth login${email ? ` --email ${quoteSh(email)}` : ''}`;
@@ -219,8 +218,8 @@ export function shJobScript(job: TerminalJob, configDir: string | null): string 
 }
 
 /**
- * A visible terminal that runs `job` for the account in `configDir` (null = the default account),
- * or null when there is no terminal to run it in (Linux without a known terminal emulator).
+ * A visible terminal that runs `job` for the account in `configDir`, or null when there is no
+ * terminal to run it in (Linux without a known terminal emulator).
  */
 export function planTerminalJob(facts: TerminalFacts, job: TerminalJob): LaunchPlan | null {
   const { configDir } = facts;
@@ -231,7 +230,7 @@ export function planTerminalJob(facts: TerminalFacts, job: TerminalJob): LaunchP
       CLAUDE_USAGE_SCRIPT: path,
       ...(job.kind === 'sign-in' ? { CLAUDE_USAGE_CLAUDE: job.claude } : {}),
       ...(email ? { CLAUDE_USAGE_EMAIL: email } : {}),
-      ...(configDir === null ? {} : { CLAUDE_CONFIG_DIR: configDir }),
+      CLAUDE_CONFIG_DIR: configDir,
     };
     // The launcher cmd only starts the window and then waits for it (`start /wait`), so its exit
     // tells when the window was closed. `/v:on` inserts the script's path after parsing (`!…!`).
@@ -333,26 +332,12 @@ export function findClaudeBinary(lookup: BinaryLookup): string | null {
   return findExtensionClaude(platform, home, lookup.listDir, exists);
 }
 
-const VSCODE_FOLDERS = [
-  ['.vscode', 'vscode'],
-  ['.vscode-insiders', 'vscode-insiders'],
-] as const;
-
 /**
- * Editors whose Claude Code extension ships its own Claude Code binary: VS Code first, then the VS
- * Code-based editors Cursor, Windsurf and VSCodium (D72). Only their binary is used (in a terminal,
- * for sign-in and renewal) — *Open Claude Code*'s editor route stays VS Code's.
+ * Editors whose Claude Code extension ships its own Claude Code binary: VS Code (and Insiders) first,
+ * then the VS Code-based editors Cursor, Windsurf and VSCodium (D72). Only their binary is used, in
+ * a terminal with the account's config folder — never the editor's own Claude Code tab (D104).
  */
-const EXTENSION_FOLDERS: readonly string[] = [...VSCODE_FOLDERS.map(([folder]) => folder), '.cursor', '.windsurf', '.vscode-oss'];
-
-/** 'vscode' / 'vscode-insiders' when that VS Code has the Claude Code extension installed. */
-export function findVsCodeScheme(home: string, listDir: (dir: string) => string[] = safeReadDir): string | null {
-  for (const [folder, scheme] of VSCODE_FOLDERS) {
-    const dir = (home.includes('\\') ? win32 : posix).join(home, folder, 'extensions');
-    if (listDir(dir).some((entry) => entry.startsWith(VSCODE_EXTENSION_PREFIX))) return scheme;
-  }
-  return null;
-}
+const EXTENSION_FOLDERS: readonly string[] = ['.vscode', '.vscode-insiders', '.cursor', '.windsurf', '.vscode-oss'];
 
 /** "anthropic.claude-code-2.1.282-win32-x64" → [2, 1, 282]; null for anything else. */
 function extensionVersion(entry: string): number[] | null {
@@ -408,7 +393,7 @@ export function gatherLaunchFacts(
   platform: NodeJS.Platform,
   env: NodeJS.ProcessEnv,
   home: string,
-  configDir: string | null,
+  configDir: string,
   tempDir: string,
 ): LaunchFacts {
   return {
@@ -416,7 +401,6 @@ export function gatherLaunchFacts(
     home,
     configDir,
     tempDir,
-    vscodeScheme: findVsCodeScheme(home),
     claudePath: findClaudeBinary({ platform, env, home }),
     linuxTerminal: findLinuxTerminal(platform, env),
   };

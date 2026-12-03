@@ -137,10 +137,9 @@ test('startCodexLogin: cancel asks Codex to cancel and settles as not signed in;
   await assert.rejects(startCodexLogin('codex', '1.7.0', { env: {}, cwd: '.', spawn: bad.spawn, platform: 'linux' }), /no sign-in page/);
 });
 
-test('codexEnv: an added folder sets CODEX_HOME; API keys never reach the hidden Codex', () => {
-  const env = codexEnv({ PATH: 'x', OPENAI_API_KEY: 'sk-test', CODEX_API_KEY: 'k', CODEX_HOME: 'C:\\default' }, 'D:\\codex-work');
+test('codexEnv: always the account’s CODEX_HOME (never an inherited one); API keys never reach the hidden Codex', () => {
+  const env = codexEnv({ PATH: 'x', OPENAI_API_KEY: 'sk-test', CODEX_API_KEY: 'k', CODEX_HOME: 'C:\\inherited' }, 'D:\\codex-work');
   assert.deepEqual(env, { PATH: 'x', CODEX_HOME: 'D:\\codex-work' });
-  assert.equal(codexEnv({ CODEX_HOME: 'C:\\default' }, null).CODEX_HOME, 'C:\\default');
   assert.equal(isChatgptAccount(realAccount), true);
   assert.equal(isChatgptAccount({ account: { type: 'apiKey' } }), false);
   assert.equal(isChatgptAccount(null), false);

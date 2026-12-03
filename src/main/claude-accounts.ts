@@ -1,7 +1,8 @@
 // Several Claude Code accounts, one config folder each (Claude Code's CLAUDE_CONFIG_DIR): where a
 // folder keeps its sign-in and account file, how folders compare, the key of an account's own state
 // files, the menu labels and the --claude-config-dir option. Claude Code's rules were read in its
-// code (2.1.283). Pure module (Node only).
+// code (2.1.283). Every account is a folder of its own: the app never shows Claude Code's own
+// sign-in on the computer (`~/.claude`, D104). Pure module (Node only).
 import { createHash } from 'node:crypto';
 import { posix, win32 } from 'node:path';
 import { shortenEmail } from '../shared/format';
@@ -10,7 +11,7 @@ import { shortenEmail } from '../shared/format';
 export interface ClaudeCodeLocation {
   /** Claude Code's config folder: holds `.credentials.json` (Windows / Linux). */
   dir: string;
-  /** Claude Code's `.claude.json` (the account, no secrets). In the home folder without CLAUDE_CONFIG_DIR. */
+  /** Claude Code's `.claude.json` (the account, no secrets), inside the config folder. */
   accountFile: string;
   /** macOS Keychain service that holds the sign-in. */
   keychainService: string;
@@ -26,24 +27,22 @@ const ARG = '--claude-config-dir=';
 
 const pathFor = (platform: NodeJS.Platform) => (platform === 'win32' ? win32 : posix);
 
-/** CLAUDE_CONFIG_DIR of the app's own environment, or null. */
-export function envConfigDir(env: NodeJS.ProcessEnv): string | null {
-  return env.CLAUDE_CONFIG_DIR?.trim() || null;
+/**
+ * Where the sign-in of an account (its config folder) lives. With a config folder, Claude Code keeps
+ * `.claude.json` inside it and names its Keychain item after a hash of the folder string exactly as
+ * it got it.
+ */
+export function claudeCodeLocation(dir: string, platform: NodeJS.Platform): ClaudeCodeLocation {
+  const hash = createHash('sha256').update(dir.normalize('NFC')).digest('hex').slice(0, 8);
+  return { dir, accountFile: pathFor(platform).join(dir, '.claude.json'), keychainService: `${KEYCHAIN_SERVICE}-${hash}` };
 }
 
 /**
- * Where the sign-in of `chosen` (an added folder) lives, or of the default account when null: the
- * app's own CLAUDE_CONFIG_DIR, else `~/.claude` with `~/.claude.json`. With a config folder, Claude
- * Code names its Keychain item after a hash of the folder string exactly as it got it.
+ * Claude Code's own folder, `~/.claude` (with `~/.claude.json`): the sign-in of the computer's
+ * Claude Code — VS Code and the terminals. Never an account of the app (D104): it keeps its own.
  */
-export function claudeCodeLocation(chosen: string | null, platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): ClaudeCodeLocation {
-  const path = pathFor(platform);
-  const configDir = chosen ?? envConfigDir(env);
-  if (configDir === null) {
-    return { dir: path.join(home, '.claude'), accountFile: path.join(home, '.claude.json'), keychainService: KEYCHAIN_SERVICE };
-  }
-  const hash = createHash('sha256').update(configDir.normalize('NFC')).digest('hex').slice(0, 8);
-  return { dir: configDir, accountFile: path.join(configDir, '.claude.json'), keychainService: `${KEYCHAIN_SERVICE}-${hash}` };
+export function isClaudeCodeOwnFolder(dir: string, home: string, platform: NodeJS.Platform): boolean {
+  return sameFolder(dir, pathFor(platform).join(home, '.claude'), platform);
 }
 
 /** Absolute, without trailing separators (a root keeps its own). */
@@ -67,39 +66,29 @@ export function sameFolder(a: string, b: string, platform: NodeJS.Platform): boo
 }
 
 /**
- * Name of an added folder's own state folder (`userData/accounts/<key>`: cached snapshot, pace
- * history, notification records). The default account keeps the files in userData itself.
+ * Name of an account's own state folder (`userData/accounts/<key>`: cached snapshot, pace history,
+ * notification records).
  */
 export function accountStateKey(dir: string, platform: NodeJS.Platform): string {
   return createHash('sha256').update(comparable(dir, platform)).digest('hex').slice(0, 12);
 }
 
-/**
- * The account `dir` names (null = the default account) and the folder list after choosing it: the
- * default account's own folder is the default account, a known folder is used as stored, a new one
- * is added.
- */
-export function chooseFolder(
-  dirs: readonly string[],
-  dir: string | null,
-  defaultDir: string,
-  platform: NodeJS.Platform,
-): { claudeCodeDirs: string[]; account: string | null } {
-  if (dir === null || sameFolder(dir, defaultDir, platform)) return { claudeCodeDirs: [...dirs], account: null };
+/** The account `dir` names and the folder list after choosing it: a known folder is used as stored, a new one is added. */
+export function chooseFolder(dirs: readonly string[], dir: string, platform: NodeJS.Platform): { claudeCodeDirs: string[]; account: string } {
   const known = dirs.find((d) => sameFolder(d, dir, platform));
   if (known !== undefined) return { claudeCodeDirs: [...dirs], account: known };
   return { claudeCodeDirs: [...dirs, dir].slice(-MAX_FOLDERS), account: dir };
 }
 
 /**
- * Where *Add account (sign in)…* keeps a new account (Phase 8): `~/.claude-account-2`, `-3`, … —
+ * Where *Add account (sign in)…* keeps a new account (Phase 8): `~/.claude-account-1`, `-2`, … —
  * next to Claude Code's own `~/.claude`, the first number that is neither on disk nor in the list.
  * The app picks it so adding an account is one click (owner's choice, 2026-09-28); the folder is
  * that account's CLAUDE_CONFIG_DIR from then on.
  */
 export function nextAccountFolder(home: string, dirs: readonly string[], platform: NodeJS.Platform, exists: (dir: string) => boolean): string {
   const path = pathFor(platform);
-  for (let n = 2; ; n++) {
+  for (let n = 1; ; n++) {
     const dir = path.join(home, `.claude-account-${n}`);
     if (!exists(dir) && !dirs.some((d) => sameFolder(d, dir, platform))) return dir;
   }
@@ -117,8 +106,8 @@ export function folderLabel(dir: string, home: string, platform: NodeJS.Platform
 }
 
 export interface AccountMenuEntry {
-  /** Added folder, or null for the default account. */
-  dir: string | null;
+  /** The account's config folder. */
+  dir: string;
   label: string;
   /** The account of the window whose menu this is. */
   selected: boolean;
@@ -127,54 +116,53 @@ export interface AccountMenuEntry {
 }
 
 export interface AccountMenuInput {
-  /** Folders the user added. */
+  /** The accounts' config folders. */
   dirs: readonly string[];
-  /** The account of the window whose menu this is (null = the default one); undefined for all windows (tray). */
-  selected: string | null | undefined;
-  /** The accounts that have a window. */
+  /** The account of the window whose menu this is (null: a window without an account). */
+  selected: string | null;
+  /** The accounts that have a window (null: a window without an account). */
   windows: ReadonlyArray<string | null>;
-  /** The default account's folder (for its label). */
-  defaultDir: string;
-  /** E-mail per folder (`emailOf(null)` = the default account), when known. */
-  emailOf(dir: string | null): string | null;
+  /** E-mail per folder, when known. */
+  emailOf(dir: string): string | null;
   /** False while *Show account* is off (e.g. screen sharing): folders only. */
   showEmail: boolean;
   home: string;
   platform: NodeJS.Platform;
 }
 
-/** The radio items of menu → *Claude Code account*: "ada@example.com — ~\.claude (default)". */
+/** The radio items of menu → *Claude Code account*: "ada@example.com — ~\.claude-account-1". */
 export function accountMenuEntries(input: AccountMenuInput): AccountMenuEntry[] {
-  const label = (dir: string | null) => {
+  const label = (dir: string) => {
     const email = input.showEmail ? input.emailOf(dir) : null;
-    const folder = folderLabel(dir ?? input.defaultDir, input.home, input.platform) + (dir === null ? ' (default)' : '');
+    const folder = folderLabel(dir, input.home, input.platform);
     return email ? `${shortenEmail(email, MAX_EMAIL_LABEL)} — ${folder}` : folder;
   };
-  return [null, ...input.dirs].map((dir) => ({ dir, label: label(dir), selected: dir === input.selected, hasWindow: input.windows.includes(dir) }));
+  return input.dirs.map((dir) => ({ dir, label: label(dir), selected: dir === input.selected, hasWindow: input.windows.includes(dir) }));
 }
 
 /**
  * A short name for an account where space is tight (tray tooltip, notifications, with several
  * windows open): its e-mail, or its folder while *Show account* is off or the e-mail is unknown.
+ * A window without an account says so.
  */
 export function accountShortLabel(dir: string | null, email: string | null, showEmail: boolean, home: string, platform: NodeJS.Platform): string {
+  if (dir === null) return 'not signed in';
   if (showEmail && email) return shortenEmail(email, 28);
-  return dir === null ? 'default account' : folderLabel(dir, home, platform, 28);
+  return folderLabel(dir, home, platform, 28);
 }
 
 /** How the log names an account: no folder paths (they can hold user names), just a short key. */
 export function accountLogName(dir: string | null, platform: NodeJS.Platform): string {
-  return dir === null ? 'default' : `folder ${accountStateKey(dir, platform).slice(0, 6)}`;
+  return dir === null ? 'no account' : `folder ${accountStateKey(dir, platform).slice(0, 6)}`;
 }
 
 /**
  * `--claude-config-dir=<folder>` among command-line arguments (Chromium may add its own switches):
- * undefined when absent or empty, null for `default`, else the folder, resolved against `cwd`.
+ * undefined when absent or empty, else the folder, resolved against `cwd`.
  */
-export function configDirArg(argv: readonly string[], cwd: string, platform: NodeJS.Platform): string | null | undefined {
+export function configDirArg(argv: readonly string[], cwd: string, platform: NodeJS.Platform): string | undefined {
   const arg = argv.findLast((a) => a.startsWith(ARG));
   const value = arg?.slice(ARG.length).trim().replace(/^"(.*)"$/, '$1');
   if (!value) return undefined;
-  if (value.toLowerCase() === 'default') return null;
   return normalizeFolder(value, platform, cwd);
 }

@@ -155,13 +155,17 @@ Sign-in is always the user's own Claude Code (Phase 8, D66–D70): *Sign in* / *
 *Add account (sign in)…* open a terminal that runs `claude auth login` (after Anthropic's installer);
 an expired sign-in makes the window's `Overlay` ask main to run Claude Code hidden with its local
 `/usage` command, which renews Claude Code's own token; the credentials watch then loads fresh numbers.
-Every window shows one Claude Code account (config folder), never one another window shows
-(`settings.windows`: account, position, compact, virtual desktops; the first is the main window, D62). Switching a
-window moves its credentials watch, cached snapshot, pace history and notification records to that
-account (`userData/accounts/<key>/` for added folders) and discards a request still running for the
-old one. Look, lock, source, interval and notifications settings are global. Claude Desktop's
-samples count only for the shown account's org (D51).
-A ChatGPT window (Phase 12, D89–D95) has an account key `codex:default` / `codex:<CODEX_HOME>`; its
+Every window shows one account, never one another window shows (`settings.windows`: account,
+position, compact, virtual desktops; the first is the main window, D62). Every account is a folder
+of the app's own (D104): a Claude Code config folder (CLAUDE_CONFIG_DIR, `~/.claude-account-N` from
+*Add account (sign in)…*) or `codex:<CODEX_HOME>` — never Claude Code's `~/.claude` or Codex's
+`~/.codex` (the computer's own sign-in, refused when picked); account null = a window without an
+account yet (polls nothing, offers *Sign in to Claude* / *Sign in to ChatGPT*; a new account goes
+into it). Switching a window moves its credentials watch, cached snapshot, pace history and
+notification records to that account (`userData/accounts/<key>/`) and discards a request still
+running for the old one. Look, lock, source, interval and notifications settings are global. Claude
+Desktop's samples count only for the shown account's org (D51).
+A ChatGPT window (Phase 12, D89–D95) has an account key `codex:<CODEX_HOME>`; its
 service asks `codex` (the user's Codex binary, run hidden: `codex app-server` → `initialize` →
 `account/read` → `account/rateLimits/read`, then stdin closed) and falls back to `codex-logs` (the
 newest `rate_limits` record in `<CODEX_HOME>/sessions/**/rollout-*.jsonl`, same account only). Its

@@ -134,8 +134,9 @@ export interface DesktopSourceDeps {
   claudeCodeAccount(): Promise<ClaudeCodeAccount | null>;
   /**
    * Whether a sample must be of Claude Code's org (D51) — Desktop has one sign-in, and another org's
-   * numbers are someone else's: 'strict' for an added account folder; 'if-known' in Auto (only when
-   * Claude Code's account is known: Desktop-only users have none); 'off' shows any (Desktop only).
+   * numbers are someone else's. The app always asks for 'strict' since every account is a folder of
+   * its own (D104); 'if-known' (only when Claude Code's account is known) and 'off' (any sample) are
+   * left for tests and the default ('off').
    */
   orgMatch?(): 'off' | 'if-known' | 'strict';
   now(): number;

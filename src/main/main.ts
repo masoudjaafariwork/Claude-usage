@@ -1,5 +1,5 @@
-// Entry point of the Electron main process: wires settings, the overlay windows (one per Claude
-// Code account the user opened, overlay.ts), the tray icon, the menu and IPC together.
+// Entry point of the Electron main process: wires settings, the overlay windows (one per account the
+// user opened, overlay.ts), the tray icons, the menu and IPC together.
 //
 // Dev flags:
 //   --mock[=scenario]      fake data (scenarios in mock.ts), separate userData directory
@@ -9,10 +9,11 @@
 //   --keep-occlusion       Windows: leave Chromium's window occlusion tracker on (to test the
 //                          blank-overlay watchdog, D60)
 // User options:
-//   --claude-config-dir=<folder|default>  show that Claude Code account (config folder): its own
-//                          window if it has one, else the main window switches to it; a running copy
-//                          does the same (claude-accounts.ts)
-//   --codex-home=<folder|default>  the same for a ChatGPT account (a Codex folder, CODEX_HOME; Phase 12)
+//   --claude-config-dir=<folder>  show that Claude Code account (config folder): its own window if it
+//                          has one, else the window without an account — or the main window —
+//                          switches to it; a running copy does the same (claude-accounts.ts)
+//   --codex-home=<folder>  the same for a ChatGPT account (a Codex folder, CODEX_HOME; Phase 12)
+// Claude Code's and Codex's own folders (~/.claude, ~/.codex) are never an account (D104).
 import {
   app,
   BrowserWindow,
@@ -29,6 +30,7 @@ import {
   type Menu,
 } from 'electron';
 import type { ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -37,22 +39,19 @@ import { claudeCodeAction, codexAction } from '../shared/format';
 import type { AccountInfo } from '../shared/types';
 import {
   CODEX_AUTH_FILE,
-  CODEX_DEFAULT_KEY,
   CODEX_SETUP_URL,
   CODEX_USAGE_URL,
-  chatGptAtStart,
   chooseCodexFolder,
   codexDirOf,
   codexHomeArg,
-  codexHomeOf,
   codexKey,
   codexLogName,
   codexMenuEntries,
   codexShortLabel,
   codexStateKey,
-  defaultCodexHome,
   findCodexBinary,
   isCodexKey,
+  isCodexOwnFolder,
   nextCodexFolder,
 } from './codex-accounts';
 import { codexEnv, readCodexUsage, startCodexLogin, type CodexLogin } from './codex-app-server';
@@ -65,6 +64,7 @@ import {
   chooseFolder,
   claudeCodeLocation,
   configDirArg,
+  isClaudeCodeOwnFolder,
   nextAccountFolder,
   normalizeFolder,
   type ClaudeCodeLocation,
@@ -91,7 +91,7 @@ import {
   versionAtLeast,
   type RenewalResult,
 } from './claude-code-renewal';
-import { accountInfo, parseClaudeCodeAccount, readClaudeCodeAccount, readCredentials, type ClaudeCodeAccount } from './credentials';
+import { CredentialsNotFoundError, accountInfo, parseClaudeCodeAccount, readClaudeCodeAccount, readCredentials, type ClaudeCodeAccount } from './credentials';
 import { DesktopSource, desktopDataDirs, readDesktopHistory, watchDesktopHistory } from './desktop-source';
 import { AttemptBudget, describeProcessGone, isCleanExit, relaunchOptions } from './recovery-core';
 import { RotatingLog, describeError } from './log';
@@ -179,8 +179,10 @@ type WindowAction =
   | 'setCompact'
   | 'setClaudeCodeDir'
   | 'addClaudeCodeDir'
+  | 'addAccountBySignIn'
   | 'setCodexAccount'
   | 'addCodexHome'
+  | 'addCodexAccountBySignIn'
   | 'moveToDisplay'
   | 'resetPosition'
   | 'setDesktops'
@@ -217,36 +219,33 @@ function start(): void {
     }
   }
 
-  // Several Claude Code accounts (Phase 6): the default one plus config folders added from the menu
-  // or with --claude-config-dir. Each open window shows one of them (Phase 7).
+  // Several accounts (Phases 6, 12): Claude Code config folders and Codex folders, made by the app's
+  // own sign-in (Add account) or added from the menu or with --claude-config-dir / --codex-home. Each
+  // open window shows one of them (Phase 7), or none yet. Claude Code's and Codex's own sign-in on the
+  // computer (~/.claude, ~/.codex) is never shown (D104).
   const home = homedir();
+  // Every Claude Code and Codex the app runs gets its account's folder explicitly; an inherited
+  // CLAUDE_CONFIG_DIR or CODEX_HOME (an account's launch script sets it for its own editor) must never
+  // reach one of them in its place.
+  delete process.env.CLAUDE_CONFIG_DIR;
+  delete process.env.CODEX_HOME;
   const startDir = folderFromArgs(process.argv.slice(1), process.cwd());
   const startCodexHome = codexHomeFromArgs(process.argv.slice(1), process.cwd());
-  // An account's launch script sets CLAUDE_CONFIG_DIR for its own VS Code and passes it to us with
-  // --claude-config-dir too. The option names the account; the inherited variable would also turn
-  // the default account into that folder (and reach Open Claude Code's terminal), so drop it. The
-  // same for CODEX_HOME and --codex-home (Phase 12).
-  if (startDir !== undefined) delete process.env.CLAUDE_CONFIG_DIR;
-  if (startCodexHome !== undefined) delete process.env.CODEX_HOME;
-  const locationOf = (dir: string | null): ClaudeCodeLocation => claudeCodeLocation(isCodexKey(dir) ? null : dir, process.platform, process.env, home);
-  const defaultLocation = locationOf(null);
-  /** Codex's own folder: the default ChatGPT account (Phase 12). */
-  const defaultCodexDir = defaultCodexHome(process.platform, process.env, home);
-  const codexHomeFor = (key: string) => codexHomeOf(key, process.platform, process.env, home);
+  /** Where a Claude account's sign-in lives; null for a ChatGPT account and for a window without one. */
+  const locationOf = (dir: string | null): ClaudeCodeLocation | null =>
+    dir === null || isCodexKey(dir) ? null : claudeCodeLocation(dir, process.platform);
   const accountStateDir = (dir: string) =>
     join(userData, 'accounts', isCodexKey(dir) ? codexStateKey(dir, process.platform) : accountStateKey(dir, process.platform));
   /**
-   * An account's own files: cached snapshot, pace history, notification records (mock runs: memory
-   * only). The default Claude account keeps them in userData itself, every other account — ChatGPT
-   * ones too — in `userData/accounts/<key>/`.
+   * An account's own files in `userData/accounts/<key>/`: cached snapshot, pace history, notification
+   * records. Mock runs and a window without an account keep them in memory only.
    */
-  const accountFile = (dir: string | null, name: string): string | null =>
-    cli.mock ? null : dir === null ? join(userData, name) : join(accountStateDir(dir), name);
+  const accountFile = (dir: string | null, name: string): string | null => (cli.mock || dir === null ? null : join(accountStateDir(dir), name));
   /**
-   * Every account as far as it is known (null key = the default Claude account): Claude accounts as
-   * their `.claude.json` says, ChatGPT accounts as Codex last said (their cached snapshot): menu and card.
+   * Every account as far as it is known: Claude accounts as their `.claude.json` says, ChatGPT accounts
+   * as Codex last said (their cached snapshot): menu and card.
    */
-  const accounts = new Map<string | null, ClaudeCodeAccount | null>();
+  const accounts = new Map<string, ClaudeCodeAccount | null>();
   /** A ChatGPT account as the card shows it (Codex's workspace name in the org line). */
   const fromAccountInfo = (info: AccountInfo | null | undefined): ClaudeCodeAccount | null =>
     info ? { email: info.email, name: info.name, orgName: info.organization, orgUuid: null } : null;
@@ -285,14 +284,17 @@ function start(): void {
   }
   const compact = cli.compact;
   if (compact !== null) settings.update({ windows: settings.get().windows.map((w) => ({ ...w, compact })) });
-  // --claude-config-dir / --codex-home at start: that account's window, or the main window shows it (as in Phase 6).
+  // --claude-config-dir / --codex-home at start: that account's window, else the window without an
+  // account — or the main window — shows it (as in Phase 6).
   for (const account of [
     startDir === undefined ? undefined : resolveAccount(startDir),
     startCodexHome === undefined ? undefined : resolveCodexAccount(startCodexHome),
   ]) {
     if (account === undefined) continue;
     const { windows } = settings.get();
-    if (!windows.some((w) => w.account === account)) settings.update({ windows: windows.map((w, i) => (i === 0 ? { ...w, account } : w)) });
+    if (windows.some((w) => w.account === account)) continue;
+    const into = Math.max(0, windows.findIndex((w) => w.account === null));
+    settings.update({ windows: windows.map((w, i) => (i === into ? { ...w, account } : w)) });
   }
   log.info(
     `Claude Usage ${app.getVersion()} starting (${process.platform}, Electron ${process.versions.electron}, ` +
@@ -357,11 +359,10 @@ function start(): void {
     screenshot: Boolean(cli.screenshot),
     home,
     locationOf,
-    codexHomeOf: codexHomeFor,
+    codexHomeOf: codexDirOf,
     codexInstalled: () => codexBinary() !== null,
-    chatGptOffer: () => (overlays.some((o) => o.provider === 'codex') ? null : { signedIn: codexSignedIn() }),
     accountFile,
-    accountInfo: (account) => accountInfo(accounts.get(account) ?? null),
+    accountInfo: (account) => accountInfo(account === null ? null : (accounts.get(account) ?? null)),
     notificationLabel: (account) => (overlays.length > 1 ? shortLabel(account) : null),
     otherBounds: (overlay) => overlays.filter((o) => o !== overlay && !o.win.isDestroyed()).map((o) => o.win.getBounds()),
     canClose: () => overlays.length > 1,
@@ -404,18 +405,21 @@ function start(): void {
     return {
       account,
       show,
-      // Claude's two sources and Codex's two: the window's account decides which ones it asks.
+      // Claude's two sources and Codex's two: the window's account decides which ones it asks (a
+      // window without an account asks none).
       sources: (overlay) => ({
         'claude-code': new ClaudeCodeSource({
-          readCredentials: () => readCredentials(overlay.location),
+          readCredentials: () => (overlay.location ? readCredentials(overlay.location) : Promise.reject(new CredentialsNotFoundError('no account'))),
           fetchUsage: (token) => fetchUsageJson(token, userAgent, log.write),
-          readAccount: () => readClaudeCodeAccount(overlay.location),
+          readAccount: async () => (overlay.location ? readClaudeCodeAccount(overlay.location) : null),
           now: Date.now,
         }),
+        // Claude Desktop's samples only count for an account of the same org (D51): Desktop's own
+        // sign-in is never an account of the app (D104).
         'claude-desktop': new DesktopSource({
           readHistory: () => readDesktopHistory(desktopDirs),
-          claudeCodeAccount: () => readClaudeCodeAccount(overlay.location),
-          orgMatch: () => (overlay.account !== null ? 'strict' : settings.get().source === 'auto' ? 'if-known' : 'off'),
+          claudeCodeAccount: async () => (overlay.location ? readClaudeCodeAccount(overlay.location) : null),
+          orgMatch: () => 'strict',
           now: Date.now,
         }),
         codex: new CodexSource({
@@ -424,7 +428,7 @@ function start(): void {
           now: Date.now,
         }),
         'codex-logs': new CodexLogsSource({
-          readLatest: () => readCodexLogLimits(overlay.codexHome ?? defaultCodexDir),
+          readLatest: async () => (overlay.codexHome ? readCodexLogLimits(overlay.codexHome) : null),
           expectedAccountId: () => overlay.service.snapshot?.accountId ?? null,
           logsOnly: () => settings.get().codexSource === 'codex-logs',
           now: Date.now,
@@ -448,17 +452,17 @@ function start(): void {
     }
     return codexLookup.path;
   }
-  /** Codex is signed in to ChatGPT in its own folder: its `auth.json` exists (never read, hard rule 9). */
-  function codexSignedIn(): boolean {
-    if (mock) return mock.codex.installed;
-    return existsSync(join(defaultCodexDir, CODEX_AUTH_FILE));
+  /** The environment of a hidden Codex for an account key: its own CODEX_HOME, never Codex's ~/.codex (D104). */
+  function codexEnvFor(key: string): NodeJS.ProcessEnv {
+    const dir = codexDirOf(key);
+    if (dir === null) throw new Error('This ChatGPT account has no Codex folder.');
+    return codexEnv(process.env, dir);
   }
-  /** The environment of a hidden Codex for a window's account: its CODEX_HOME (added folders). */
-  const codexEnvFor = (key: string) => codexEnv(process.env, codexDirOf(key));
   const codexVersions = new Set<string>();
 
   async function readCodex(overlay: Overlay, bin: string) {
-    const key = overlay.account ?? CODEX_DEFAULT_KEY;
+    const key = overlay.account;
+    if (!isCodexKey(key) || codexDirOf(key) === null) throw new Error('This window has no ChatGPT account.');
     mkdirSync(codexRunsDir, { recursive: true });
     const read = await readCodexUsage(bin, app.getVersion(), { env: codexEnvFor(key), cwd: codexRunsDir });
     const version = read.version ?? 'unknown version';
@@ -550,13 +554,14 @@ function start(): void {
       broadcast();
       for (const overlay of overlays) if (overlay.provider === 'codex') overlay.service.sourcesChanged();
     },
-    showChatGpt: () => openWindow(CODEX_DEFAULT_KEY),
-    addCodexAccountBySignIn: () => void addCodexAccountBySignIn(),
+    // Any account can be removed (D104): its window closes — the last window stays, without an
+    // account. The folder itself stays on disk (it may be an editor's sign-in too); the app's cached
+    // data of it goes.
     removeCodexHome: (dir) => {
       const key = codexKey(dir);
       const shown = overlays.find((o) => o.account === key);
       if (shown && overlays.length > 1) closeWindow(shown, 'folder removed');
-      else if (shown) shown.switchAccount(CODEX_DEFAULT_KEY);
+      else if (shown) switchToAccount(shown, null);
       settings.update({ codexHomes: settings.get().codexHomes.filter((d) => d !== dir) });
       accounts.delete(key);
       if (!cli.mock) rmSync(accountStateDir(key), { recursive: true, force: true });
@@ -572,7 +577,7 @@ function start(): void {
     removeClaudeCodeDir: (dir) => {
       const shown = overlays.find((o) => o.account === dir);
       if (shown && overlays.length > 1) closeWindow(shown, 'folder removed');
-      else if (shown) switchAccount(shown, null);
+      else if (shown) switchToAccount(shown, null);
       settings.update({ claudeCodeDirs: settings.get().claudeCodeDirs.filter((d) => d !== dir) });
       accounts.delete(dir);
       // Its cached snapshot, pace history and notification records go with it.
@@ -604,7 +609,6 @@ function start(): void {
       const overlay = overlays.find((o) => o.account === dir);
       if (overlay) void installFor(overlay);
     },
-    addAccountBySignIn: () => void addAccountBySignIn(),
     setAutoRenew: (on) => {
       // Turning it on again also gives accounts whose renewal stopped another try.
       settings.update({ autoRenew: on, renewStopped: on ? [] : settings.get().renewStopped });
@@ -633,7 +637,8 @@ function start(): void {
     const current = settings.get();
     const { status, claudeCode, codex } = target.state();
     const weeklyMeters = (target.service.snapshot?.meters ?? []).filter((meter) => meter.group === 'weekly');
-    const claudeAction = target.provider === 'claude' ? claudeCodeAction(status, claudeCode) : null;
+    // A window without an account offers both sign-ins instead (D104).
+    const claudeAction = target.provider === 'claude' && target.account !== null ? claudeCodeAction(status, claudeCode) : null;
     const claudeCodeActions = claudeAction
       ? [{ dir: target.account, action: claudeAction, label: { open: 'Open Claude Code', 'sign-in': 'Sign in to Claude Code…', install: 'Install Claude Code…' }[claudeAction] }]
       : [];
@@ -657,7 +662,6 @@ function start(): void {
           dirs: current.claudeCodeDirs,
           selected: target.account,
           windows: overlays.map((o) => o.account),
-          defaultDir: defaultLocation.dir,
           emailOf: (dir) => accounts.get(dir)?.email ?? null,
           showEmail: current.showAccount,
           home,
@@ -669,13 +673,13 @@ function start(): void {
           homes: current.codexHomes,
           selected: target.account,
           windows: overlays.map((o) => o.account),
-          defaultHome: defaultCodexDir,
           emailOf: (key) => accounts.get(key)?.email ?? null,
           showEmail: current.showAccount,
           home,
           platform: process.platform,
         }),
         codexActions,
+        noAccount: target.account === null,
         providers: { claude: target.provider === 'claude', codex: target.provider === 'codex' },
         shortcuts,
         notificationsSupported: notices.supported,
@@ -692,8 +696,10 @@ function start(): void {
         },
         setClaudeCodeDir: (dir) => switchAccount(target, dir),
         addClaudeCodeDir: () => void addClaudeCodeDir(target),
+        addAccountBySignIn: () => void addAccountBySignIn(target),
         setCodexAccount: (key) => switchToAccount(target, key),
         addCodexHome: () => void addCodexHome(target),
+        addCodexAccountBySignIn: () => void addCodexAccountBySignIn(target),
         moveToDisplay: (displayId) => {
           const display = screen.getAllDisplays().find((d) => d.id === displayId);
           if (display) target.moveToDisplay(display);
@@ -721,10 +727,8 @@ function start(): void {
     // A ChatGPT account is known from what Codex says when its window polls (no file to read, Phase 12).
     for (const o of overlays) {
       const info = o.provider === 'codex' ? o.service.snapshot?.account : undefined;
-      if (info) accounts.set(o.account, fromAccountInfo(info));
+      if (info && o.account !== null) accounts.set(o.account, fromAccountInfo(info));
     }
-    // Once a ChatGPT window was open, the app never opens one on its own again (D101).
-    if (!settings.get().chatGptShown && overlays.some((o) => o.provider === 'codex')) settings.update({ chatGptShown: true });
     for (const [overlay, icon] of trays) {
       if (overlays.includes(overlay)) continue;
       icon.destroy();
@@ -752,7 +756,7 @@ function start(): void {
     updateTray();
   }
 
-  /** A window in the desktop picker: its account's folder, '' for the default account (Phase 11). */
+  /** A window in the desktop picker: its account's key, '' for the window without an account (Phase 11). */
   function windowKey(overlay: Overlay): string {
     return overlay.account ?? '';
   }
@@ -884,33 +888,38 @@ function start(): void {
   }
 
   // --- Claude Code accounts -----------------------------------------------------------------------
-  /** --claude-config-dir from a command line: an existing folder, null for the default, else undefined. */
-  function folderFromArgs(argv: readonly string[], cwd: string): string | null | undefined {
+  /** --claude-config-dir from a command line: an existing folder that may be an account, else undefined. */
+  function folderFromArgs(argv: readonly string[], cwd: string): string | undefined {
     const dir = configDirArg(argv, cwd, process.platform);
-    if (typeof dir === 'string' && !existsSync(dir)) {
+    if (dir === undefined) return undefined;
+    if (!existsSync(dir)) {
       log.warn('--claude-config-dir: that folder does not exist; ignored');
+      return undefined;
+    }
+    if (isClaudeCodeOwnFolder(dir, home, process.platform)) {
+      log.warn("--claude-config-dir: Claude Code's own folder is never an account of Claude Usage (D104); ignored");
       return undefined;
     }
     return dir;
   }
 
-  /** The account a folder stands for (null = the default one); a new folder is added to the list. */
-  function resolveAccount(dir: string | null): string | null {
-    const { claudeCodeDirs, account } = chooseFolder(settings.get().claudeCodeDirs, dir, defaultLocation.dir, process.platform);
+  /** The account a folder stands for; a new folder is added to the list. */
+  function resolveAccount(dir: string): string {
+    const { claudeCodeDirs, account } = chooseFolder(settings.get().claudeCodeDirs, dir, process.platform);
     settings.update({ claudeCodeDirs });
     return account;
   }
 
   /**
-   * Shows another account (an added config folder, or null for the default one) in `overlay`,
-   * adding the folder when it is new. An account that has a window of its own is shown there instead.
+   * Shows another Claude account (a config folder) in `overlay`, adding the folder when it is new.
+   * An account that has a window of its own is shown there instead.
    */
-  function switchAccount(overlay: Overlay, dir: string | null): void {
+  function switchAccount(overlay: Overlay, dir: string): void {
     switchToAccount(overlay, resolveAccount(dir));
   }
 
   /**
-   * Shows an account (its key: a Claude Code folder, null, or a ChatGPT account `codex:…`) in
+   * Shows an account (its key: a Claude Code folder or a ChatGPT account `codex:…`; null: none) in
    * `overlay` — from Claude to ChatGPT and back too (Phase 12). One with a window of its own is shown there.
    */
   function switchToAccount(overlay: Overlay, account: string | null): void {
@@ -924,21 +933,58 @@ function start(): void {
     void readAccounts();
   }
 
-  /** --codex-home from a command line: an existing folder, null for the default, else undefined (Phase 12). */
-  function codexHomeFromArgs(argv: readonly string[], cwd: string): string | null | undefined {
+  /**
+   * A new account (Add account, a card's sign-in, D104) shows in the window without an account — the
+   * one it was asked from first — and otherwise gets a window of its own.
+   */
+  function showNewAccount(account: string, asked: Overlay | null): void {
+    const empty = asked && overlays.includes(asked) && asked.account === null ? asked : overlays.find((o) => o.account === null);
+    if (empty) {
+      switchToAccount(empty, account);
+      showAll();
+    } else {
+      openWindow(account);
+    }
+  }
+
+  /** --codex-home from a command line: an existing folder that may be an account, else undefined (Phase 12). */
+  function codexHomeFromArgs(argv: readonly string[], cwd: string): string | undefined {
     const dir = codexHomeArg(argv, cwd, process.platform);
-    if (typeof dir === 'string' && !existsSync(dir)) {
+    if (dir === undefined) return undefined;
+    if (!existsSync(dir)) {
       log.warn('--codex-home: that folder does not exist; ignored');
+      return undefined;
+    }
+    if (isCodexOwnFolder(dir, home, process.platform)) {
+      log.warn("--codex-home: Codex's own folder is never an account of Claude Usage (D104); ignored");
       return undefined;
     }
     return dir;
   }
 
   /** The ChatGPT account a Codex folder stands for (its key); a new folder is added to the list. */
-  function resolveCodexAccount(dir: string | null): string {
-    const { codexHomes, key } = chooseCodexFolder(settings.get().codexHomes, dir, defaultCodexDir, process.platform);
+  function resolveCodexAccount(dir: string): string {
+    const { codexHomes, key } = chooseCodexFolder(settings.get().codexHomes, dir, process.platform);
     settings.update({ codexHomes });
     return key;
+  }
+
+  /**
+   * Claude Code's or Codex's own folder picked in *Add folder…*: the app keeps accounts of its own and
+   * never shows the computer's own sign-in (D104) — say so and point to *Add account (sign in)…*.
+   */
+  async function ownFolderRefused(product: 'Claude Code' | 'Codex', dir: string): Promise<void> {
+    await dialog.showMessageBox({
+      type: 'info',
+      title: 'Claude Usage',
+      message: `This is ${product}'s own folder`,
+      detail:
+        `${dir} holds the sign-in that ${product} itself uses on this computer${product === 'Codex' ? ' — its app, command line and editors' : ' — VS Code and your terminals'}. ` +
+        'Claude Usage keeps every account in a folder of its own and never shows that sign-in.\n\n' +
+        `To see this account, use ${product === 'Codex' ? 'ChatGPT account' : 'Claude Code account'} → Add account (sign in)… and sign in to it there.`,
+      buttons: ['OK'],
+      noLink: true,
+    });
   }
 
   /**
@@ -956,6 +1002,7 @@ function start(): void {
     const picked = result.canceled ? undefined : result.filePaths[0];
     if (!picked) return;
     const dir = normalizeFolder(picked, process.platform);
+    if (isCodexOwnFolder(dir, home, process.platform)) return ownFolderRefused('Codex', dir);
     if (![CODEX_AUTH_FILE, 'config.toml', 'sessions'].some((name) => existsSync(join(dir, name)))) {
       const { response } = await dialog.showMessageBox({
         type: 'warning',
@@ -991,6 +1038,7 @@ function start(): void {
     const picked = result.canceled ? undefined : result.filePaths[0];
     if (!picked) return;
     const dir = normalizeFolder(picked, process.platform);
+    if (isClaudeCodeOwnFolder(dir, home, process.platform)) return ownFolderRefused('Claude Code', dir);
     if (!['.claude.json', '.credentials.json'].some((name) => existsSync(join(dir, name)))) {
       const { response } = await dialog.showMessageBox({
         type: 'warning',
@@ -1019,10 +1067,10 @@ function start(): void {
    */
   async function readAccounts(): Promise<void> {
     if (cli.mock) return;
-    const dirs = [null, ...settings.get().claudeCodeDirs];
-    const read = await Promise.all(dirs.map((dir) => readClaudeCodeAccount(locationOf(dir))));
+    const dirs = settings.get().claudeCodeDirs;
+    const read = await Promise.all(dirs.map((dir) => readClaudeCodeAccount(claudeCodeLocation(dir, process.platform))));
     dirs.forEach((dir, i) => accounts.set(dir, read[i] ?? null));
-    for (const key of [CODEX_DEFAULT_KEY, ...settings.get().codexHomes.map((dir) => codexKey(dir))]) {
+    for (const key of settings.get().codexHomes.map((dir) => codexKey(dir))) {
       const shown = overlays.find((o) => o.account === key)?.service.snapshot;
       const cache = accountFile(key, 'last-usage.json');
       const info = (shown ?? (cache ? loadSnapshot(cache) : null))?.account;
@@ -1035,7 +1083,8 @@ function start(): void {
   function shortLabel(account: string | null): string {
     const snapshotEmail = overlays.find((o) => o.account === account)?.service.snapshot?.account?.email ?? null;
     if (isCodexKey(account)) return codexShortLabel(account, snapshotEmail ?? accounts.get(account)?.email ?? null, settings.get().showAccount, home, process.platform);
-    return accountShortLabel(account, accounts.get(account)?.email ?? snapshotEmail, settings.get().showAccount, home, process.platform);
+    const known = account === null ? null : (accounts.get(account)?.email ?? null);
+    return accountShortLabel(account, known ?? snapshotEmail, settings.get().showAccount, home, process.platform);
   }
 
   // --- Signing in through Claude Code, installing it, renewing its sign-in (Phase 8) ----------------
@@ -1052,7 +1101,7 @@ function start(): void {
     return claudeLookup.path;
   }
 
-  function terminalFacts(configDir: string | null): TerminalFacts {
+  function terminalFacts(configDir: string): TerminalFacts {
     return { platform: process.platform, home, configDir, tempDir: tmpdir(), linuxTerminal: findLinuxTerminal(process.platform, process.env) };
   }
 
@@ -1070,34 +1119,19 @@ function start(): void {
   }
 
   /**
-   * *Sign in* (banner, menu): a terminal runs `claude auth login` for this window's account; Claude
-   * Code opens the browser and stores the sign-in where the overlay reads it (watched meanwhile).
-   * Without a Claude Code, the Install dialog comes first.
+   * *Sign in* (banner, menu): a terminal runs `claude auth login` for this window's account (its own
+   * config folder); Claude Code opens the browser and stores the sign-in where the overlay reads it
+   * (watched meanwhile). Without a Claude Code, the Install dialog comes first. A window without an
+   * account signs in a new one (D104).
    */
   async function signIn(overlay: Overlay): Promise<void> {
     if (mock) return void log.info('Sign in: not started in mock runs');
+    const location = overlay.location;
+    if (!location) return addAccountBySignIn(overlay);
     const claude = claudeBinary(true);
     if (!claude) return installFor(overlay);
-    const known = await readClaudeCodeAccount(overlay.location);
-    // The default account is Claude Code's own: signing in there changes it for VS Code and the terminals too.
-    if (overlay.account === null && known !== null) {
-      const who = known.email ?? 'the same account';
-      const { response } = await dialog.showMessageBox({
-        type: 'question',
-        title: 'Claude Usage',
-        message: 'Sign in to Claude Code again?',
-        detail:
-          `This signs in Claude Code itself on this computer — the sign-in that VS Code and your terminals use too. ` +
-          `Sign in with ${who} to keep that account; another Claude account would replace it there as well.\n\n` +
-          'To see another account next to this one, use Claude Code account → Add account (sign in)… instead.',
-        buttons: ['Sign in', 'Cancel'],
-        defaultId: 0,
-        cancelId: 1,
-        noLink: true,
-      });
-      if (response !== 0) return;
-    }
-    const plan = planTerminalJob(terminalFacts(overlay.account === null ? null : overlay.location.dir), { kind: 'sign-in', claude, email: known?.email ?? null });
+    const known = await readClaudeCodeAccount(location);
+    const plan = planTerminalJob(terminalFacts(location.dir), { kind: 'sign-in', claude, email: known?.email ?? null });
     if (!plan) return noTerminal('claude auth login');
     const terminal = await runLaunchPlan(plan, `[${overlay.logName}] Sign in`, openExternal, log.write);
     overlay.watchSignIn(plan.kind === 'spawn' && plan.waits ? terminal : null);
@@ -1106,17 +1140,18 @@ function start(): void {
   /** *Install Claude Code* for a window's account: installer, then its sign-in, watched like *Sign in*. */
   async function installFor(overlay: Overlay): Promise<void> {
     if (mock) return void log.info('Install Claude Code: not started in mock runs');
-    const terminal = await installClaudeCode(overlay.account === null ? null : overlay.location.dir, `[${overlay.logName}]`);
+    if (!overlay.location) return addAccountBySignIn(overlay);
+    const terminal = await installClaudeCode(overlay.location.dir, `[${overlay.logName}]`);
     if (terminal !== 'cancelled') overlay.watchSignIn(terminal);
   }
 
   /**
    * Explains, then (on OK) opens a terminal that runs Anthropic's official installer and signs the
-   * installed Claude Code in (for `configDir`, null = the default account). Nothing is installed
-   * without the user's click, and nothing is bundled. Returns the terminal's process when its exit
-   * means the window was closed (Windows), null when that can't be told, 'cancelled' otherwise.
+   * installed Claude Code in (for the account's config folder). Nothing is installed without the
+   * user's click, and nothing is bundled. Returns the terminal's process when its exit means the
+   * window was closed (Windows), null when that can't be told, 'cancelled' otherwise.
    */
-  async function installClaudeCode(configDir: string | null, tag: string): Promise<ChildProcess | null | 'cancelled'> {
+  async function installClaudeCode(configDir: string, tag: string): Promise<ChildProcess | null | 'cancelled'> {
     const windows = process.platform === 'win32';
     const command = windows ? INSTALL_COMMANDS.windows : INSTALL_COMMANDS.unix;
     const { response } = await dialog.showMessageBox({
@@ -1152,15 +1187,19 @@ function start(): void {
     return plan.kind === 'spawn' && plan.waits ? terminal : null;
   }
 
-  /** The new account of *Add account (sign in)…* while its sign-in runs (one at a time). */
-  let pendingAccount: { dir: string; deadline: number; timer: NodeJS.Timeout } | null = null;
+  /**
+   * The new account of *Add account (sign in)…* while its sign-in runs (one at a time), and the
+   * window it was asked from.
+   */
+  let pendingAccount: { dir: string; deadline: number; timer: NodeJS.Timeout; asked: Overlay | null } | null = null;
 
   /**
-   * *Add account (sign in)…*: the app makes a new config folder (nextAccountFolder), Claude Code
-   * signs in with it in a terminal, and once it has, the account is added and gets a window of its
-   * own (Phase 7). A folder left without a sign-in is removed again.
+   * *Add account (sign in)…* (and *Sign in to Claude* on a card without an account): the app makes a
+   * new config folder (nextAccountFolder), Claude Code signs in with it in a terminal, and once it has,
+   * the account is added and shows in the window without an account, else in a window of its own
+   * (Phase 7, D104). A folder left without a sign-in is removed again.
    */
-  async function addAccountBySignIn(): Promise<void> {
+  async function addAccountBySignIn(asked: Overlay | null): Promise<void> {
     if (mock) return void log.info('Add account (sign in): not started in mock runs');
     if (pendingAccount) {
       await dialog.showMessageBox({
@@ -1195,12 +1234,14 @@ function start(): void {
       if (installed === 'cancelled') return removeUnusedFolder(dir);
       terminal = installed;
     }
-    const pending = { dir, deadline: Date.now() + NEW_ACCOUNT_WAIT_MS, timer: setInterval(() => checkNewAccount(false), 2000) };
+    const pending = { dir, deadline: Date.now() + NEW_ACCOUNT_WAIT_MS, timer: setInterval(() => checkNewAccount(false), 2000), asked };
     pendingAccount = pending;
+    // A card without an account says "finish signing in" meanwhile.
+    if (asked?.account === null) asked.setNewAccountSignIn('claude');
     terminal?.on('exit', () => setTimeout(() => checkNewAccount(true), 3000)); // Claude Code may still be writing
   }
 
-  /** The new account signed in → add it and open its window; closed / timed out without → remove its folder. */
+  /** The new account signed in → add it and show it; closed / timed out without → remove its folder. */
   function checkNewAccount(terminalClosed: boolean): void {
     const pending = pendingAccount;
     if (!pending) return;
@@ -1208,6 +1249,7 @@ function start(): void {
     if (!signedIn && !terminalClosed && Date.now() < pending.deadline) return;
     clearInterval(pending.timer);
     pendingAccount = null;
+    pending.asked?.setNewAccountSignIn(null);
     if (!signedIn) {
       removeUnusedFolder(pending.dir);
       log.info(`New account: no sign-in (${terminalClosed ? 'its terminal was closed' : 'nothing after 15 min'}); its folder was removed again`);
@@ -1215,7 +1257,7 @@ function start(): void {
     }
     const account = resolveAccount(pending.dir);
     log.info(`[${accountLogName(account, process.platform)}] New account signed in`);
-    openWindow(account);
+    showNewAccount(account, pending.asked);
     void readAccounts();
   }
 
@@ -1271,14 +1313,13 @@ function start(): void {
       started();
       return new Promise<never>(() => {}); // the `renewing` scenario: renewing for good
     }
-    if (cli.screenshot) return null;
     const account = overlay.account;
+    if (cli.screenshot || account === null || !overlay.location) return null;
     const tag = `[${overlay.logName}]`;
     const runDir = overlay.location.dir;
-    const configDir = account === null ? null : runDir;
     const claude = claudeBinary(true);
     if (!claude || !net.isOnline() || renewingDirs.has(runDir)) return null;
-    const env = renewalEnv(process.env, configDir);
+    const env = renewalEnv(process.env, runDir);
     const version = await claudeVersion(claude, env);
     const parsed = version === null ? null : parseClaudeVersion(version);
     if (version === null || !parsed || !versionAtLeast(parsed, MIN_RENEWAL_VERSION)) {
@@ -1365,29 +1406,12 @@ function start(): void {
     return result;
   }
 
-  /** *Sign in* on a ChatGPT card (or its menu item). */
+  /** *Sign in* on a ChatGPT card (or its menu item); a card without an account signs in a new one (D104). */
   async function codexSignIn(overlay: Overlay): Promise<void> {
     if (mock) return void log.info('ChatGPT sign-in: not started in mock runs');
     const key = overlay.account;
+    if (key === null) return addCodexAccountBySignIn(overlay);
     if (!isCodexKey(key)) return;
-    const known = overlay.service.snapshot?.account?.email ?? accounts.get(key)?.email ?? null;
-    // Codex's default folder is Codex's own sign-in: the command-line tool, the app and the editors use it too.
-    if (key === CODEX_DEFAULT_KEY && overlay.service.status.kind === 'ok' && !codexLogins.has(key)) {
-      const { response } = await dialog.showMessageBox({
-        type: 'question',
-        title: 'Claude Usage',
-        message: 'Sign in to ChatGPT in Codex again?',
-        detail:
-          'This signs in Codex itself on this computer — the sign-in that the Codex app, the command line and your editors use too. ' +
-          `Sign in with ${known ?? 'the same account'} to keep that account; another ChatGPT account would replace it there as well.\n\n` +
-          'To see another ChatGPT account next to this one, use ChatGPT account → Add account (sign in)… instead.',
-        buttons: ['Sign in', 'Cancel'],
-        defaultId: 0,
-        cancelId: 1,
-        noLink: true,
-      });
-      if (response !== 0) return;
-    }
     const target = () => overlays.find((o) => o.account === key);
     // The card says "finish signing in in your browser" while Codex waits for it.
     const result = await runCodexLogin(key, `[${overlay.logName}]`, () => target()?.setCodexSigningIn(true));
@@ -1401,11 +1425,12 @@ function start(): void {
   let pendingCodexAccount: string | null = null;
 
   /**
-   * ChatGPT account → *Add account (sign in)…*: the app makes a new Codex folder (nextCodexFolder),
-   * Codex signs in with it through the browser, and once it has, the account is added and gets a
-   * window of its own. A folder left without a sign-in is removed again.
+   * ChatGPT account → *Add account (sign in)…* (and *Sign in to ChatGPT* on a card without an
+   * account): the app makes a new Codex folder (nextCodexFolder), Codex signs in with it through the
+   * browser, and once it has, the account is added and shows in the window without an account, else
+   * in a window of its own (D104). A folder left without a sign-in is removed again.
    */
-  async function addCodexAccountBySignIn(): Promise<void> {
+  async function addCodexAccountBySignIn(asked: Overlay | null): Promise<void> {
     if (mock) return void log.info('Add ChatGPT account (sign in): not started in mock runs');
     if (pendingCodexAccount) {
       const running = codexLogins.get(codexKey(pendingCodexAccount));
@@ -1421,16 +1446,20 @@ function start(): void {
       return;
     }
     pendingCodexAccount = dir;
+    // A card without an account says "finish signing in in your browser" while Codex waits for it.
+    const waiting = asked?.account === null ? asked : null;
     try {
-      const result = await runCodexLogin(codexKey(dir), '[new ChatGPT account]');
+      const result = await runCodexLogin(codexKey(dir), '[new ChatGPT account]', () => waiting?.setNewAccountSignIn('codex'));
+      waiting?.setNewAccountSignIn(null);
       if (result?.success) {
         const key = resolveCodexAccount(dir);
         log.info(`[${codexLogName(key, process.platform)}] New ChatGPT account signed in`);
-        openWindow(key);
+        showNewAccount(key, asked);
       } else if (!existsSync(join(dir, CODEX_AUTH_FILE))) {
         rmSync(dir, { recursive: true, force: true });
       }
     } catch (err) {
+      waiting?.setNewAccountSignIn(null);
       log.warn(`Add ChatGPT account failed: ${describeError(err)}`);
     } finally {
       pendingCodexAccount = null;
@@ -1490,12 +1519,10 @@ function start(): void {
   ipcMain.on('codex:get', (event) => {
     if (overlayOf(event)) void getCodex();
   });
-  // A Claude card's "Show ChatGPT usage" (D101): that window shows Codex's ChatGPT account instead.
-  ipcMain.on('codex:show', (event) => {
+  // A card without an account: "Sign in to ChatGPT" — a new ChatGPT account, shown in that window (D104).
+  ipcMain.on('codex:sign-in-new', (event) => {
     const overlay = overlayOf(event);
-    if (overlay?.provider !== 'claude') return;
-    log.info(`[${overlay.logName}] Show ChatGPT usage (card)`);
-    switchToAccount(overlay, CODEX_DEFAULT_KEY);
+    if (overlay?.account === null) void addCodexAccountBySignIn(overlay);
   });
   ipcMain.on('claude-code:install', (event) => {
     const overlay = overlayOf(event);
@@ -1572,13 +1599,21 @@ function start(): void {
   });
 
   // Started again (e.g. from an account's own .bat with --claude-config-dir): that account's window,
-  // or the main window switches to it; then everything shows.
+  // or the window without an account — else the main window — switches to it; then everything shows.
   app.on('second-instance', (_event, argv, workingDirectory) => {
+    const into = () => overlays.find((o) => o.account === null) ?? overlays[0];
     const dir = folderFromArgs(argv, workingDirectory);
+    if (dir !== undefined) {
+      const account = resolveAccount(dir);
+      const target = into();
+      if (target && !overlays.some((o) => o.account === account)) switchToAccount(target, account);
+    }
     const codexDir = codexHomeFromArgs(argv, workingDirectory);
-    const main = overlays[0];
-    if (dir !== undefined && main) switchAccount(main, dir);
-    if (codexDir !== undefined && main) switchToAccount(main, resolveCodexAccount(codexDir));
+    if (codexDir !== undefined) {
+      const key = resolveCodexAccount(codexDir);
+      const target = into();
+      if (target && !overlays.some((o) => o.account === key)) switchToAccount(target, key);
+    }
     revealAll();
   });
   app.on('window-all-closed', () => {
@@ -1592,8 +1627,14 @@ function start(): void {
       clearInterval(pendingAccount.timer);
       const { dir } = pendingAccount;
       pendingAccount = null;
-      if (signedInThere(dir)) resolveAccount(dir);
-      else removeUnusedFolder(dir);
+      if (signedInThere(dir)) {
+        // Signed in after all: the window without an account shows it next time.
+        const account = resolveAccount(dir);
+        const { windows } = settings.get();
+        if (windows.some((w) => w.account === null)) settings.update({ windows: windows.map((w) => (w.account === null ? { ...w, account } : w)) });
+      } else {
+        removeUnusedFolder(dir);
+      }
     }
     stopWatchingDesktop();
     for (const login of codexLogins.values()) login.cancel(); // Codex's sign-in waits no longer
@@ -1617,22 +1658,16 @@ function start(): void {
     void captureAndQuit(() => overlays.map((o) => o.win), file);
   }
 
-  // ChatGPT must not hide in the menu (D101): with Codex signed in and no ChatGPT window ever open,
-  // the app starts with one, once — first run and the first start after an update alike.
+  // Before D104 the app showed Claude Code's and Codex's own sign-in as "default" accounts and kept
+  // their cached data in userData itself and in the state folder of `codex:default`. They are never
+  // shown any more (D104): their data goes too (the app's own cache only; nothing of Claude Code's or
+  // Codex's is touched).
   if (!cli.mock) {
-    const { windows, chatGptShown } = settings.get();
-    const start = chatGptAtStart({
-      windows: windows.map((w) => w.account),
-      chatGptShown,
-      codexSignedIn: codexSignedIn(),
-      claudeSetUp: claudeBinary() !== null || existsSync(defaultLocation.accountFile) || existsSync(join(defaultLocation.dir, '.credentials.json')),
-    });
-    if (start === 'main') {
-      settings.update({ windows: windows.map((w, i) => (i === 0 ? { ...w, account: CODEX_DEFAULT_KEY } : w)) });
-      log.info('Codex is signed in to ChatGPT and Claude Code is not set up: the main window shows ChatGPT');
-    } else if (start === 'add') {
-      settings.update({ windows: [...windows, { ...DEFAULT_WINDOW, account: CODEX_DEFAULT_KEY }] });
-      log.info('Codex is signed in to ChatGPT: a ChatGPT window opens next to the Claude ones (once)');
+    try {
+      for (const name of ['last-usage.json', 'usage-history.json', 'notifications.json']) rmSync(join(userData, name), { force: true });
+      rmSync(join(userData, 'accounts', createHash('sha256').update('codex:default').digest('hex').slice(0, 12)), { recursive: true, force: true });
+    } catch (err) {
+      log.warn(`Could not remove the old default accounts' cached data: ${describeError(err)}`);
     }
   }
   for (const { account } of settings.get().windows) addOverlay(account, true);

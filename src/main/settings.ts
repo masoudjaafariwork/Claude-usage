@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { ClaudeSourceMode, CodexSourceMode } from '../shared/types';
 import { MAX_FOLDERS } from './claude-accounts';
-import { CODEX_DEFAULT_KEY, MAX_CODEX_HOMES, codexDirOf, codexKey, isCodexKey } from './codex-accounts';
+import { MAX_CODEX_HOMES, codexDirOf, codexKey, isCodexKey } from './codex-accounts';
 import { NOTIFY_THRESHOLDS } from './notifications-core';
 import { DEFAULT_SHORTCUTS, isValidShortcut } from './shortcuts-core';
 import { sanitizeDesktopSet, type DesktopSet } from './virtual-desktops-core';
@@ -15,9 +15,10 @@ export type ThemeSetting = 'system' | 'dark' | 'light';
 /** One overlay window (Phase 7): the account it shows, where it is, how it looks. */
 export interface WindowSettings {
   /**
-   * The account shown: a Claude Code account — an added config folder (one of `claudeCodeDirs`) or
-   * null for the default one — or a ChatGPT account (Phase 12): `codex:default` or `codex:<folder>`
-   * (one of `codexHomes`).
+   * The account shown: a Claude Code account — its config folder (one of `claudeCodeDirs`) — or a
+   * ChatGPT account (Phase 12): `codex:<folder>` (one of `codexHomes`). Null: no account yet — the
+   * card asks to sign in (D104; before that, null was Claude Code's own sign-in, which the app no
+   * longer shows).
    */
   account: string | null;
   /** Top-left corner in screen DIPs; null = the first free spot at the top of the primary display. */
@@ -47,15 +48,10 @@ export interface Settings {
   source: ClaudeSourceMode;
   /** Where a ChatGPT window's usage comes from (Phase 12); 'auto' = Codex, then Codex's session logs. */
   codexSource: CodexSourceMode;
-  /** Claude Code config folders the user added (several accounts, one CLAUDE_CONFIG_DIR each). */
+  /** The Claude accounts: one Claude Code config folder (CLAUDE_CONFIG_DIR) each. */
   claudeCodeDirs: string[];
-  /** Codex folders the user added (several ChatGPT accounts, one CODEX_HOME each, Phase 12). */
+  /** The ChatGPT accounts: one Codex folder (CODEX_HOME) each (Phase 12). */
   codexHomes: string[];
-  /**
-   * A ChatGPT window was open at some point (by the user, or by the app at start when Codex was
-   * signed in, D101). Until then a start with Codex signed in opens one; afterwards never again.
-   */
-  chatGptShown: boolean;
   /** Click-through: the overlay ignores the mouse. Unlocked from the tray menu or the lock shortcut. */
   locked: boolean;
   /** Zoom factor of the overlay, one of SCALE_OPTIONS. */
@@ -79,8 +75,8 @@ export interface Settings {
 }
 
 export interface RenewStop {
-  /** An added folder, or null for the default account. */
-  account: string | null;
+  /** The account's config folder. */
+  account: string;
   claudeVersion: string;
 }
 
@@ -98,7 +94,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   codexSource: 'auto',
   claudeCodeDirs: [],
   codexHomes: [],
-  chatGptShown: false,
   locked: false,
   scale: 1,
   theme: 'dark',
@@ -143,10 +138,10 @@ function sanitizePosition(v: unknown): { x: number; y: number } | null {
 }
 
 /**
- * The window list: entries whose account is the default one or an added folder, one per account.
- * Settings from before Phase 7 had one window — `position`, `compact` and the selected folder
- * `claudeCodeDir` — and become its entry; windows from before Phase 10 are on all desktops, and
- * 1.5.0's one desktop (`desktop`) becomes a set of one (Phase 11).
+ * The window list: entries whose account is one of the folders, one per account, and at most one
+ * without an account. Settings from before Phase 7 had one window — `position`, `compact` and the
+ * selected folder `claudeCodeDir` — and become its entry; windows from before Phase 10 are on all
+ * desktops, and 1.5.0's one desktop (`desktop`) becomes a set of one (Phase 11).
  */
 function sanitizeWindows(r: Record<string, unknown>, dirs: readonly string[], codexHomes: readonly string[]): WindowSettings[] {
   const list = Array.isArray(r.windows) ? r.windows : [{ account: r.claudeCodeDir, position: r.position, compact: r.compact }];
@@ -154,15 +149,14 @@ function sanitizeWindows(r: Record<string, unknown>, dirs: readonly string[], co
   const known = (account: unknown): string | null => {
     if (typeof account !== 'string') return null;
     if (!isCodexKey(account)) return dirs.includes(account) ? account : null;
-    // A ChatGPT account: Codex's default folder, or an added one that is still in the list.
-    if (account === CODEX_DEFAULT_KEY) return account;
     const dir = codexDirOf(account);
     return dir !== null && codexHomes.includes(dir) ? codexKey(dir) : null;
   };
   for (const item of list) {
     const w = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>;
+    // An entry whose folder was removed (or never valid) has no account any more — so has a window of
+    // Claude Code's or Codex's own sign-in from before D104 (null, `codex:default`).
     const account = known(w.account);
-    // An entry whose folder was removed (or never valid) falls back to the default account.
     if (windows.some((known) => known.account === account)) continue;
     windows.push({
       account,
@@ -174,13 +168,13 @@ function sanitizeWindows(r: Record<string, unknown>, dirs: readonly string[], co
   return windows.length > 0 ? windows : [{ ...DEFAULT_WINDOW }];
 }
 
-/** Entries of accounts that still exist (the default one or an added folder), one per account. */
+/** Entries of accounts that still exist, one per account. */
 function sanitizeRenewStopped(v: unknown, dirs: readonly string[]): RenewStop[] {
   if (!Array.isArray(v)) return [];
   const stops: RenewStop[] = [];
   for (const item of v) {
     const s = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>;
-    const account = s.account === null ? null : typeof s.account === 'string' && dirs.includes(s.account) ? s.account : undefined;
+    const account = typeof s.account === 'string' && dirs.includes(s.account) ? s.account : undefined;
     if (account === undefined || typeof s.claudeVersion !== 'string' || s.claudeVersion.length > 40) continue;
     if (!stops.some((known) => known.account === account)) stops.push({ account, claudeVersion: s.claudeVersion });
   }
@@ -205,7 +199,6 @@ export function sanitizeSettings(raw: unknown): Settings {
     codexSource: CODEX_SOURCE_MODES.includes(r.codexSource as CodexSourceMode) ? (r.codexSource as CodexSourceMode) : DEFAULT_SETTINGS.codexSource,
     claudeCodeDirs,
     codexHomes,
-    chatGptShown: typeof r.chatGptShown === 'boolean' ? r.chatGptShown : DEFAULT_SETTINGS.chatGptShown,
     locked: typeof r.locked === 'boolean' ? r.locked : DEFAULT_SETTINGS.locked,
     scale: SCALE_OPTIONS.find((option) => option === r.scale) ?? DEFAULT_SETTINGS.scale,
     theme: THEMES.includes(r.theme as ThemeSetting) ? (r.theme as ThemeSetting) : DEFAULT_SETTINGS.theme,

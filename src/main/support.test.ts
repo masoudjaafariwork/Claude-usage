@@ -98,7 +98,7 @@ test('sanitizeSettings fills defaults and clamps values', () => {
   assert.deepEqual(sanitizeSettings({ windows: [{ position: { x: 10.4, y: -20.6 } }] }).windows[0]?.position, { x: 10, y: -21 });
 });
 
-test('sanitizeSettings: one window per account, the default or an added folder, at least one (Phase 7)', () => {
+test('sanitizeSettings: one window per account folder, at most one without an account, at least one (Phase 7, D104)', () => {
   assert.deepEqual(DEFAULT_SETTINGS.windows, [{ account: null, position: null, compact: false, desktops: null }]);
   const claudeCodeDirs = ['D:\\Revaal\\claude-config', 'E:\\work'];
   const s = sanitizeSettings({
@@ -107,7 +107,7 @@ test('sanitizeSettings: one window per account, the default or an added folder, 
       { account: 'E:\\work', position: { x: 1, y: 2 }, compact: true },
       { account: null },
       { account: 'E:\\work', position: { x: 9, y: 9 } }, // a second window for the same account
-      { account: 'F:\\removed' }, // not an added folder: the default account, which has a window already
+      { account: 'F:\\removed' }, // not an added folder: no account, and a window without one is there already
       'junk',
     ],
   });
@@ -175,10 +175,8 @@ test('sanitizeSettings: background renewal on by default; stops only for account
       'junk',
     ],
   });
-  assert.deepEqual(s.renewStopped, [
-    { account: null, claudeVersion: '2.1.283' },
-    { account: 'E:\\work', claudeVersion: '2.1.290' },
-  ]);
+  // The default account's entries (null, before D104) go: there is no such account any more.
+  assert.deepEqual(s.renewStopped, [{ account: 'E:\\work', claudeVersion: '2.1.290' }]);
 });
 
 test('sanitizeSettings keeps known source modes only', () => {

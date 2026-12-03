@@ -2,7 +2,7 @@
 // Lets you design and screenshot every UI state without touching the real APIs. The scenarios use
 // the real source classes with fake I/O, so Auto-mode fallback behaves exactly as in the app.
 import type { ClaudeSourceMode, CodexSourceMode, SourceId, UsageSnapshot } from '../shared/types';
-import { CODEX_DEFAULT_KEY } from './codex-accounts';
+import { codexKey } from './codex-accounts';
 import type { CodexRead } from './codex-app-server';
 import { CodexLogsSource, CodexSource } from './codex-source';
 import { CredentialsNotFoundError, accountInfo, type ClaudeCodeAccount, type ClaudeCredentials } from './credentials';
@@ -53,10 +53,15 @@ const MOCK_TEAM_ACCOUNT: ClaudeCodeAccount = {
   orgName: 'Analytical Engines Ltd',
   orgUuid: '00000000-0000-4000-8000-000000000002',
 };
+/** The main window's account: a config folder the app's *Add account (sign in)* made (D104). */
+const MOCK_MAIN = { dir: 'C:\\Users\\ada\\.claude-account-1', account: MOCK_ACCOUNT };
 /** A second account in its own config folder (Phase 6, `other-account` scenario). */
 const MOCK_FOLDER = { dir: 'D:\\Work\\claude-config', account: { ...MOCK_TEAM_ACCOUNT, email: 'ada@analytical-engines.example' } };
-/** Codex's own ChatGPT account (Phase 12): the same person's ChatGPT Pro sign-in. */
-const MOCK_CHATGPT = { dir: CODEX_DEFAULT_KEY, account: { email: 'ada@example.com', name: null, orgName: null, orgUuid: null } satisfies ClaudeCodeAccount };
+/** A ChatGPT account in a Codex folder of its own (Phase 12): the same person's ChatGPT Pro sign-in. */
+const MOCK_CHATGPT = {
+  dir: codexKey('C:\\Users\\ada\\.codex-account-1'),
+  account: { email: 'ada@example.com', name: null, orgName: null, orgUuid: null } satisfies ClaudeCodeAccount,
+};
 
 interface CodexLevels {
   /** The 5-hour window. */
@@ -171,7 +176,7 @@ export interface MockSetup {
   locked: boolean;
   /** Usage history to start with (the pace forecast needs earlier points). */
   history: HistoryPoint[];
-  /** An account to show instead of the default Claude account: an added Claude Code folder, or a ChatGPT key (`codex:…`). */
+  /** The main window's account: a Claude Code folder or a ChatGPT key (`codex:…`); null: no account yet (D104). */
   folder: { dir: string; account: ClaudeCodeAccount } | null;
   /** Pretend a downloaded update waits for a restart (the coral dots, D56). */
   updateReady: boolean;
@@ -287,11 +292,12 @@ export function createMockSource(scenario: MockScenario): MockSetup {
     fetchUsage: () => Promise<unknown> = () => delay(mockRawUsage(Date.now(), LEVELS.normal)),
     account: ClaudeCodeAccount = MOCK_ACCOUNT,
   ) => new ClaudeCodeSource({ readCredentials: read, fetchUsage, readAccount: async () => account, now: Date.now });
-  const desktop = (sampleAgeMs: number | null, account = MOCK_ACCOUNT, orgMatch: 'if-known' | 'strict' = 'if-known') =>
+  // Claude Desktop's samples count only for an account of the same org (D51, D104).
+  const desktop = (sampleAgeMs: number | null, account = MOCK_ACCOUNT) =>
     new DesktopSource({
       readHistory: async () => (sampleAgeMs === null ? null : JSON.stringify({ version: 2, samples: [desktopSample(sampleAgeMs)] })),
       claudeCodeAccount: async () => account,
-      orgMatch: () => orgMatch,
+      orgMatch: () => 'strict',
       now: Date.now,
     });
   const noCredentials = () => Promise.reject(new CredentialsNotFoundError('mock'));
@@ -323,7 +329,7 @@ export function createMockSource(scenario: MockScenario): MockSetup {
     codexMode: options.codexMode ?? 'auto',
     locked: options.locked ?? false,
     history: options.history ?? [],
-    folder: options.folder ?? null,
+    folder: options.folder === undefined ? MOCK_MAIN : options.folder,
     updateReady: options.updateReady ?? false,
     extraWindows: options.extraWindows ?? [],
     claudeCode: { installed: true, renewing: false, ...options.claudeCode },
@@ -369,19 +375,19 @@ export function createMockSource(scenario: MockScenario): MockSetup {
     case 'locked':
       return setup({ 'claude-code': withLevels(LEVELS.normal) }, { locked: true });
     case 'other-account':
-      // An added folder whose sign-in has expired, nothing cached yet; Claude Desktop has only the
-      // default account's org, which doesn't count for it.
+      // A team account whose sign-in has expired, nothing cached yet; Claude Desktop has only another
+      // account's org, which doesn't count for it.
       return setup(
         {
           'claude-code': claudeCode(() => delay(expired, 0), undefined, MOCK_FOLDER.account),
-          'claude-desktop': desktop(6 * MIN, MOCK_FOLDER.account, 'strict'),
+          'claude-desktop': desktop(6 * MIN, MOCK_FOLDER.account),
         },
         { folder: MOCK_FOLDER },
       );
     case 'update-ready':
       return setup({ 'claude-code': withLevels(LEVELS.normal) }, { updateReady: true });
     case 'several-accounts':
-      // The default account and a second one in its own window, each with its own numbers.
+      // Two accounts, each in its own window with its own numbers.
       return setup(
         { 'claude-code': withLevels(LEVELS.normal) },
         {
@@ -390,15 +396,15 @@ export function createMockSource(scenario: MockScenario): MockSetup {
               folder: MOCK_FOLDER,
               sources: {
                 'claude-code': withLevels(LEVELS.warning, MOCK_FOLDER.account),
-                'claude-desktop': desktop(null, MOCK_FOLDER.account, 'strict'),
+                'claude-desktop': desktop(null, MOCK_FOLDER.account),
               },
             },
           ],
         },
       );
     case 'first-run':
-      // Neither Claude Code nor Claude Desktop on this computer: the card offers to install Claude Code.
-      return setup({}, { claudeCode: { installed: false } });
+      // No account yet (a fresh install, D104): the card asks to sign in to Claude or ChatGPT.
+      return setup({}, { folder: null });
     case 'renewing':
       // Expired hours ago; Claude Code renews it in the background (here: without end).
       return setup({ 'claude-code': claudeCode(() => delay(expired, 0)) }, { initialSnapshot: staleSnapshot(5 * HOUR + 40 * MIN), claudeCode: { renewing: true } });

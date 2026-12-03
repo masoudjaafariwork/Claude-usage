@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Claude Usage — your Claude and ChatGPT plan limits, always on top</title>
-<meta name="description" content="Free, open-source desktop overlay for Windows, macOS and Linux that shows your Claude and ChatGPT plan usage limits: the 5-hour session, weekly and per-model limits with reset countdowns, a pace forecast and alerts. Reads Claude Code's sign-in read-only — no login of its own, no telemetry.">
+<meta name="description" content="Free, open-source desktop overlay for Windows, macOS and Linux that shows your Claude and ChatGPT plan usage limits: the 5-hour session, weekly and per-model limits with reset countdowns, a pace forecast and alerts. Each account signs in through your own Claude Code or Codex, in your browser — no login of its own, no telemetry.">
 <link rel="canonical" href="{{siteUrl}}">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
@@ -255,7 +255,7 @@
       <li class="feature">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 3 3m-6 0 2 2"/></svg>
         <h3>One-button sign-in, kept fresh</h3>
-        <p><em>Sign in</em> lets your own Claude Code — or Codex, for ChatGPT — sign in through your browser; <em>Install Claude Code</em> runs Anthropic’s installer. An expired Claude Code sign-in is renewed in the background.</p>
+        <p><em>Sign in to Claude</em> or <em>Sign in to ChatGPT</em> lets your own Claude Code or Codex sign in through your browser, into a folder of its own for that account (Claude Code missing? Anthropic’s installer runs first). An expired Claude Code sign-in is renewed in the background.</p>
       </li>
       <li class="feature">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0"/><path d="M12 19h.01"/></svg>
@@ -265,7 +265,7 @@
       <li class="feature">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
         <h3>Claude desktop app as backup</h3>
-        <p>No Claude Code sign-in? It can show the usage the Claude desktop app records by itself — no extra sign-in.</p>
+        <p>Claude Code’s sign-in expired? It can show the usage the Claude desktop app records by itself for the same organization — no extra sign-in.</p>
       </li>
       <li class="feature">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0-4-4m4 4 4-4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
@@ -316,8 +316,8 @@
         <figcaption><b>Renewing the sign-in</b> Your Claude Code renews its own sign-in in the background; fresh numbers follow.</figcaption>
       </figure>
       <figure class="shot">
-        <img src="images/card-first-run.png" {{dims:images/card-first-run.png}} loading="lazy" alt="Card saying “Claude Code isn’t installed” with an Install Claude Code button and a Show ChatGPT usage button.">
-        <figcaption><b>First run</b> No Claude Code yet? One button installs it with Anthropic’s own installer, then signs in — another shows your ChatGPT limits. Codex already signed in? The ChatGPT card opens by itself.</figcaption>
+        <img src="images/card-first-run.png" {{dims:images/card-first-run.png}} loading="lazy" alt="Card saying “Sign in to see your limits” with a Sign in to Claude button and a Sign in to ChatGPT button.">
+        <figcaption><b>First run</b> Sign in to Claude or ChatGPT through your browser — each account into a folder of its own, apart from your editor’s sign-in. No Claude Code yet? The same button installs it with Anthropic’s own installer first.</figcaption>
       </figure>
       <figure class="shot">
         <img src="images/card-expired.png" {{dims:images/card-expired.png}} loading="lazy" alt="Card with greyed-out numbers and the banner “Claude Code sign-in expired” with an Open Claude Code button.">
@@ -342,7 +342,7 @@
       <p class="kicker">Privacy &amp; security</p>
       <h2>Private by design</h2>
       <ul class="checks">
-        <li><b>Read-only.</b> It reads the sign-in Claude Code already keeps on your computer and never changes or refreshes it — refreshing would sign Claude Code out.</li>
+        <li><b>Read-only.</b> Each account is signed in by your own Claude Code into a folder of its own; the app reads that sign-in and never changes or refreshes it — refreshing would sign Claude Code out. Claude Code’s own <code>~/.claude</code>, the sign-in of your terminals and editor, is never touched.</li>
         <li><b>One destination.</b> That token goes only to <code>api.anthropic.com</code>, in the same usage request Claude Code’s own <code>/usage</code> makes. The only other request is the update check on github.com.</li>
         <li><b>ChatGPT through your own Codex.</b> For a ChatGPT card the app starts your Codex hidden for a moment and asks it for your limits; Codex asks OpenAI with its own sign-in. The app never reads that sign-in, never sees a ChatGPT token and sends no prompt.</li>
         <li><b>No login of its own.</b> No claude.ai or ChatGPT password, cookies or session tokens — Anthropic doesn’t allow third-party apps to ask for them. Signing in is always your own Claude Code or Codex, in your own browser.</li>
@@ -357,7 +357,7 @@
         <div class="flow-row flow-row-3">
           <div class="flow-box">
             <b>Claude Code</b>
-            <span>its sign-in: <code>~/.claude</code> or the macOS Keychain</span>
+            <span>each account’s sign-in: its own folder or the macOS Keychain</span>
           </div>
           <div class="flow-box flow-box-muted">
             <b>Claude desktop app</b>
@@ -406,8 +406,8 @@
         <p>Pick the file for your system <a href="#download">below</a>. The builds aren’t code-signed yet, so the first start shows a warning — the steps are next to each download.</p>
       </li>
       <li class="step">
-        <h3>Sign in — usually nothing to do</h3>
-        <p>Already use Claude Code? The numbers appear at once. Otherwise click <em>Sign in</em> (or <em>Install Claude Code</em>) on the card and finish in your browser.</p>
+        <h3>Sign in through your browser</h3>
+        <p>Click <em>Sign in to Claude</em> or <em>Sign in to ChatGPT</em> on the card and finish in your browser. Each account gets a sign-in of its own — the one your editor uses stays as it is. No Claude Code yet? The same button installs it first.</p>
       </li>
       <li class="step">
         <h3>Put it where you want it</h3>
@@ -420,8 +420,8 @@
         <ul class="plain">
           <li>A <b>Claude Pro, Max, Team or Enterprise</b> plan — the plans with Claude Code.</li>
           <li><b>Claude Code</b>: the <code>claude</code> command, or the Claude Code extension for VS Code, Cursor, Windsurf or VSCodium. Not installed? The overlay installs it for you.</li>
-          <li>Or the <b>Claude desktop app</b> (Windows, macOS), running: rougher numbers, up to ~20 minutes old, without reset times.</li>
-          <li>For your <b>ChatGPT limits</b>: a ChatGPT plan and <b>Codex</b> — the Codex app, the <code>codex</code> command or the Codex extension for VS Code. Not signed in yet? The card’s <em>Sign in</em> opens ChatGPT in your browser.</li>
+          <li>Optional: the <b>Claude desktop app</b> (Windows, macOS), running — it fills gaps for a signed-in account of the same organization: rougher numbers, up to ~20 minutes old, without reset times.</li>
+          <li>For your <b>ChatGPT limits</b>: a ChatGPT plan and <b>Codex</b> — the Codex app, the <code>codex</code> command or the Codex extension for VS Code. <em>Sign in to ChatGPT</em> opens ChatGPT’s sign-in in your browser.</li>
         </ul>
       </div>
       <div class="panel">
@@ -545,8 +545,8 @@
       </details>
       <details>
         <summary>Can it show my ChatGPT limits too?</summary>
-        <p>Yes — menu → <em>Show ChatGPT usage</em> opens a card of their own. It shows your ChatGPT plan’s Codex limits: the 5-hour and weekly windows (shared by Codex, ChatGPT Work, ChatGPT for Excel and Workspace Agents), per-model limits, credits and banked resets — the same numbers as <code>chatgpt.com/codex/settings/usage</code>. Regular ChatGPT chats aren’t part of these limits, so they aren’t shown.</p>
-        <p>The app reads them through your own Codex (the Codex app, the <code>codex</code> command or the VS Code extension): it starts Codex hidden for a moment, and Codex asks OpenAI with its own sign-in. Not signed in? <em>Sign in</em> opens ChatGPT’s sign-in page in your browser, and Codex keeps the sign-in. Several ChatGPT accounts work like several Claude accounts.</p>
+        <p>Yes — <em>Sign in to ChatGPT</em> on a new window (or menu → <em>ChatGPT account</em> → <em>Add account (sign in)…</em>) gives them a card of their own. It shows your ChatGPT plan’s Codex limits: the 5-hour and weekly windows (shared by Codex, ChatGPT Work, ChatGPT for Excel and Workspace Agents), per-model limits, credits and banked resets — the same numbers as <code>chatgpt.com/codex/settings/usage</code>. Regular ChatGPT chats aren’t part of these limits, so they aren’t shown.</p>
+        <p>The app reads them through your own Codex (the Codex app, the <code>codex</code> command or the VS Code extension): it starts Codex hidden for a moment, and Codex asks OpenAI with its own sign-in. Signing in opens ChatGPT’s sign-in page in your browser, and Codex keeps the sign-in in a folder the app makes for that account — never in Codex’s own <code>~/.codex</code>, which your Codex app and editor use. Several ChatGPT accounts work like several Claude accounts.</p>
       </details>
       <details>
         <summary>Which plans does it work with?</summary>
@@ -555,8 +555,8 @@
       </details>
       <details>
         <summary>Do I need Claude Code?</summary>
-        <p>It’s the main source: the overlay reads the sign-in Claude Code keeps on your computer. The <code>claude</code> command and the Claude Code extension for VS Code (also in Cursor, Windsurf and VSCodium) both count. Not installed? The card’s <em>Install Claude Code</em> button runs Anthropic’s own installer and signs you in through your browser.</p>
-        <p>Without Claude Code, an open Claude desktop app can stand in: it records your usage about every 15 minutes, and the overlay shows that — up to ~20 minutes old, without reset times or the split by app.</p>
+        <p>Yes, for your Claude limits: your own Claude Code signs each account in, through your browser, into a config folder the overlay makes for it, and the overlay reads that sign-in. The <code>claude</code> command and the Claude Code extension for VS Code (also in Cursor, Windsurf and VSCodium) both count. Not installed? <em>Sign in to Claude</em> runs Anthropic’s own installer first.</p>
+        <p>The sign-in your terminals and editor use (<code>~/.claude</code>) stays theirs: the overlay never reads or changes it. An open Claude desktop app can fill gaps for a signed-in account of the same organization — up to ~20 minutes old, without reset times or the split by app.</p>
       </details>
       <details>
         <summary>Will it sign me out of Claude Code?</summary>
@@ -576,7 +576,7 @@
       </details>
       <details>
         <summary>Can I watch several Claude accounts?</summary>
-        <p>Yes. Claude Code keeps each account in a config folder of its own (<code>CLAUDE_CONFIG_DIR</code>). Add those folders in the menu — or use <em>Add account (sign in)…</em>, which makes the folder and signs in for you — and give each account a window of its own. Each window checks only its own account.</p>
+        <p>Yes. <em>Add account (sign in)…</em> makes a config folder for each account and signs it in for you — or add a folder you already use with <code>CLAUDE_CONFIG_DIR</code> — and each account can have a window of its own. Each window checks only its own account; <em>Remove folder</em> takes any account out again.</p>
       </details>
       <details>
         <summary>I have one monitor — won’t it cover my work?</summary>

@@ -22,13 +22,13 @@ export const CODEX_LOGIN_TIMEOUT_MS = 15 * 60_000;
 export const RATE_LIMITS_PARAMS = { excludeResetCreditDetails: true } as const;
 
 /**
- * Environment of a hidden Codex: the account's CODEX_HOME (an added folder; the default account keeps
- * the app's own, i.e. Codex's default), without API keys — the overlay only wants the ChatGPT sign-in.
+ * Environment of a hidden Codex: always the account's own CODEX_HOME — never Codex's own ~/.codex
+ * (D104) — and no API keys: the overlay only wants the ChatGPT sign-in.
  */
-export function codexEnv(base: NodeJS.ProcessEnv, codexHome: string | null): NodeJS.ProcessEnv {
+export function codexEnv(base: NodeJS.ProcessEnv, codexHome: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base };
   for (const name of ['OPENAI_API_KEY', 'CODEX_API_KEY', 'ELECTRON_RUN_AS_NODE']) delete env[name];
-  if (codexHome !== null) env.CODEX_HOME = codexHome;
+  env.CODEX_HOME = codexHome;
   return env;
 }
 

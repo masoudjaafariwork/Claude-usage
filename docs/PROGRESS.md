@@ -25,21 +25,24 @@ planned and running phases in [`phases/`](phases/), finished ones in
 
 ## What works today (Phases 1–12)
 
-- **ChatGPT is found by itself (D101):** with Codex signed in to ChatGPT on the computer (its
-  `auth.json` exists — never opened) and no ChatGPT window ever open, the first start — also the
-  first after an update — opens a ChatGPT window next to the Claude ones; on a computer without
-  Claude Code (not installed, never signed in) the only window shows ChatGPT instead. Once a ChatGPT
-  window was open (`settings.chatGptShown`) never again. A Claude card with nothing to show (not
-  installed, not signed in, a leftover sign-in) has a second button, *Show ChatGPT usage*, in
-  ChatGPT's periwinkle, with a line saying whether Codex is signed in; it switches that window.
+- **Accounts of the app's own, no default account (D104):** every account is a folder the app
+  signs in (or one the user adds): Claude Code's `~/.claude` and Codex's `~/.codex` — the computer's
+  own sign-in, used by terminals and editors — are never read, never listed and refused in *Add
+  folder…* / `--claude-config-dir` / `--codex-home`. A window without an account (the first start,
+  or after its account was removed) polls nothing and says *Sign in to see your limits* with **Sign in
+  to Claude** (a new `~/.claude-account-N`, `claude auth login` in a terminal, Install first when
+  Claude Code is missing) and **Sign in to ChatGPT** (a new `~/.codex-account-N`, Codex's browser
+  sign-in); the new account shows in that window. *Remove folder* works for every Claude and
+  ChatGPT account: its window closes (the last one stays, without an account) and the app's cached
+  data of it goes; the folder stays on disk. Replaces D101 (ChatGPT found at first run).
 - **A tray icon per account (D102):** every overlay window has its own tray / menu-bar icon — its
   account's fullest limit as the ring (a ChatGPT account's with a periwinkle dot in the middle), a
   tooltip `Claude Usage — <account>` with its limits, that window's menu; a left click shows or hides
   just that window (the menu's *Show/Hide overlays* and the shortcut still act on all). The update
   dot sits on the main window's icon only.
 
-- **ChatGPT limits through the user's own Codex (Phase 12):** menu → *Show ChatGPT usage* (or
-  *ChatGPT account* → an account) gives a window a ChatGPT account: a "ChatGPT Usage" card in
+- **ChatGPT limits through the user's own Codex (Phase 12):** *Sign in to ChatGPT* (or *ChatGPT
+  account* → an account) gives a window a ChatGPT account: a "ChatGPT Usage" card in
   periwinkle with the plan, e-mail (and workspace), the 5-hour window as the ring, the weekly window,
   per-model limits ("GPT-5.3-Codex-Spark · weekly"), banked resets, credits and workspace notices —
   the numbers of `chatgpt.com/codex/settings/usage`, with the same pill, pace forecast, notifications
@@ -49,7 +52,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
   the newest limits record in Codex's session logs (same account, ≤ 20 min; *Codex session logs
   only* shows older ones "as of …"). *Sign in* opens ChatGPT's sign-in page through Codex in the
   browser; *Add account (sign in)…* makes `~/.codex-account-N`; *Add Codex folder…*;
-  `--codex-home=<folder|default>`; *Get Codex* when there is none (D89–D95).
+  `--codex-home=<folder>`; *Get Codex* when there is none (D89–D95, D104).
 
 - Frameless, transparent, always-on-top overlay; drag anywhere; position remembered; stays reachable
   when monitors change; "Move to display" menu for multi-monitor setups. The window is exactly the
@@ -125,14 +128,13 @@ planned and running phases in [`phases/`](phases/), finished ones in
   must be published as normal releases, not pre-releases (D45–D48). While an update waits, a coral
   dot marks the ⋯ button (the compact pill's expand button, the lock badge), the tray icon and the
   menu item itself (D56).
-- **Several Claude Code accounts (Phase 6):** menu → *Claude Code account* lists the default account
-  and added config folders (one `CLAUDE_CONFIG_DIR` per account, e.g. one VS Code profile each) as
-  "e-mail — folder"; *Add folder…* / *Remove folder*. One account is shown at a time, each with its
-  own cached data, pace history and notification records. `Claude Usage.exe
-  --claude-config-dir=<folder|default>` picks one at start or switches a running copy, so an
-  account's own `.bat` can switch the overlay. *Open Claude Code* for an added folder runs `claude`
-  in a terminal with that folder. Claude Desktop's samples only count when they are of the shown
-  account's org (D50–D54).
+- **Several Claude Code accounts (Phase 6):** menu → *Claude Code account* lists the account
+  folders (one `CLAUDE_CONFIG_DIR` per account, e.g. one VS Code profile each; since D104 no default
+  account) as "e-mail — folder"; *Add folder…* / *Remove folder*. Each account has its own cached
+  data, pace history and notification records. `Claude Usage.exe --claude-config-dir=<folder>` picks
+  one at start or switches a running copy, so an account's own `.bat` can switch the overlay. *Open
+  Claude Code* runs `claude` in a terminal with the account's folder (never VS Code's tab, D104).
+  Claude Desktop's samples only count when they are of the shown account's org (D50–D54).
 - **A window per account (Phase 7):** menu → *Claude Code account* → *Open in its own window*
   gives an account an overlay of its own, next to the others; each window polls, caches and
   notifies for its own account and keeps its own position and compact mode. While several are open
@@ -282,6 +284,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D101 | **ChatGPT must not hide in the menu.** At start (not in mock runs), when `<CODEX_HOME>/auth.json` of Codex's own folder exists (existence only, hard rule 9) and `settings.chatGptShown` is false and no window shows a ChatGPT account, `chatGptAtStart()` (codex-accounts.ts) decides: the only window, Claude's default account with Claude Code not set up (no binary found, no `.claude.json`, no `.credentials.json`), shows `codex:default` instead; otherwise a ChatGPT window is added. `chatGptShown` turns true as soon as any ChatGPT window is open (also one the user opened), so it happens at most once — also for people updating from 1.8.0, once. A Claude card whose banner is about Claude not being set up (`no-credentials`, or a leftover sign-in without Claude Code) offers *Show ChatGPT usage* (`AppState.chatGpt`, IPC `codex:show` → that window switches to `codex:default`) while no window shows ChatGPT; not for added folders and not while a Claude sign-in runs | Owner (2026-11-30): on a fresh install the first window only offered Claude Code's install / sign-in, even on a computer whose Codex was signed in and detected — ChatGPT was reachable only through the ⋯ menu. The common practice for a multi-provider tray app (CodexBar & co.) is to detect the providers already set up on the machine and show them without asking, and to offer the others where the user looks first; doing it once respects a user who closes the ChatGPT window. Switching the window (not opening a second one) because a Claude card with nothing to show is no use next to the ChatGPT one. |
 | D102 | **One tray icon per overlay window (account).** `TrayController` is per window (`main.ts` keeps a `Map<Overlay, TrayController>`, synced in `updateTray()`): ring = that account's most constrained limit (stale → faded), a ChatGPT account's ring has a periwinkle dot in the middle (`mark`, `CODEX_BRAND_RGB` in tray-icon.ts = `.provider-codex`'s `--brand-rgb`), tooltip `Claude Usage — <short label>` + its limits + status + source, context menu = that window's menu, left click (Windows / Linux) shows or hides only that window (shown on another virtual desktop → activated, Phase 10). The update dot (D56) only on the main (first) window's icon. The tray menu "of all windows" (D63's checkboxes per account, D64's all-windows ring / tooltip and lining windows up) is gone; `buildMenu` lost its `scope`, `arrangeOnDisplay` was removed. No Windows tray `guid` | Owner (2026-11-30): with four Claude accounts and a ChatGPT one, one ring for all hid which account was close to a limit. One icon per account is what the owner asked for and what per-account monitors do; the menu of an icon then naturally belongs to its window. A Windows tray GUID would pin each icon's place across restarts but ties it to the exe path (a moved portable exe or AppImage-like updates then fail to create the icon), so the icons stay GUID-less. One dot instead of five keeps the update hint quiet. |
 | D103 | **Version 1.9.0** for ChatGPT found at first run (D101) and a tray icon per account (D102) | Semantic Versioning: new user-visible features that break nothing are a minor version (as D49 / D55 / D65 / D71 / D73 / D84 / D87 / D96 / D100). Settings of 1.8.0 are read unchanged (the new `chatGptShown` defaults to false); going back to 1.8.0 drops `chatGptShown` and brings back the single tray icon. No packaging input changed |
+| D104 | **No default account: every account is a folder of the app's own.** Claude Code's `~/.claude` and Codex's `~/.codex` (the computer's own sign-in — terminals, VS Code, the Codex app) are never read, listed or run: `claudeCodeLocation(dir)` / `codexEnv(…, home)` / `renewalEnv(…, dir)` / the launcher's `configDir` take a folder (no null), and `isClaudeCodeOwnFolder` / `isCodexOwnFolder` refuse the own folders in *Add folder…* (a dialog points to *Add account (sign in)…*) and in `--claude-config-dir` / `--codex-home` (`=default` is gone). The app deletes `CLAUDE_CONFIG_DIR` / `CODEX_HOME` from its own environment at start. Window account `null` now means **no account yet**: no sources (`autoOrder: []`), status `NO_ACCOUNT`, `AppState.noAccount` → banner *Sign in to see your limits* with *Sign in to Claude* (`addAccountBySignIn`: next `~/.claude-account-N`, from 1) and *Sign in to ChatGPT* (IPC `codex:sign-in-new` → `addCodexAccountBySignIn`: next `~/.codex-account-N`); the window shows "Signing in…" meanwhile (`setNewAccountSignIn`), and the new account goes into the window it was asked from, else any window without an account, else a new window (`showNewAccount`). *Remove folder* lists every Claude and Codex account; removing one closes its window, or turns the last window into one without an account, and deletes `userData/accounts/<key>/` (never the folder itself). *Open Claude Code* always runs a terminal with the account's folder — VS Code's `/open` URI (D53's editor route) is gone, since that tab uses `~/.claude`. Claude Desktop's samples need the account's org in every mode (`orgMatch: 'strict'`), so Desktop alone makes no account. Settings: windows of `null` / `codex:default` / unknown folders become one window without an account (the main window keeps its place); `chatGptShown` and `renewStopped` entries of `null` are dropped. At start the old default accounts' cached data (`userData/last-usage.json`, `usage-history.json`, `notifications.json`, the state folder of `codex:default`) is deleted. Replaces D101 and the default-account parts of D50–D52, D62, D66, D69, D91, D93 | Owner's request (2026-12-03): "Claude and ChatGPT both detect the default account installed on the computer — I don't want that. They should always ask for a sign-in, have their own folder and nothing to do with the system's default folders; we don't need anything called 'default'. And *Remove folder* must be able to remove any item, always." Keeping the overlay's accounts apart from the editor's sign-in means signing in or out in VS Code / a terminal never changes the overlay and the overlay's sign-ins never touch the editor; it also ends the confirm dialogs D69 / D93 needed before signing in the shared default folder. One kind of account (a folder) makes every account removable the same way. A window without an account instead of none at all: the app always has something to show and a place for the first sign-in. Existing users sign in once more after updating — the price of the separation, said in README's troubleshooting |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -484,8 +487,6 @@ Kept for the record in case Anthropic ever offers an official way.
 - **Several accounts (Phase 6):**
   - Claude Desktop matches an account only by org (D51): two members of one Team org can't be told
     apart, so Desktop's numbers could be the other member's in Auto.
-  - The "sign-in expired" banner of the *default* account still mentions keeping Claude Desktop
-    open, also when Desktop belongs to another account (then it doesn't help).
   - macOS: the Keychain name hashes the folder string exactly as Claude Code got it — a folder
     picked in the dialog matches when `CLAUDE_CONFIG_DIR` held the same absolute path without a
     trailing slash; otherwise only `.credentials.json` (if any) is found. The `.command` launch
@@ -650,10 +651,19 @@ Kept for the record in case Anthropic ever offers an official way.
   tray icons in the overflow (^) at first; the user drags them onto the taskbar. Their order follows
   the window order but Windows may reorder after a restart (no GUID). macOS (several menu-bar items)
   and Linux (several StatusNotifierItems; GNOME needs the AppIndicator extension) untested.
-- **ChatGPT at start (D101):** Codex set to keep its sign-in in the OS keyring
-  (`cli_auth_credentials_store`) writes no `auth.json`, so the start-up check misses it; the menu and
-  the Claude card's button still offer ChatGPT. Not tested on a really fresh computer (unit-tested
-  decision; the card's button seen in mock screenshots).
+- **No default account (D104):**
+  - Users updating from 1.9.0 or older lose the account of Claude Code's / Codex's own folder: their
+    first window comes up without an account and they sign in once more (README troubleshooting says
+    so). Added folders keep working unchanged.
+  - Claude Desktop alone shows nothing any more: its samples fill gaps only for a signed-in Claude
+    Code account of the same org. *Source → Claude Desktop only* on a window without an account
+    shows the sign-in banner.
+  - *Remove folder* never deletes the folder on disk (it may be used elsewhere, e.g. by a VS Code
+    profile); a folder made by *Add account (sign in)…* stays in the home folder after removal.
+  - Not tested in the real app yet (owner's manual tests): a fresh start, the migration of real 1.9.0
+    settings, both sign-in buttons through to the browser and the account landing in the same
+    window, removing the last account, the *This is Claude Code's own folder* dialog. Mock
+    screenshots and unit tests only (session 45).
 
 ## Session log
 
@@ -843,3 +853,37 @@ entries go below and keep numbering on.
   ended without a result (the computer slept between 13:34 and 18:03, its 60-minute limit passed);
   one `release:check ci 1.9.0` afterwards read the success.
 
+### 2026-12-03 — Session 45: no default account, every account removable
+
+- Owner's request: Claude and ChatGPT both picked up the account already signed in on the computer;
+  they should always ask for a sign-in into a folder of their own and have nothing to do with the
+  system's default folders — nothing called "default" — and *Remove folder* must remove any account.
+- D104. Pure modules take a folder, never null: `claudeCodeLocation(dir, platform)`,
+  `chooseFolder` / `chooseCodexFolder` without a default folder, menus list only the folders,
+  `configDirArg` / `codexHomeArg` without `=default`, `nextAccountFolder` / `nextCodexFolder` start
+  at 1, new `isClaudeCodeOwnFolder` / `isCodexOwnFolder`; `renewalEnv`, `codexEnv`, the launcher's
+  `configDir` (VS Code's `/open` route and `findVsCodeScheme` removed). Removed: `CODEX_DEFAULT_KEY`,
+  `codexHomeOf`, `chatGptAtStart`, `settings.chatGptShown`, `AppState.chatGpt` / `addedAccount`,
+  `OverlayApi.showChatGpt` (IPC `codex:show`), the default-account confirm dialogs of D69 / D93, the
+  `.banner-note` style.
+- A window without an account (`null`): `Overlay` polls nothing (`autoOrder: []`, `NO_ACCOUNT`),
+  `AppState.noAccount`; the renderer's `noAccountSpec` shows *Sign in to Claude* / *Sign in to
+  ChatGPT* (`OverlayApi.signInChatGpt` → IPC `codex:sign-in-new`) and "Signing in…" while a new
+  account's sign-in runs (`Overlay.setNewAccountSignIn`); `showNewAccount` puts the new account into
+  that window. The pill says "Not signed in" / "Signing in…". Menu: *Sign in to Claude…* / *Sign in
+  to ChatGPT…* at the top for such a window; *Remove folder* lists every account.
+- Start: `CLAUDE_CONFIG_DIR` / `CODEX_HOME` removed from the app's environment; the old default
+  accounts' cached data deleted (not in mock runs). Settings migration and `renewStopped` cleanup in
+  `sanitizeSettings`. Mock: the main account is `C:\Users\ada\.claude-account-1`, ChatGPT's
+  `.codex-account-1`; `first-run` = a window without an account.
+- README (intro, features, How it works, ChatGPT section, requirements, Using it, Signing in,
+  several accounts, troubleshooting), website (meta description, features, first-run caption,
+  privacy list and diagram, getting started, what you need, FAQ), CLAUDE.md (architecture: accounts).
+  Images: `overlay-stale.png` (the expired banner lost its Claude Desktop hint), site
+  `card-first-run.png` and `card-expired.png` re-rendered; the others only differed by their
+  clock-dependent times and were left as they were. The social preview shows the normal card and
+  pill, unchanged: not re-rendered.
+- `npm run check` 239 / 239 (tests of the removed default paths replaced by tests of the own-folder
+  checks and the settings migration); `npm run screenshot` — `first-run`, `no-credentials`,
+  `expired` looked at; `site:shot` gallery, privacy and getting started looked at. Not run in the
+  real app (see Known issues).

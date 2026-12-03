@@ -5,10 +5,11 @@ current session, weekly limits, per-model weekly limits and this week's split by
 same numbers as *Claude → Settings → Usage* (and ChatGPT's Codex usage page) and refreshes them
 automatically, each account in a window of its own. Put it anywhere on any monitor.
 
-It needs no sign-in of its own: it reads the sign-in Claude Code already keeps on your computer
-(read-only), or the Claude desktop app's usage history. Nothing set up yet? One button installs
-Claude Code with Anthropic's own installer and signs it in through your browser. No claude.ai
-login in the app, no telemetry.
+It has no sign-in of its own: every account you add is signed in by your own Claude Code (or, for
+ChatGPT, your own Codex) through your browser, into a folder of its own — the overlay never uses
+the sign-in your terminals and editors already have, so nothing you do there changes it. Claude
+Code not installed yet? One button installs it with Anthropic's own installer and signs it in. No
+claude.ai login in the app, no telemetry.
 
 Use ChatGPT too? **Your ChatGPT plan's Codex limits** — 5-hour and weekly windows, per-model
 limits, banked resets — get a card of their own, read through your own Codex
@@ -38,13 +39,13 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   product's mark — Claude's spark or OpenAI's knot — so a Claude and a ChatGPT window of the same
   e-mail differ at a glance (on the card also a Team, Enterprise or workspace name; in the compact
   pill a small line under the rings). Menu → *Show account* hides it, e.g. while you share your screen.
-- **Several Claude Code accounts**: if you keep each account in its own Claude Code config folder
-  (`CLAUDE_CONFIG_DIR`, e.g. one VS Code per account), add the folders in menu → *Claude Code
-  account* and switch between them — or give each account **a window of its own** and see them all
-  at once, closing any one on its own ([below](#several-claude-code-accounts)).
-- **ChatGPT limits too**: when Codex is signed in to ChatGPT on your computer, a ChatGPT card opens by
-  itself the first time (else menu → *Show ChatGPT usage*, or the button on a Claude card that has
-  nothing to show yet) —
+- **Several Claude Code accounts**: sign in to as many as you like — each gets a Claude Code config
+  folder of its own (or add one you already use with `CLAUDE_CONFIG_DIR`, e.g. one VS Code per
+  account). Switch between them in menu → *Claude Code account*, or give each account **a window of
+  its own** and see them all at once, closing any one on its own; **Remove folder** takes any
+  account out again ([below](#several-claude-code-accounts)).
+- **ChatGPT limits too**: *Sign in to ChatGPT* (on a new window, or menu → *ChatGPT account* → *Add
+  account (sign in)…*) shows
   the 5-hour and weekly limits of your ChatGPT plan (shared by Codex, ChatGPT Work, ChatGPT for
   Excel and Workspace Agents), per-model limits, credits and **banked resets**, with the same
   rings, pace forecast and alerts. Read through your own Codex; several ChatGPT accounts work like
@@ -66,8 +67,8 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   back when the mouse leaves.
 - Refreshes every 3 minutes (1–10 min configurable), right after a limit resets, and when the
   computer wakes up or is unlocked; the refresh button does it at once.
-- Two data sources: **Claude Code**'s sign-in, and the **Claude desktop app**'s own usage history
-  as a fallback (no extra sign-in). Menu → *Source* picks *Auto*, *Claude Code only* or
+- Two data sources: the account's **Claude Code** sign-in, and the **Claude desktop app**'s own
+  usage history as a fallback for the same organization (no extra sign-in). Menu → *Source* picks *Auto*, *Claude Code only* or
   *Claude Desktop only*; the footer and tray tooltip say where the numbers came from.
 - Optional **Launch at login**.
 - **Updates itself** from this repository's GitHub Releases: a new version downloads in the
@@ -75,10 +76,11 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   Linux AppImage). The macOS app, the portable exe and the deb package tell you about a new version
   and open its download page.
 - Keeps showing the last known data (clearly marked) when you're offline or the sign-in has expired.
-- **Sign in with one button**: *Sign in* (or *Install Claude Code* when it isn't installed) opens a
-  terminal where your own Claude Code signs in through your browser; the numbers appear as soon as
-  it's done. *Add account (sign in)…* adds another Claude account the same way, in a window of its
-  own ([below](#signing-in)).
+- **Sign in with one button**: the first window says *Sign in to see your limits*. **Sign in to
+  Claude** opens a terminal where your own Claude Code signs in through your browser (it offers to
+  install Claude Code first when it isn't there); **Sign in to ChatGPT** opens ChatGPT's sign-in
+  page through your own Codex. The numbers appear as soon as it's done. *Add account (sign in)…*
+  adds another account the same way, in a window of its own ([below](#signing-in)).
 - **Keeps the sign-in fresh**: when an account's Claude Code sign-in expires because you haven't
   used Claude Code for a while, the overlay lets Claude Code renew it in the background — no prompt
   is sent, and you don't have to open Claude Code. **Open Claude Code** remains in the banner as the
@@ -87,12 +89,17 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
 
 ## How it works
 
-The overlay reads the sign-in that **Claude Code** already stores on your computer. On Windows and
-Linux that's `~/.claude/.credentials.json`; on macOS it's the Keychain item `Claude Code-credentials`.
-The command-line `claude` and the Claude Code extension for VS Code (which ships its own copy of
-Claude Code) both keep their sign-in there, so either one is enough.
-It uses that token to ask Anthropic's servers for your usage, the same way the Settings → Usage page
-does.
+Every Claude account in the overlay has a **config folder of its own** (`~/.claude-account-1`,
+`-2`, …), made when you sign in to it. **Claude Code** signs in with that folder
+(`CLAUDE_CONFIG_DIR`) and stores the sign-in there: on Windows and Linux in
+`<folder>/.credentials.json`, on macOS as the Keychain item
+`Claude Code-credentials-<hash of the folder>`. The overlay reads it to ask Anthropic's servers for
+your usage, the same way the Settings → Usage page does. The command-line `claude` or the Claude
+Code extension for VS Code (which ships its own copy of Claude Code) is enough to run it.
+
+The overlay **never uses Claude Code's own folder** (`~/.claude`) — the sign-in your terminals and
+VS Code use. Signing in or out there doesn't change the overlay, and the overlay's sign-ins don't
+change your editor.
 
 - The token is **only read, never modified or refreshed** by the overlay. Refreshing would log
   Claude Code out.
@@ -102,10 +109,8 @@ does.
   overlay starts it for that in the background ([Signing in](#signing-in)) and recovers within
   seconds.
 - The account it shows (e-mail, name, organization) comes from Claude Code's settings file
-  `.claude.json`, which holds no secrets.
-- With `CLAUDE_CONFIG_DIR` (an account in its own folder) Claude Code keeps both files in that
-  folder — on macOS the sign-in is the Keychain item `Claude Code-credentials-<hash of the folder>`.
-  The overlay reads whichever account you pick (see
+  `.claude.json` in the account's folder, which holds no secrets.
+- You can also add a folder you already use with `CLAUDE_CONFIG_DIR` (see
   [Several Claude Code accounts](#several-claude-code-accounts)).
 
 **Claude desktop app (fallback).** While it runs, the Claude desktop app writes your plan usage to
@@ -115,9 +120,9 @@ it is at most 20 minutes old ("via Claude Desktop · as of 14:32"). It only read
 sign-in, no network — and never touches the desktop app's own sign-in. The file has no reset
 times and no weekly split by app, so those parts are left out. The desktop app pauses its
 sampling while the computer is idle or locked. The desktop app has a single sign-in and its samples
-name only an organization, so in *Auto* they are used only when that is the organization of the
-Claude Code account you're looking at — never another account's numbers. (With *Claude Desktop
-only* they are always shown, labelled "Claude Desktop's account" when the organization differs.)
+name only an organization, so they are used only when that is the organization of the Claude Code
+account you're looking at — never another account's numbers. It fills gaps for an account you
+have signed in to; on its own it doesn't make one.
 
 The overlay never offers a claude.ai sign-in of its own: Anthropic does not allow third-party apps
 to offer Claude.ai login or to store claude.ai session tokens. Signing in always happens in Claude
@@ -133,29 +138,26 @@ with a separate limit for one model, plus credits and **banked resets** (a full 
 windows you can redeem in ChatGPT). These are the numbers ChatGPT shows at
 `chatgpt.com/codex/settings/usage`; regular ChatGPT chats aren't part of them.
 
-- **Found by itself:** when Codex is signed in to ChatGPT on your computer (its `auth.json` exists —
-  the overlay doesn't open it), the first start — also the first one after updating — opens a ChatGPT
-  card next to the Claude one; with no Claude Code set up, the window shows ChatGPT instead. Once
-  you have seen it (or closed it), it never opens by itself again. A Claude card that has nothing to
-  show (no Claude Code, not signed in) also has a **Show ChatGPT usage** button.
-- Menu → **Show ChatGPT usage** opens a ChatGPT card (or *ChatGPT account* → pick one to switch a
-  window). Its accent is periwinkle instead of coral; the title says *ChatGPT Usage*.
+- **Sign in to ChatGPT** on a new window (or menu → *ChatGPT account* → *Add account (sign in)…*):
+  the overlay makes a Codex folder of its own for the account (`~/.codex-account-1`, `-2`, …), and
+  your Codex opens ChatGPT's sign-in page in your browser; Codex stores the sign-in in that folder.
+  The overlay never uses Codex's own folder (`~/.codex`) — the sign-in of your Codex app, command
+  line and editors. A ChatGPT card's accent is periwinkle instead of coral; the title says
+  *ChatGPT Usage*. *ChatGPT account* → pick one switches a window to it.
 - The overlay reads them through **your own Codex** — the Codex app, the `codex` command-line tool
   or the Codex extension for VS Code (also in Cursor, Windsurf, VSCodium). Every 3 minutes it starts
   `codex app-server` hidden, asks it for the account (`account/read`) and the limits
   (`account/rateLimits/read`) — the interface OpenAI documents for apps that integrate Codex — and
   closes it again (2–3 s). **Codex uses and renews its own ChatGPT sign-in for that**; the overlay
   never reads `auth.json`, never sees a ChatGPT token, sends no prompt and starts no session.
-- **Not signed in?** *Sign in* on the card asks Codex for ChatGPT's sign-in page, which opens in your
-  browser; Codex stores the sign-in itself. On Codex's own folder (`~/.codex`) that is Codex's
-  sign-in for the app, the command line and your editors too, so the overlay asks first when one
-  is there. **No Codex?** *Get Codex* opens OpenAI's Codex page.
-- **Several ChatGPT accounts** = several Codex folders (`CODEX_HOME`): menu → *ChatGPT account* →
-  *Add account (sign in)…* makes `~/.codex-account-2` (`-3`, …), signs it in through your browser
-  and gives it a window of its own; *Add Codex folder…* adds one you already use. Start the app with
-  `--codex-home=<folder|default>` to show that account, as with `--claude-config-dir`.
-- **Codex's session logs as a fallback.** Codex writes your limits into its session logs
-  (`~/.codex/sessions/…`) while you work with it. In *Auto*, when Codex can't answer (too old, not
+- **Signed out?** *Sign in* on the card asks Codex for ChatGPT's sign-in page again, for that
+  account's folder. **No Codex?** *Get Codex* opens OpenAI's Codex page.
+- **Several ChatGPT accounts** = several Codex folders (`CODEX_HOME`): each *Add account (sign in)…*
+  makes the next folder, signs it in through your browser and gives it a window of its own; *Add
+  Codex folder…* adds a `CODEX_HOME` you already use for another account (not `~/.codex`). Start
+  the app with `--codex-home=<folder>` to show that account, as with `--claude-config-dir`.
+- **Codex's session logs as a fallback.** Codex writes your limits into the session logs of the
+  account's folder (`<folder>/sessions/…`) while you work with it. In *Auto*, when Codex can't answer (too old, not
   signed in), a record at most 20 minutes old of the same account is shown ("via Codex's logs · as
   of 14:32"). Menu → *Source* → *Codex session logs only* uses only them: no process, no network,
   older records shown with their time. Only the limit records are read — never your prompts.
@@ -169,16 +171,16 @@ windows you can redeem in ChatGPT). These are the numbers ChatGPT shows at
 
 ## Requirements
 
-- [Claude Code](https://docs.claude.com/en/docs/claude-code) signed in with a Claude Pro, Max, Team
-  or Enterprise account — either the Claude Code extension for VS Code (or Cursor, Windsurf,
-  VSCodium), or the `claude` command-line tool. Not installed yet? The overlay's **Install Claude Code** button runs
-  Anthropic's installer for you and signs in ([Signing in](#signing-in)). The free plan doesn't
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) — either the `claude` command-line
+  tool or the Claude Code extension for VS Code (or Cursor, Windsurf, VSCodium) — and a Claude Pro,
+  Max, Team or Enterprise account to sign in with. Not installed yet? *Sign in to Claude* offers to
+  run Anthropic's installer for you, then signs in ([Signing in](#signing-in)). The free plan doesn't
   include Claude Code.
-- Or the Claude desktop app (Windows / macOS), running: the overlay then shows its recorded usage
-  (up to ~20 minutes old, without reset times).
+- Optional: the Claude desktop app (Windows / macOS), running — it fills gaps for a signed-in
+  account of the same organization (up to ~20 minutes old, without reset times).
 - For ChatGPT limits: a ChatGPT plan and [Codex](https://developers.openai.com/codex) — the Codex
-  app, the `codex` command-line tool or the Codex extension for VS Code — signed in with ChatGPT
-  (the card's *Sign in* does it through your browser).
+  app, the `codex` command-line tool or the Codex extension for VS Code. *Sign in to ChatGPT* signs
+  an account in through your browser.
 - Node.js 22+ only if you run from source.
 
 ## Install
@@ -233,8 +235,8 @@ folder*), so they share them. Only one copy runs at a time.
   *Refresh now* and *Expand*. While several windows are open (one per account), each also has a
   **×** that closes it.
 - **Menu:** the ⋯ button, right-click on the overlay, or that window's tray icon. It has show/hide, lock
-  (click-through) and refresh now; the data source and the Claude Code account (add folders, a
-  window per account); compact mode and which limits the pill shows, show account, always on top,
+  (click-through) and refresh now; the data source, the Claude Code and ChatGPT accounts (sign in,
+  add or remove folders, a window per account); compact mode and which limits the pill shows, show account, always on top,
   size, opacity, theme, refresh interval, show on desktops, move to display (with more than one
   monitor) and reset position; notifications (with a test notification), keyboard shortcuts and launch at login; the
   settings and logs folders, check for updates, about, restart and quit. *Sign in to Claude Code…*,
@@ -285,25 +287,26 @@ Windows' documented virtual-desktop API, called in the app itself through
 ### Signing in
 
 The overlay never signs in by itself and never sees your password. Signing in is done by **your own
-Claude Code** (unmodified), in **your browser** — the same sign-in as `claude` → `/login`:
+Claude Code** (unmodified), in **your browser** — the same sign-in as `claude` → `/login`, but always
+into a config folder the overlay makes for that account, never into Claude Code's own `~/.claude`:
 
-- **Nothing installed yet** — the card says *Claude Code isn't installed*. **Install Claude Code**
-  first shows what will happen, then opens a terminal that runs Anthropic's official installer
-  (`irm https://claude.ai/install.ps1 | iex` on Windows, `curl -fsSL https://claude.ai/install.sh | bash`
-  on macOS / Linux; it installs for your user, no admin rights) and then signs the new Claude Code
-  in. Claude Code needs a Pro, Max, Team or Enterprise plan. The card says the same when an old
-  sign-in is still on the computer but Claude Code itself isn't (its `~/.claude` folder stays when
-  Claude Code is removed).
-- **Not signed in** — **Sign in** opens a terminal running `claude auth login`. Claude Code opens
-  your browser; sign in there. If the browser doesn't open, the terminal shows a link, and a code to
-  paste if it asks for one. The numbers appear as soon as Claude Code has stored the sign-in — no
-  restart. Signing in the default account again asks first: it is also the sign-in your VS Code and
-  terminals use.
-- **Another Claude account** — menu → **Claude Code account** → **Add account (sign in)…**. The
-  overlay makes a new config folder for it (`~/.claude-account-2`, `-3`, …), Claude Code signs in
-  with that folder, and the account opens in a window of its own. If you close the terminal (or
-  nothing happens for 15 minutes), the empty folder is removed again. To use that account in a
-  terminal or VS Code too, set `CLAUDE_CONFIG_DIR` to that folder.
+- **The first window** says *Sign in to see your limits*. **Sign in to Claude** makes the folder
+  (`~/.claude-account-1`, then `-2`, …) and opens a terminal running `claude auth login` with it.
+  Claude Code opens your browser; sign in there. If the browser doesn't open, the terminal shows a
+  link, and a code to paste if it asks for one. The numbers appear in that window as soon as Claude
+  Code has stored the sign-in — no restart. If you close the terminal (or nothing happens for 15
+  minutes), the empty folder is removed again. (*Sign in to ChatGPT* does the same through Codex,
+  [above](#chatgpt-limits-through-codex).)
+- **Nothing installed yet** — *Sign in to Claude* first shows what will happen, then opens a
+  terminal that runs Anthropic's official installer (`irm https://claude.ai/install.ps1 | iex` on
+  Windows, `curl -fsSL https://claude.ai/install.sh | bash` on macOS / Linux; it installs for your
+  user, no admin rights) and then signs the new Claude Code in. Claude Code needs a Pro, Max, Team
+  or Enterprise plan.
+- **Another Claude account** — menu → **Claude Code account** → **Add account (sign in)…**: the
+  same, in a window of its own. To use that account in a terminal or VS Code too, set
+  `CLAUDE_CONFIG_DIR` to its folder.
+- **Signed out** — a card whose folder has no sign-in (any more) says *Not signed in to Claude
+  Code*; **Sign in** signs that folder in again.
 - **Kept fresh in the background** — Claude Code's sign-in expires after about 8 hours without use.
   When that happens, the overlay runs your Claude Code hidden with its built-in `/usage` command
   (`claude -p "/usage" --no-session-persistence`, for that account's folder). That command only
@@ -327,14 +330,17 @@ it off there. The option only works in the installed app, not with `npm start`.
 
 ### Several Claude Code accounts
 
-Claude Code keeps an account's sign-in in its config folder: `~/.claude` by default, or the folder
-in the `CLAUDE_CONFIG_DIR` environment variable. If you run several accounts that way — for example
-a VS Code per account, each started from a script that sets `CLAUDE_CONFIG_DIR` — the overlay can
-show any of them, in one window you switch or in a window per account:
+Claude Code keeps an account's sign-in in its config folder: the folder in the `CLAUDE_CONFIG_DIR`
+environment variable, or `~/.claude` without it. Every account of the overlay is such a folder —
+made by *Add account (sign in)…*, or one you already run an account with, for example a VS Code per
+account, each started from a script that sets `CLAUDE_CONFIG_DIR`. The overlay shows any of them,
+in one window you switch or in a window per account:
 
 - Menu → **Claude Code account** → **Add folder…** and pick the account's config folder (the one
-  `CLAUDE_CONFIG_DIR` points to; it contains `.claude.json`). The menu then lists the default
-  account and every added folder by e-mail; click one to switch. **Remove folder** takes one out.
+  `CLAUDE_CONFIG_DIR` points to; it contains `.claude.json`). Claude Code's own `~/.claude` isn't
+  taken: that sign-in stays your editor's. The menu lists every account by e-mail and folder; click
+  one to switch. **Remove folder** takes any of them out — its window closes (the last one stays,
+  without an account) and the overlay forgets its cached numbers; the folder itself stays on disk.
 - **A window per account:** menu → **Claude Code account** → **Open in its own window** → pick an
   account. It opens next to the other overlay, and each window shows its own account's numbers,
   e-mail and warnings. While more than one is open, each has a **×** button (and *Close this
@@ -349,9 +355,9 @@ show any of them, in one window you switch or in a window per account:
 - Each open window checks its own account's usage (one small request per account per refresh
   interval); an account without a window costs nothing.
 - Or pick the account from the command line — also when the overlay is already running:
-  `"Claude Usage.exe" --claude-config-dir="D:\Work\claude-config"` (`--claude-config-dir=default`
-  goes back to the default account). If that account has a window of its own, the overlay just
-  shows up; otherwise the main (first) window switches to it. Put it in the account's own script,
+  `"Claude Usage.exe" --claude-config-dir="D:\Work\claude-config"`. If that account has a window of
+  its own, the overlay just shows up; otherwise the window without an account, or else the main
+  (first) window, switches to it. Put it in the account's own script,
   next to the line that starts its VS Code:
 
   ```bat
@@ -466,8 +472,9 @@ Project guide for AI-assisted development: [CLAUDE.md](CLAUDE.md). Status and de
   your account* → *Path* → *New* → `%USERPROFILE%\.local\bin`), then open a new terminal;
   `"%USERPROFILE%\.local\bin\claude.exe" doctor` tells you what Claude Code thinks is missing. The
   overlay finds Claude Code there without PATH, so signing in and renewal work either way.
-- **"Not signed in"** (Auto mode): click **Sign in** (or **Install Claude Code**), or open the Claude
-  desktop app.
+- **"Sign in to see your limits"**: the window has no account yet — click **Sign in to Claude** or
+  **Sign in to ChatGPT**. After updating from 1.9.0 or older, sign in once more: the overlay no
+  longer shows the sign-in of Claude Code's and Codex's own folders (`~/.claude`, `~/.codex`).
 - **Sign in / Install does nothing visible**: on Linux the overlay needs one of x-terminal-emulator,
   gnome-terminal, konsole, xfce4-terminal or xterm (it says so otherwise); run `claude auth login`
   yourself then. If Claude Code was installed while the overlay was running and isn't found, it is
@@ -487,15 +494,14 @@ Project guide for AI-assisted development: [CLAUDE.md](CLAUDE.md). Status and de
 - **The overlay goes behind other windows although *Always on top* is on** (Windows): update to
   1.3.0 or newer. Versions up to 1.2.0 lost their always-on-top state whenever the taskbar itself
   wasn't on top.
-- **"Not signed in to Claude Code"**: click **Sign in** — or sign in from the Claude Code panel in
-  VS Code, or run `claude` in a terminal and use `/login`. If your Claude Code uses another config
-  folder (`CLAUDE_CONFIG_DIR`, e.g. set in the VS Code extension's settings or a launch script), add
-  that folder in menu → *Claude Code account* → *Add folder…*.
+- **"Not signed in to Claude Code"**: that account's folder has no sign-in — click **Sign in**.
+  Signing in from VS Code's Claude Code panel or `claude` → `/login` in a terminal doesn't help: that
+  signs Claude Code's own `~/.claude` in, which the overlay doesn't use.
 - **"Claude Code sign-in expired"**: usually the overlay renews it in the background first
   ("Renewing sign-in…"). Otherwise click **Open Claude Code** in the banner (or the menu). It opens
-  a new Claude Code tab in VS Code — or, without the VS Code extension, a terminal running `claude` —
-  and Claude Code renews its own token when it starts; the overlay notices within seconds. You don't
-  need to type anything. In *Auto* mode an open Claude desktop app fills the gap meanwhile.
+  a terminal running `claude` with that account's folder, and Claude Code renews its own token when
+  it starts; the overlay notices within seconds. You don't need to type anything. In *Auto* mode an
+  open Claude desktop app of the same organization fills the gap meanwhile.
 - **"No recent data from Claude Desktop"**: the desktop app isn't running, or the computer was idle
   (it doesn't sample then). Open it and use it for a moment; the overlay picks the new sample up
   within seconds.

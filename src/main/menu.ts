@@ -74,9 +74,10 @@ export interface MenuActions {
   setCodexSource(mode: CodexSourceMode): void;
   /** Show a ChatGPT account (`codex:…`) in this window (Phase 12). */
   setCodexAccount(key: string): void;
-  /** Open a window for Codex's own ChatGPT account (the menu's way in while no ChatGPT window is open). */
-  showChatGpt(): void;
-  /** A new ChatGPT account: a new Codex folder, signed in through Codex in the browser, in a window of its own. */
+  /**
+   * A new ChatGPT account: a new Codex folder, signed in through Codex in the browser, shown in the
+   * window without an account, else in a window of its own (D104).
+   */
   addCodexAccountBySignIn(): void;
   /** An existing Codex folder (a CODEX_HOME the user already uses). */
   addCodexHome(): void;
@@ -85,10 +86,10 @@ export interface MenuActions {
   codexSignIn(key: string): void;
   /** No Codex: explains and opens OpenAI's Codex page. */
   getCodex(): void;
-  /** Show another Claude Code account in this window: an added config folder, or null for the default one. */
-  setClaudeCodeDir(dir: string | null): void;
+  /** Show another Claude Code account (its config folder) in this window. */
+  setClaudeCodeDir(dir: string): void;
   /** Open a window of its own for an account (Phase 7). */
-  openAccountWindow(key: string | null): void;
+  openAccountWindow(key: string): void;
   addClaudeCodeDir(): void;
   removeClaudeCodeDir(dir: string): void;
   setNotifyAt(threshold: number, on: boolean): void;
@@ -101,7 +102,10 @@ export interface MenuActions {
   signIn(dir: string | null): void;
   /** Install Claude Code (Anthropic's installer, after a dialog), then sign that account in. */
   installClaudeCode(dir: string | null): void;
-  /** A new account: a new config folder, signed in through Claude Code, in a window of its own. */
+  /**
+   * A new account: a new config folder, signed in through Claude Code, shown in the window without an
+   * account, else in a window of its own (D104).
+   */
   addAccountBySignIn(): void;
   /** Let Claude Code renew expired sign-ins in the background. */
   setAutoRenew(on: boolean): void;
@@ -127,16 +131,18 @@ export interface MenuContext {
   loginItemAvailable: boolean;
   /** Weekly limits in the current data, offered as compact-pill toggles. */
   weeklyMeters: ReadonlyArray<{ id: string; label: string }>;
-  /** The default Claude Code account and the added config folders (claude-accounts.ts). */
+  /** The Claude accounts: their config folders (claude-accounts.ts). */
   accounts: readonly AccountMenuEntry[];
   /** Accounts whose sign-in needs the user: Open Claude Code, Sign in or Install (Phase 8), each with its label. */
   claudeCodeActions: ReadonlyArray<{ dir: string | null; action: ClaudeCodeAction; label: string }>;
   /** Accounts whose background renewal stopped (unexpected answer from Claude Code), by short label. */
   renewStopped: readonly string[];
-  /** Codex's default ChatGPT account and the added Codex folders (codex-accounts.ts, Phase 12). */
+  /** The ChatGPT accounts: their Codex folders (codex-accounts.ts, Phase 12). */
   codexAccounts: readonly CodexMenuEntry[];
   /** ChatGPT accounts whose sign-in needs the user: Sign in or Get Codex, each with its label. */
   codexActions: ReadonlyArray<{ key: string; action: CodexAction; label: string }>;
+  /** The window has no account yet: the menu offers both sign-ins at the top level (D104). */
+  noAccount: boolean;
   /** Which kinds of window the menu is about (its Source choices follow). */
   providers: { claude: boolean; codex: boolean };
   shortcuts: ShortcutsStatus;
@@ -182,9 +188,9 @@ function accountItems(context: MenuContext, actions: MenuActions): MenuItemConst
  * items switch this window, *Open in its own window* lists the accounts without one.
  */
 function windowAccountItems(
-  entries: ReadonlyArray<{ key: string | null; label: string; selected: boolean; hasWindow: boolean }>,
-  switchTo: (key: string | null) => void,
-  openWindow: (key: string | null) => void,
+  entries: ReadonlyArray<{ key: string; label: string; selected: boolean; hasWindow: boolean }>,
+  switchTo: (key: string) => void,
+  openWindow: (key: string) => void,
 ): MenuItemConstructorOptions[] {
   const withoutWindow = entries.filter((entry) => !entry.hasWindow);
   return [
@@ -252,9 +258,9 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
       else if (update.action === 'open-download-page') actions.openUpdateDownloadPage();
     },
   };
-  const added = context.accounts.flatMap(({ dir, label }) => (dir === null ? [] : [{ dir, label }]));
-  const addedCodex = context.codexAccounts.slice(1).map(({ key, label }) => ({ dir: key.slice('codex:'.length), label }));
-  const noChatGptWindow = !context.codexAccounts.some((entry) => entry.hasWindow);
+  // Every account is a folder of its own and can be removed (D104).
+  const claudeFolders = context.accounts.map(({ dir, label }) => ({ dir, label }));
+  const codexFolders = context.codexAccounts.map(({ dir, label }) => ({ dir, label }));
 
   const template: MenuItemConstructorOptions[] = [
     ...(update.prominent ? [updateItem, { type: 'separator' as const }] : []),
@@ -278,14 +284,14 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
       label: 'Claude Code account',
       submenu: [
         ...accountItems(context, actions),
-        { type: 'separator' },
+        ...(context.accounts.length > 0 ? [{ type: 'separator' as const }] : []),
         { label: 'Add account (sign in)…', click: () => actions.addAccountBySignIn() },
         { label: 'Add folder…', click: () => actions.addClaudeCodeDir() },
-        ...(added.length > 0
+        ...(claudeFolders.length > 0
           ? [
               {
                 label: 'Remove folder',
-                submenu: added.map(({ dir, label }) => ({ label, click: () => actions.removeClaudeCodeDir(dir) })),
+                submenu: claudeFolders.map(({ dir, label }) => ({ label, click: () => actions.removeClaudeCodeDir(dir) })),
               },
             ]
           : []),
@@ -301,20 +307,24 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
       submenu: [
         ...windowAccountItems(
           context.codexAccounts,
-          (key) => {
-            if (key !== null) actions.setCodexAccount(key);
-          },
+          (key) => actions.setCodexAccount(key),
           (key) => actions.openAccountWindow(key),
         ),
-        { type: 'separator' },
+        ...(context.codexAccounts.length > 0 ? [{ type: 'separator' as const }] : []),
         { label: 'Add account (sign in)…', click: () => actions.addCodexAccountBySignIn() },
         { label: 'Add Codex folder…', click: () => actions.addCodexHome() },
-        ...(addedCodex.length > 0
-          ? [{ label: 'Remove folder', submenu: addedCodex.map(({ dir, label }) => ({ label, click: () => actions.removeCodexHome(dir) })) }]
+        ...(codexFolders.length > 0
+          ? [{ label: 'Remove folder', submenu: codexFolders.map(({ dir, label }) => ({ label, click: () => actions.removeCodexHome(dir) })) }]
           : []),
       ],
     },
-    ...(noChatGptWindow ? [{ label: 'Show ChatGPT usage', click: () => actions.showChatGpt() }] : []),
+    // A window without an account: both ways to give it one (D104).
+    ...(context.noAccount
+      ? [
+          { label: 'Sign in to Claude…', click: () => actions.addAccountBySignIn() },
+          { label: 'Sign in to ChatGPT…', click: () => actions.addCodexAccountBySignIn() },
+        ]
+      : []),
     // Sign-ins that need the user: always through their own Claude Code (D3, D28) or Codex (Phase 12).
     ...context.claudeCodeActions.map(({ dir, action, label }) => ({
       label,

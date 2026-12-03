@@ -57,11 +57,11 @@ export const STRIPPED_ENV: readonly string[] = [
   'CLAUDE_CODE_SSE_PORT',
 ];
 
-/** The hidden run's environment: the account's config folder (null = the default account, as inherited). */
-export function renewalEnv(base: NodeJS.ProcessEnv, configDir: string | null): NodeJS.ProcessEnv {
+/** The hidden run's environment: always the account's own config folder (D104). */
+export function renewalEnv(base: NodeJS.ProcessEnv, configDir: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base, NO_COLOR: '1' };
   for (const name of STRIPPED_ENV) delete env[name];
-  if (configDir !== null) env.CLAUDE_CONFIG_DIR = configDir;
+  env.CLAUDE_CONFIG_DIR = configDir;
   return env;
 }
 

@@ -427,8 +427,8 @@ interface BannerSpec {
   title: string;
   body: Child[];
   action?: { label: string; run: () => void };
-  /** ChatGPT is there too (D101): a line and a second button, in ChatGPT's colour, that shows it in this window. */
-  chatGpt?: { note: string; label: string; run: () => void };
+  /** A second button in ChatGPT's colour: a card without an account signs in to ChatGPT with it (D104). */
+  chatGpt?: { label: string; run: () => void };
 }
 
 /**
@@ -466,10 +466,7 @@ function codexBannerSpec(st: AppState, now: Date): BannerSpec | null {
         return key('Codex isn’t installed', 'Claude Usage reads your ChatGPT limits through Codex, OpenAI’s coding agent. Get it, then sign in with ChatGPT.');
       }
       if (st.status.reason === 'api-key') return key('Codex uses an API key', 'Plan limits come with a ChatGPT sign-in. Sign in with your ChatGPT account through your browser.');
-      return key(
-        st.addedAccount ? 'This ChatGPT account isn’t signed in' : 'Not signed in to ChatGPT',
-        'Sign in with your ChatGPT account through your browser — Codex keeps the sign-in.',
-      );
+      return key('This ChatGPT account isn’t signed in', 'Sign in with your ChatGPT account through your browser — Codex keeps the sign-in.');
     },
     'token-expired': () => key('Sign in again', 'Codex’s ChatGPT sign-in has ended and couldn’t be renewed. Sign in again through your browser.'),
     'desktop-unavailable': () => ({
@@ -486,31 +483,27 @@ function codexBannerSpec(st: AppState, now: Date): BannerSpec | null {
 }
 
 /**
- * A Claude card with nothing to show (no Claude Code, not signed in) offers ChatGPT while no window
- * shows it (D101), so someone with ChatGPT and Codex finds it without the menu.
+ * A window without an account (D104): sign in to Claude (through Claude Code) or to ChatGPT (through
+ * Codex), each into a folder of the app's own — never the computer's own Claude Code or Codex sign-in.
  */
-function withChatGpt(spec: BannerSpec | null, st: AppState): BannerSpec | null {
-  const offer = st.chatGpt;
-  if (!spec || !offer || st.addedAccount || st.claudeCode.signingIn) return spec;
-  const notSetUp = st.status.kind === 'no-credentials' || (st.status.kind === 'token-expired' && claudeCodeAction(st.status, st.claudeCode) === 'install');
-  if (!notSetUp) return spec;
+function noAccountSpec(st: AppState): BannerSpec {
+  const waiting = st.claudeCode.signingIn ? SIGNING_IN : st.codex.signingIn ? CODEX_SIGNING_IN : null;
   return {
-    ...spec,
-    chatGpt: {
-      note: offer.signedIn ? 'ChatGPT is signed in through Codex on this computer.' : 'Using ChatGPT? Claude Usage shows its Codex limits too.',
-      label: 'Show ChatGPT usage',
-      run: () => api.showChatGpt(),
-    },
+    tone: 'warn',
+    icon: 'key',
+    title: 'Sign in to see your limits',
+    body: [waiting ?? 'Sign in with your Claude account through Claude Code, or your ChatGPT account through Codex. Each account gets a sign-in of its own here.'],
+    action: { label: 'Sign in to Claude', run: () => api.signIn() },
+    chatGpt: { label: 'Sign in to ChatGPT', run: () => api.signInChatGpt() },
   };
 }
 
 function bannerSpec(st: AppState, now: Date): BannerSpec | null {
-  return st.provider === 'codex' ? codexBannerSpec(st, now) : withChatGpt(claudeBannerSpec(st, now), st);
+  if (st.noAccount) return noAccountSpec(st);
+  return st.provider === 'codex' ? codexBannerSpec(st, now) : claudeBannerSpec(st, now);
 }
 
 function claudeBannerSpec(st: AppState, now: Date): BannerSpec | null {
-  // Claude Desktop only helps the account it is signed in to; an added folder's, as a rule, not (D51).
-  const desktopHint = st.sourceMode === 'auto' && !st.addedAccount;
   const { claudeCode } = st;
   const next = claudeCodeAction(st.status, claudeCode);
   const action = next ? ACTIONS[next] : undefined;
@@ -529,7 +522,7 @@ function claudeBannerSpec(st: AppState, now: Date): BannerSpec | null {
         // Claude Code's folder (and an old sign-in in it) outlives Claude Code itself (D72).
         return {
           ...signIn('Claude Code isn’t installed'),
-          body: [`An old Claude Code sign-in is here, but not Claude Code itself. Install it, then sign in through your browser${desktopHint ? ', or open the Claude desktop app' : ''}.`],
+          body: ['An old Claude Code sign-in is here, but not Claude Code itself. Install it, then sign in through your browser.'],
         };
       }
       if (next !== 'open') return signInAgain();
@@ -537,30 +530,23 @@ function claudeBannerSpec(st: AppState, now: Date): BannerSpec | null {
         tone: 'warn',
         icon: 'key',
         title: 'Claude Code sign-in expired',
-        body: [
-          desktopHint
-            ? 'Open Claude Code to renew it, or keep the Claude desktop app open. The overlay recovers on its own.'
-            : 'Open Claude Code to renew it — the overlay recovers on its own.',
-        ],
+        body: ['Open Claude Code to renew it — the overlay recovers on its own.'],
         action: OPEN_CLAUDE_CODE,
       };
     },
     'no-credentials': () => {
-      const desktop = desktopHint ? ', or open the Claude desktop app' : '';
       if (st.status.reason === 'free-plan') {
-        return { ...signIn('No Claude Code on this plan'), body: [`Claude Code needs a Pro, Max, Team or Enterprise plan. Sign in with such an account${desktop}.`] };
+        return { ...signIn('No Claude Code on this plan'), body: ['Claude Code needs a Pro, Max, Team or Enterprise plan. Sign in with such an account.'] };
       }
       if (st.status.reason === 'sign-in-ended' && claudeCode.installed) return signInAgain();
       if (!claudeCode.installed) {
         return {
           ...signIn('Claude Code isn’t installed'),
-          body: [`Claude Usage reads your limits through Claude Code. Install it, then sign in through your browser${desktop}.`],
+          body: ['Claude Usage reads your limits through Claude Code. Install it, then sign in through your browser.'],
         };
       }
-      const body = st.addedAccount
-        ? 'This account’s folder has no sign-in yet. Sign in with Claude Code through your browser.'
-        : `Sign in with Claude Code through your browser${desktop}. The overlay picks it up by itself.`;
-      return { ...signIn(st.addedAccount ? 'Not signed in to Claude Code' : 'Not signed in'), body: [claudeCode.signingIn ? SIGNING_IN : body] };
+      const body = 'This account’s folder has no sign-in yet. Sign in with Claude Code through your browser.';
+      return { ...signIn('Not signed in to Claude Code'), body: [claudeCode.signingIn ? SIGNING_IN : body] };
     },
     'desktop-unavailable': () => ({
       tone: 'warn',
@@ -591,7 +577,7 @@ function banner(st: AppState, now: Date): HTMLElement | null {
   };
   const buttons: HTMLButtonElement[] = [];
   if (spec.action) buttons.push(button(spec.action.label, spec.action.run));
-  // ChatGPT's button wears ChatGPT's accent (the .provider-codex colours, D101).
+  // ChatGPT's button wears ChatGPT's accent (the .provider-codex colours, D101, D104).
   if (spec.chatGpt) buttons.push(button(spec.chatGpt.label, spec.chatGpt.run, ' provider-codex'));
   return h(
     'div',
@@ -602,7 +588,6 @@ function banner(st: AppState, now: Date): HTMLElement | null {
       null,
       h('div', 'banner-title', spec.title),
       h('div', 'banner-body', ...spec.body),
-      spec.chatGpt ? h('div', 'banner-body banner-note', spec.chatGpt.note) : null,
       buttons.length > 0 ? h('div', 'banner-actions', ...buttons) : null,
     ),
   );
@@ -667,6 +652,7 @@ function expandedView(st: AppState, now: Date): HTMLElement {
 }
 
 function compactStatusText(st: AppState): string {
+  if (st.noAccount) return st.claudeCode.signingIn || st.codex.signingIn ? 'Signing in…' : 'Not signed in';
   if (st.provider === 'codex') {
     const codexTexts: Partial<Record<StatusKind, string>> = {
       loading: 'Loading…',

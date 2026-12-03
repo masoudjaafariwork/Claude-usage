@@ -37,13 +37,12 @@ test('renewalEnv: the account’s folder, and no other sign-in or parent session
     CLAUDE_CONFIG_DIR: '/home/j/.claude-default',
   };
   const added = renewalEnv(base, '/home/j/.claude-account-2');
-  assert.equal(added.CLAUDE_CONFIG_DIR, '/home/j/.claude-account-2');
+  assert.equal(added.CLAUDE_CONFIG_DIR, '/home/j/.claude-account-2', 'always the account’s own folder, never an inherited one');
   assert.equal(added.HTTPS_PROXY, 'http://proxy:8080', 'proxy settings stay');
   for (const name of ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDECODE', 'ELECTRON_RUN_AS_NODE']) {
     assert.equal(added[name], undefined, name);
   }
-  assert.equal(renewalEnv(base, null).CLAUDE_CONFIG_DIR, '/home/j/.claude-default', 'the default account: as the app has it');
-  assert.equal(renewalEnv(base, null).NO_COLOR, '1');
+  assert.equal(added.NO_COLOR, '1');
   assert.equal(base.ANTHROPIC_API_KEY, 'sk-ant-x', 'the app’s own environment is left alone');
 });
 

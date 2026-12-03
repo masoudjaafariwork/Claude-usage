@@ -161,15 +161,6 @@ export interface CodexView {
   signingIn: boolean;
 }
 
-/**
- * ChatGPT is there too (D101): a Claude window with nothing to show offers it while no window shows a
- * ChatGPT account, so a ChatGPT user finds it without the menu.
- */
-export interface ChatGptOffer {
-  /** Codex is signed in to ChatGPT on this computer (its `auth.json` exists; never read). */
-  signedIn: boolean;
-}
-
 /** Settings the renderer needs to know about. */
 export interface ViewSettings {
   compact: boolean;
@@ -199,14 +190,15 @@ export interface AppState {
    * is no snapshot yet; a snapshot's own account wins otherwise (D41).
    */
   selectedAccount: AccountInfo | null;
-  /** True when this window shows an added config folder instead of the default account (Phase 6). */
-  addedAccount: boolean;
-  /** Sign-in through Claude Code: install / sign in / renewing (Phase 8). Claude windows only. */
+  /**
+   * The window has no account yet (D104): the card asks to sign in to Claude or to ChatGPT, each into
+   * a folder of the app's own. The app never shows Claude Code's or Codex's own sign-in.
+   */
+  noAccount: boolean;
+  /** Sign-in through Claude Code: install / sign in / renewing (Phase 8). Claude windows (and a window without an account). */
   claudeCode: ClaudeCodeView;
-  /** Sign-in through Codex (Phase 12). ChatGPT windows only. */
+  /** Sign-in through Codex (Phase 12). ChatGPT windows (and a window without an account). */
   codex: CodexView;
-  /** Claude windows while no window shows a ChatGPT account: the card can offer it (D101); else null. */
-  chatGpt: ChatGptOffer | null;
   /**
    * More than one overlay window is open (one per account, Phase 7): this one can be closed on its
    * own, so it shows a close button. The last window can only be hidden.
@@ -248,8 +240,8 @@ export interface OverlayApi {
   installClaudeCode(): void;
   /** No Codex on this computer: explains and opens OpenAI's Codex page (Phase 12). */
   getCodex(): void;
-  /** This Claude window shows Codex's ChatGPT account instead (the card's offer, D101). */
-  showChatGpt(): void;
+  /** A window without an account: sign in to a new ChatGPT account through Codex, shown in this window (D104). */
+  signInChatGpt(): void;
   /** Whether the page is hidden (Page Visibility API): hidden while the window is shown means Chromium stopped drawing it (D60). */
   pageVisibility(hidden: boolean): void;
 }
