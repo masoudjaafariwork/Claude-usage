@@ -901,3 +901,5 @@ entries go below and keep numbering on.
 - Version 2.0.0 (D105): `npm version 2.0.0 --no-git-tag-version`; release commit, `main` pushed,
   annotated tag `v2.0.0` pushed by name (checked `git log -1` right before tagging). The owner
   publishes the draft by hand.
+- CI (`release:check ci 2.0.0 --wait`): run 47233842992 succeeded — Build on windows-latest,
+  ubuntu-latest and macos-latest and *Draft GitHub Release* all passed; the draft holds the files.
