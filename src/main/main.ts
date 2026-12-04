@@ -35,7 +35,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { claudeCodeAction, codexAction } from '../shared/format';
+import { claudeCodeAction, codexAction, type ClaudeCodeAction } from '../shared/format';
 import type { AccountInfo } from '../shared/types';
 import {
   CODEX_AUTH_FILE,
@@ -639,9 +639,15 @@ function start(): void {
     const weeklyMeters = (target.service.snapshot?.meters ?? []).filter((meter) => meter.group === 'weekly');
     // A window without an account offers both sign-ins instead (D104).
     const claudeAction = target.provider === 'claude' && target.account !== null ? claudeCodeAction(status, claudeCode) : null;
-    const claudeCodeActions = claudeAction
-      ? [{ dir: target.account, action: claudeAction, label: { open: 'Open Claude Code', 'sign-in': 'Sign in to Claude Code…', install: 'Install Claude Code…' }[claudeAction] }]
+    const claudeActionLabel = { open: 'Open Claude Code', 'sign-in': 'Sign in to Claude Code…', install: 'Install Claude Code…' } as const;
+    const claudeCodeActions: Array<{ dir: string | null; action: ClaudeCodeAction; label: string }> = claudeAction
+      ? [{ dir: target.account, action: claudeAction, label: claudeActionLabel[claudeAction] }]
       : [];
+    // An expired sign-in: the card offers only *Sign in* (D106); *Open Claude Code* stays here for
+    // those who want Claude Code to try renewing it in front of them (D34).
+    if (claudeAction === 'sign-in' && status.kind === 'token-expired' && status.reason !== 'sign-in-ended' && !claudeCode.signInEnded) {
+      claudeCodeActions.push({ dir: target.account, action: 'open', label: claudeActionLabel.open });
+    }
     const chatGptAction = target.provider === 'codex' && target.account !== null ? codexAction(status, codex) : null;
     const codexActions =
       chatGptAction && target.account !== null
@@ -1018,14 +1024,14 @@ function start(): void {
       });
       if (response !== 0) return;
     }
-    const key = resolveCodexAccount(dir);
-    if (target && overlays.includes(target)) switchToAccount(target, key);
-    else openWindow(key);
+    // A window of its own, like every new account (D107): the window it was asked from keeps its account.
+    showNewAccount(resolveCodexAccount(dir), target);
+    void readAccounts();
   }
 
   /**
    * Menu → Add folder…: a folder picker, with a warning when the folder has no Claude Code files.
-   * The window whose menu it was shows it; without one it gets its own window.
+   * The account gets a window of its own (or the window without an account, D107).
    */
   async function addClaudeCodeDir(target: Overlay | null): Promise<void> {
     const result = await dialog.showOpenDialog({
@@ -1054,11 +1060,9 @@ function start(): void {
       });
       if (response !== 0) return;
     }
-    if (target && overlays.includes(target)) switchAccount(target, dir);
-    else {
-      openWindow(resolveAccount(dir));
-      void readAccounts();
-    }
+    // A window of its own, like every new account (D107): the window it was asked from keeps its account.
+    showNewAccount(resolveAccount(dir), target);
+    void readAccounts();
   }
 
   /**

@@ -83,8 +83,8 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   adds another account the same way, in a window of its own ([below](#signing-in)).
 - **Keeps the sign-in fresh**: when an account's Claude Code sign-in expires because you haven't
   used Claude Code for a while, the overlay lets Claude Code renew it in the background — no prompt
-  is sent, and you don't have to open Claude Code. **Open Claude Code** remains in the banner as the
-  manual way.
+  is sent, and you don't have to open Claude Code. If that doesn't bring it back, the card says
+  **Sign in again** with one **Sign in** button (your browser, as at the start).
 - A small diagnostic log with secrets removed (menu → *Open logs folder*).
 
 ## How it works
@@ -240,7 +240,7 @@ folder*), so they share them. Only one copy runs at a time.
   size, opacity, theme, refresh interval, show on desktops, move to display (with more than one
   monitor) and reset position; notifications (with a test notification), keyboard shortcuts and launch at login; the
   settings and logs folders, check for updates, about, restart and quit. *Sign in to Claude Code…*,
-  *Install Claude Code…* or *Open Claude Code* shows up when an account needs it, and *Restart to
+  *Install Claude Code…* (and, for an expired sign-in, *Open Claude Code*) shows up when an account needs it, and *Restart to
   update* at the top when an update is ready.
 - **Keyboard:** `Ctrl+Alt+U` shows/hides the overlay and `Ctrl+Alt+Shift+U` locks/unlocks it from
   any app (`⌘⌥U` / `⌘⌥⇧U` on macOS). Menu → *Keyboard shortcuts* switches them off. To use other
@@ -317,9 +317,10 @@ into a config folder the overlay makes for that account, never into Claude Code'
   **Claude Code account** → **Renew sign-in automatically** switches it off. If Claude Code ever
   answers with something that isn't `/usage` output, renewal stops for that account (the menu and
   the log say so) until Claude Code is updated or the switch is turned on again.
-- **Sign in again** — a sign-in doesn't last forever. When Claude Code can't renew it any more
-  (it signs the account out, or the sign-in's end date has passed), the card asks you to **Sign in**
-  again.
+- **Sign in again** — when the background renewal doesn't bring an expired sign-in back (or can't
+  run: Claude Code too old, offline, the switch off), the card asks you to **Sign in** again — one
+  button, your browser. Menu → *Open Claude Code* is still there for letting Claude Code try in front
+  of you.
 
 ### Launch at login
 
@@ -339,7 +340,7 @@ in one window you switch or in a window per account:
 - Menu → **Claude Code account** → **Add folder…** and pick the account's config folder (the one
   `CLAUDE_CONFIG_DIR` points to; it contains `.claude.json`). Claude Code's own `~/.claude` isn't
   taken: that sign-in stays your editor's. The menu lists every account by e-mail and folder; click
-  one to switch. **Remove folder** takes any of them out — its window closes (the last one stays,
+  one to switch. An added folder opens in a window of its own. **Remove folder** takes any of them out — its window closes (the last one stays,
   without an account) and the overlay forgets its cached numbers; the folder itself stays on disk.
 - **A window per account:** menu → **Claude Code account** → **Open in its own window** → pick an
   account. It opens next to the other overlay, and each window shows its own account's numbers,
@@ -369,7 +370,7 @@ in one window you switch or in a window per account:
 
 - **Add account (sign in)…** does all of this in one step for a new account: a new folder, the
   sign-in in your browser, a window of its own ([Signing in](#signing-in)).
-- **Open Claude Code** (shown when that account's sign-in has expired) opens a terminal that runs
+- **Open Claude Code** (in the menu when that account's sign-in has expired) opens a terminal that runs
   `claude` with that folder, so Claude Code renews the right account; **Sign in** signs that folder
   in. Both need the `claude` command or the Claude Code extension for VS Code installed. Background
   renewal also runs with each account's own folder.
@@ -479,12 +480,10 @@ Project guide for AI-assisted development: [CLAUDE.md](CLAUDE.md). Status and de
   gnome-terminal, konsole, xfce4-terminal or xterm (it says so otherwise); run `claude auth login`
   yourself then. If Claude Code was installed while the overlay was running and isn't found, it is
   looked for again on every click — in `~/.local/bin`, npm's folder and, on Windows, WinGet's.
-- **"Renewing sign-in…" and then "Claude Code sign-in expired" again**: the background renewal
-  didn't work this time (it tries again later, see [Signing in](#signing-in)); the log says why.
-  **Open Claude Code** still works as before. Renewal needs Claude Code 2.1.283 or newer — update it
-  (`claude update`).
-- **"Sign in again"**: Claude Code's sign-in for that account has ended (renewing isn't possible any
-  more). Click **Sign in**.
+- **"Renewing sign-in…" and then "Sign in again"**: the background renewal didn't bring the sign-in
+  back (it still tries again later, see [Signing in](#signing-in)); the log says why. Click **Sign
+  in** — your browser opens and the numbers return as soon as you're done. Renewal needs Claude Code
+  2.1.283 or newer — update it (`claude update`).
 - **"No Claude Code on this plan"**: the account is on the free plan, which doesn't include Claude
   Code. Sign in with a Pro, Max, Team or Enterprise account.
 - **The overlay vanished and nothing brings it back** (tray click, *Show overlay*, the shortcut):
@@ -497,11 +496,6 @@ Project guide for AI-assisted development: [CLAUDE.md](CLAUDE.md). Status and de
 - **"Not signed in to Claude Code"**: that account's folder has no sign-in — click **Sign in**.
   Signing in from VS Code's Claude Code panel or `claude` → `/login` in a terminal doesn't help: that
   signs Claude Code's own `~/.claude` in, which the overlay doesn't use.
-- **"Claude Code sign-in expired"**: usually the overlay renews it in the background first
-  ("Renewing sign-in…"). Otherwise click **Open Claude Code** in the banner (or the menu). It opens
-  a terminal running `claude` with that account's folder, and Claude Code renews its own token when
-  it starts; the overlay notices within seconds. You don't need to type anything. In *Auto* mode an
-  open Claude desktop app of the same organization fills the gap meanwhile.
 - **"No recent data from Claude Desktop"**: the desktop app isn't running, or the computer was idle
   (it doesn't sample then). Open it and use it for a moment; the overlay picks the new sample up
   within seconds.

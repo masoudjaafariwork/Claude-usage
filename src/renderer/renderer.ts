@@ -440,7 +440,6 @@ const ACTIONS: Record<ClaudeCodeAction, { label: string; run: () => void }> = {
   'sign-in': { label: 'Sign in', run: () => api.signIn() },
   install: { label: 'Install Claude Code', run: () => api.installClaudeCode() },
 };
-const OPEN_CLAUDE_CODE = ACTIONS.open;
 const SIGNING_IN = 'Finish signing in through your browser — the overlay picks it up by itself.';
 
 function retryText(st: AppState, now: Date): string {
@@ -511,12 +510,12 @@ function claudeBannerSpec(st: AppState, now: Date): BannerSpec | null {
   // The sign-in itself is over (renewal can't help, or Claude Code signed the account out).
   const signInAgain = (): BannerSpec => ({
     ...signIn('Sign in again'),
-    body: [claudeCode.signingIn ? SIGNING_IN : 'Claude Code’s sign-in for this account has ended and can’t be renewed. Sign in again through your browser.'],
+    body: [claudeCode.signingIn ? SIGNING_IN : 'Your Claude sign-in has expired and couldn’t be renewed. Sign in again through your browser — the overlay picks it up by itself.'],
   });
   const specs: Partial<Record<StatusKind, () => BannerSpec>> = {
     'token-expired': () => {
       if (claudeCode.renewing) {
-        return { tone: 'warn', icon: 'key', title: 'Renewing sign-in…', body: ['Claude Code is renewing its sign-in in the background — no need to open it.'] };
+        return { tone: 'warn', icon: 'key', title: 'Renewing sign-in…', body: ['Your Claude sign-in has expired. Claude Code is renewing it in the background — nothing to do.'] };
       }
       if (next === 'install') {
         // Claude Code's folder (and an old sign-in in it) outlives Claude Code itself (D72).
@@ -525,14 +524,8 @@ function claudeBannerSpec(st: AppState, now: Date): BannerSpec | null {
           body: ['An old Claude Code sign-in is here, but not Claude Code itself. Install it, then sign in through your browser.'],
         };
       }
-      if (next !== 'open') return signInAgain();
-      return {
-        tone: 'warn',
-        icon: 'key',
-        title: 'Claude Code sign-in expired',
-        body: ['Open Claude Code to renew it — the overlay recovers on its own.'],
-        action: OPEN_CLAUDE_CODE,
-      };
+      // The background renewal didn't bring it back (or can't run): one button, the browser sign-in (D106).
+      return signInAgain();
     },
     'no-credentials': () => {
       if (st.status.reason === 'free-plan') {
@@ -669,13 +662,7 @@ function compactStatusText(st: AppState): string {
   const texts: Partial<Record<StatusKind, string>> = {
     loading: 'Loading…',
     'no-credentials': !st.claudeCode.installed ? 'No Claude Code' : st.status.reason === 'sign-in-ended' ? 'Sign in again' : 'Not signed in',
-    'token-expired': st.claudeCode.renewing
-      ? 'Renewing sign-in…'
-      : next === 'install'
-        ? 'No Claude Code'
-        : next === 'open'
-          ? 'Sign-in expired'
-          : 'Sign in again',
+    'token-expired': st.claudeCode.renewing ? 'Renewing sign-in…' : next === 'install' ? 'No Claude Code' : 'Sign in again',
     'desktop-unavailable': 'No Desktop data',
     'rate-limited': 'Rate limited',
     'network-error': 'Offline',

@@ -3,13 +3,14 @@ import { test } from 'node:test';
 import type { ClaudeCodeView, LimitMeter, Status } from './types';
 import { claudeCodeAction, codexAction, compactMeters, formatAgo, formatApprox, formatClock, formatDuration, initials, resetCountdown, shortenEmail } from './format';
 
-test('claudeCodeAction: install / sign in / open Claude Code / nothing (Phase 8)', () => {
+test('claudeCodeAction: install / sign in / nothing (Phase 8, D106)', () => {
   const view = (overrides: Partial<ClaudeCodeView> = {}): ClaudeCodeView => ({ installed: true, renewing: false, signInEnded: false, signingIn: false, ...overrides });
   const expired: Status = { kind: 'token-expired', reason: 'expired' };
   assert.equal(claudeCodeAction({ kind: 'no-credentials' }, view()), 'sign-in');
   assert.equal(claudeCodeAction({ kind: 'no-credentials' }, view({ installed: false })), 'install');
   assert.equal(claudeCodeAction({ kind: 'no-credentials', reason: 'free-plan' }, view()), 'sign-in', 'with another account');
-  assert.equal(claudeCodeAction(expired, view()), 'open', 'Claude Code may still renew it (D34)');
+  assert.equal(claudeCodeAction(expired, view()), 'sign-in', 'the background renewal did not bring it back (D106)');
+  assert.equal(claudeCodeAction({ kind: 'token-expired', reason: 'rejected' }, view()), 'sign-in');
   assert.equal(claudeCodeAction(expired, view({ renewing: true })), null, 'it is renewing right now');
   assert.equal(claudeCodeAction(expired, view({ signInEnded: true })), 'sign-in');
   assert.equal(claudeCodeAction({ kind: 'token-expired', reason: 'sign-in-ended' }, view()), 'sign-in');

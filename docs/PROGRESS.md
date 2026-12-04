@@ -93,10 +93,9 @@ planned and running phases in [`phases/`](phases/), finished ones in
   Release; the owner publishes the draft by hand (every release since 1.0.0). The whole procedure
   is the `/release` skill, with `npm run release:check` before tagging, for CI and after
   publishing (D83).
-- **Open Claude Code** (banner button on "sign-in expired" / "not signed in", plus a menu item in
-  those states): opens the user's own Claude Code — a new Claude Code tab in VS Code
-  (`vscode://anthropic.claude-code/open`) when the extension is installed, else a terminal running
-  `claude`, else the setup page. Claude Code renews its own token when it starts; the overlay
+- **Open Claude Code** (a menu item while an account's sign-in is expired; the card itself offers
+  *Sign in* once the background renewal didn't help, D106): opens a terminal running `claude` with
+  that account's folder (D104). Claude Code renews its own token when it starts; the overlay
   watches `.credentials.json` and recovers within seconds (D34).
 - **Notifications (Phase 4):** native notification when a limit reaches 75 %, 90 % or 100 %, once
   per limit, threshold and window, and optionally when such a limit resets (menu → *Notifications*,
@@ -130,7 +129,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
   menu item itself (D56).
 - **Several Claude Code accounts (Phase 6):** menu → *Claude Code account* lists the account
   folders (one `CLAUDE_CONFIG_DIR` per account, e.g. one VS Code profile each; since D104 no default
-  account) as "e-mail — folder"; *Add folder…* / *Remove folder*. Each account has its own cached
+  account) as "e-mail — folder"; *Add folder…* (a window of its own, D107) / *Remove folder*. Each account has its own cached
   data, pace history and notification records. `Claude Usage.exe --claude-config-dir=<folder>` picks
   one at start or switches a running copy, so an account's own `.bat` can switch the overlay. *Open
   Claude Code* runs `claude` in a terminal with the account's folder (never VS Code's tab, D104).
@@ -286,6 +285,8 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D103 | **Version 1.9.0** for ChatGPT found at first run (D101) and a tray icon per account (D102) | Semantic Versioning: new user-visible features that break nothing are a minor version (as D49 / D55 / D65 / D71 / D73 / D84 / D87 / D96 / D100). Settings of 1.8.0 are read unchanged (the new `chatGptShown` defaults to false); going back to 1.8.0 drops `chatGptShown` and brings back the single tray icon. No packaging input changed |
 | D104 | **No default account: every account is a folder of the app's own.** Claude Code's `~/.claude` and Codex's `~/.codex` (the computer's own sign-in — terminals, VS Code, the Codex app) are never read, listed or run: `claudeCodeLocation(dir)` / `codexEnv(…, home)` / `renewalEnv(…, dir)` / the launcher's `configDir` take a folder (no null), and `isClaudeCodeOwnFolder` / `isCodexOwnFolder` refuse the own folders in *Add folder…* (a dialog points to *Add account (sign in)…*) and in `--claude-config-dir` / `--codex-home` (`=default` is gone). The app deletes `CLAUDE_CONFIG_DIR` / `CODEX_HOME` from its own environment at start. Window account `null` now means **no account yet**: no sources (`autoOrder: []`), status `NO_ACCOUNT`, `AppState.noAccount` → banner *Sign in to see your limits* with *Sign in to Claude* (`addAccountBySignIn`: next `~/.claude-account-N`, from 1) and *Sign in to ChatGPT* (IPC `codex:sign-in-new` → `addCodexAccountBySignIn`: next `~/.codex-account-N`); the window shows "Signing in…" meanwhile (`setNewAccountSignIn`), and the new account goes into the window it was asked from, else any window without an account, else a new window (`showNewAccount`). *Remove folder* lists every Claude and Codex account; removing one closes its window, or turns the last window into one without an account, and deletes `userData/accounts/<key>/` (never the folder itself). *Open Claude Code* always runs a terminal with the account's folder — VS Code's `/open` URI (D53's editor route) is gone, since that tab uses `~/.claude`. Claude Desktop's samples need the account's org in every mode (`orgMatch: 'strict'`), so Desktop alone makes no account. Settings: windows of `null` / `codex:default` / unknown folders become one window without an account (the main window keeps its place); `chatGptShown` and `renewStopped` entries of `null` are dropped. At start the old default accounts' cached data (`userData/last-usage.json`, `usage-history.json`, `notifications.json`, the state folder of `codex:default`) is deleted. Replaces D101 and the default-account parts of D50–D52, D62, D66, D69, D91, D93 | Owner's request (2026-12-03): "Claude and ChatGPT both detect the default account installed on the computer — I don't want that. They should always ask for a sign-in, have their own folder and nothing to do with the system's default folders; we don't need anything called 'default'. And *Remove folder* must be able to remove any item, always." Keeping the overlay's accounts apart from the editor's sign-in means signing in or out in VS Code / a terminal never changes the overlay and the overlay's sign-ins never touch the editor; it also ends the confirm dialogs D69 / D93 needed before signing in the shared default folder. One kind of account (a folder) makes every account removable the same way. A window without an account instead of none at all: the app always has something to show and a place for the first sign-in. Existing users sign in once more after updating — the price of the separation, said in README's troubleshooting |
 | D105 | **Version 2.0.0** for accounts of the app's own, without a default account (D104) | Semantic Versioning: a removed feature is a major version — the account of Claude Code's / Codex's own sign-in and ChatGPT found at first run (D101) are gone, and people updating sign in once more; the owner chose 2.0.0 over the script's 1.10.0 (2026-12-04). Settings of 1.9.0 are read (migrated: the default accounts' windows become one window without an account, `chatGptShown` dropped); going back to 1.9.0 shows Claude Code's default account in that window again and opens a ChatGPT window once (D101). No packaging input changed; electron-updater treats a major version like any other |
+| D106 | **An expired Claude sign-in offers *Sign in*, not *Open Claude Code*.** `claudeCodeAction` never returns `open` any more: `token-expired` → nothing while a renewal runs, else *Sign in* (*Install* without Claude Code). `ClaudeCodeView.renewing` is true from the moment `maybeRenew` asks for a renewal (`renewCall`, its checks included), so the card doesn't flash *Sign in* first; `Overlay.renewalFailed` — set when a renewal ends without `renewed` or couldn't run (no usable Claude Code, offline, stopped) — keeps *Sign in* on the card while later scheduled tries run in the background, and is cleared by the next good Claude Code snapshot. With *Renew sign-in automatically* off, *Sign in* shows at once. The banner (title *Sign in again*) and the status line no longer say "Claude Code sign-in expired". The ⋯ / tray menu keeps *Open Claude Code* next to *Sign in to Claude Code…* for an expired (not ended) sign-in. Revises D34 / D68's *Open Claude Code* in the banner; D67's renewal schedule and `signInEnded` are unchanged | Owner (2026-12-04), seeing the banner on a real expired account: "Why a warning and *Open Claude Code*, and not a sign-in? That makes it hard for a non-technical user." Since Phase 8 the background renewal does what *Open Claude Code* did (Claude Code refreshing its own token); when it fails, opening Claude Code in a terminal almost always fails the same way, and a terminal is foreign to most users. The common practice of desktop apps with an expired session is one button that signs in again. In the owner's log the first renewal after expiry had no plan usage, yet D68 waited for a second one an hour later before offering *Sign in* |
+| D107 | **A folder added from the menu opens in a window of its own.** *Add folder…* (Claude) and *Add Codex folder…* (ChatGPT) go through `showNewAccount` like *Add account (sign in)…*: into the window without an account if there is one, else a new window; an account that already has a window is just shown. The window the menu belonged to keeps its account. Picking another account in the account list still switches that window (an explicit choice) | Owner (2026-12-04): "every account should always open in its own window by default." Sign-ins already did (D104); the folder pickers still replaced the current window's account, so the account shown before lost its window |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -414,9 +415,9 @@ Kept for the record in case Anthropic ever offers an official way.
 
 - **Sign-in expiry:** if Claude Code isn't used for ~8 h its token expires. Since Phase 8 the overlay
   lets Claude Code renew it in the background (D67); until then, or when that is off or fails, it
-  shows "sign-in expired" (with the last data) — unless Claude Desktop runs: then Auto shows
-  Desktop's samples (≤ 20 min old, no reset times, no weekly split, no plan name). The banner's
-  **Open Claude Code** button starts Claude Code, which renews the token itself (D34). Not yet
+  shows *Sign in again* with a **Sign in** button (with the last data, D106) — unless Claude Desktop
+  runs: then Auto shows Desktop's samples (≤ 20 min old, no reset times, no weekly split, no plan
+  name). Menu → **Open Claude Code** starts Claude Code, which renews the token itself (D34). Not yet
   verified with a really expired token: the background renewal (the owner's test with Revaal) and
   whether a new VS Code tab renews it without a message. On macOS the token lives in the Keychain,
   so the file watch doesn't fire there and recovery takes up to 60 s (after a background renewal the
@@ -907,3 +908,24 @@ entries go below and keep numbering on.
   `releases/latest` is v2.0.0, all 9 files attached, every `latest*.yml` names 2.0.0 and its files;
   the website links to v2.0.0 after the *Website* runs (release 47242154165 → rebuild on `main`
   47242170934, both green; the first post-check ran before them and only warned about the site).
+
+### 2026-12-04 — Session 47: an expired sign-in offers Sign in; added folders get their own window
+
+- The owner showed a 1.9.0 card of Claude Code's default account: "Claude Code sign-in expired" with
+  *Open Claude Code*, and asked why not a sign-in — hard for a non-technical user. The log: the first
+  background renewal after expiry had no plan usage; D68 waits for a second one an hour later before
+  offering *Sign in*. 2.0.0 has no default account, but the same banner shows for the app's own
+  accounts.
+- D106: `claudeCodeAction` offers *Sign in* for an expired sign-in once the renewal didn't bring it
+  back or can't run; *Renewing sign-in…* from the moment a renewal is asked for (no flash of *Sign
+  in*); `Overlay.renewalFailed` keeps *Sign in* through later scheduled tries. Banner *Sign in again*
+  with new text, status line *Sign in again*; *Open Claude Code* only in the menu (next to *Sign in to
+  Claude Code…*). Unit test updated.
+- D107 (the owner, mid-session: "every account should always open in its own window by default"):
+  *Add folder…* / *Add Codex folder…* now open the account in its own window (`showNewAccount`),
+  like *Add account (sign in)…*; the account list's radio items still switch the window.
+- README (feature list, menu, Signing in, Several accounts, troubleshooting) and the site's captions
+  / alt texts updated; `overlay-stale.png`, `card-expired.png`, `card-renewing.png` re-rendered
+  (the other renders only moved with the clock and were left as they were). `npm run check` 239 / 239;
+  screenshots of `expired`, `renewing`, `sign-in-again`, `leftover-sign-in` looked at; `site:shot`
+  passed. Not tried with a real expired account or the real menu (owner's manual test).
