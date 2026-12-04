@@ -903,3 +903,7 @@ entries go below and keep numbering on.
   publishes the draft by hand.
 - CI (`release:check ci 2.0.0 --wait`): run 47233842992 succeeded — Build on windows-latest,
   ubuntu-latest and macos-latest and *Draft GitHub Release* all passed; the draft holds the files.
+- The owner published the draft (release label None, latest). `release:check post 2.0.0` passed:
+  `releases/latest` is v2.0.0, all 9 files attached, every `latest*.yml` names 2.0.0 and its files;
+  the website links to v2.0.0 after the *Website* runs (release 47242154165 → rebuild on `main`
+  47242170934, both green; the first post-check ran before them and only warned about the site).
