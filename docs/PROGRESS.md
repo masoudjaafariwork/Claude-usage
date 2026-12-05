@@ -1000,3 +1000,5 @@ entries go below and keep numbering on.
   tray card's page, script, styles and preload in `app.asar` (the packaged app not started).
 - Release commit, `main` pushed, annotated tag `v2.1.0` pushed; the owner publishes the draft by hand.
 - CI (run 47484491852): Windows, macOS and Linux builds and *Draft GitHub Release* passed in ~3 min.
+- The owner published it (2026-12-05); `release:check -- post 2.1.0` passed: `releases/latest` is
+  v2.1.0, all 9 files, every `latest*.yml` names 2.1.0 with matching files, the website links to it.
