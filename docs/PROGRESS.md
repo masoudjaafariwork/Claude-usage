@@ -999,3 +999,4 @@ entries go below and keep numbering on.
   `Claude-Usage-2.1.0-Portable.exe`, `latest.yml` with `version: 2.1.0`; `koffi.node` unpacked; the
   tray card's page, script, styles and preload in `app.asar` (the packaged app not started).
 - Release commit, `main` pushed, annotated tag `v2.1.0` pushed; the owner publishes the draft by hand.
+- CI (run 47484491852): Windows, macOS and Linux builds and *Draft GitHub Release* passed in ~3 min.
