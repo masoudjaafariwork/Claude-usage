@@ -108,12 +108,17 @@ export class UsageService extends EventEmitter<{ change: [] }> {
     this.clearTimer();
   }
 
-  /** Manual refresh (button / menu / wake from sleep). Ignored when it would just hammer the API. */
+  /**
+   * Manual refresh (button / menu / wake from sleep): a real request, even with a token the API
+   * refused before — the button never answers from memory (D111). Ignored when it would just hammer
+   * the API.
+   */
   refreshNow(): void {
     if (!this.running || this.refreshing) return;
     const { kind, nextAttemptAt } = this.status;
     if (kind === 'rate-limited' && nextAttemptAt && Date.parse(nextAttemptAt) > this.now()) return;
     if (this.now() - this.lastRequestAt < MANUAL_MIN_GAP_MS) return;
+    this.forgetRefusals();
     void this.poll();
   }
 
@@ -184,8 +189,12 @@ export class UsageService extends EventEmitter<{ change: [] }> {
    * work now (Claude Code used it, or wrote a new one), so look again at once.
    */
   signInRenewed(): void {
-    for (const source of Object.values(this.deps.sources)) source?.signInRenewed?.();
+    this.forgetRefusals();
     this.credentialsChanged();
+  }
+
+  private forgetRefusals(): void {
+    for (const source of Object.values(this.deps.sources)) source?.forgetRefusal?.();
   }
 
   /** Re-plan the next automatic poll, e.g. after the interval setting changed. */

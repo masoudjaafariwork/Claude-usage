@@ -21,8 +21,11 @@ export interface FetchContext {
 export interface UsageSource {
   readonly id: SourceId;
   fetch(context: FetchContext): Promise<UsageSnapshot>;
-  /** Forget what was learned about the current sign-in (a rejected token): Claude Code just showed it works. */
-  signInRenewed?(): void;
+  /**
+   * Send a token the API refused once more on the next fetch: Claude Code just showed the sign-in
+   * works (a renewal), or the user asked for fresh numbers (*Refresh now*, D111).
+   */
+  forgetRefusal?(): void;
 }
 
 export class SourceUnavailableError extends Error {
@@ -77,7 +80,7 @@ export class ClaudeCodeSource implements UsageSource {
   private readonly deps: ClaudeCodeSourceDeps;
   /**
    * A token the API refused, refusals in a row and until when it isn't sent again (REJECTED_RETRY_MS)
-   * — unless Claude Code writes a new one or renews it. Memory only.
+   * — unless Claude Code writes a new one or renews it, or the user refreshes. Memory only.
    */
   private rejected: { token: string; times: number; until: number } | null = null;
 
@@ -85,7 +88,7 @@ export class ClaudeCodeSource implements UsageSource {
     this.deps = deps;
   }
 
-  signInRenewed(): void {
+  forgetRefusal(): void {
     this.rejected = null;
   }
 

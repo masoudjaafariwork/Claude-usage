@@ -168,6 +168,31 @@ test('a refused token is sent again after 5, 10, 20, then every 30 min — no re
   assert.equal(svc.status.kind, 'ok');
 });
 
+test('Refresh now sends a refused token again at once — the button never answers from memory (D111)', async () => {
+  let now = NOW;
+  let refuse = true;
+  const { svc, counts } = service({
+    mode: 'claude-code',
+    now: () => now,
+    fetchUsage: async () => {
+      if (refuse) throw new UsageHttpError(401, null);
+      return mockRawUsage(NOW, { session: 1, weekly: 2, fable: 3 });
+    },
+  });
+  svc.start();
+  await svc.poll();
+  assert.equal(svc.status.reason, 'rejected');
+  const sent = counts.fetches;
+  refuse = false; // the refusal passed; the next timed try would only come in 5 min
+  now += 10_000;
+  svc.refreshNow();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  svc.stop();
+  assert.equal(counts.fetches, sent + 1, 'one real request');
+  assert.equal(svc.status.kind, 'ok');
+});
+
 test('a 403 that isn’t about the token is the network’s: "can’t reach", the token stays in use (D111)', async () => {
   // What every account got at once when the owner's VPN reconnected (2026-11-30 … 2026-12-05).
   const { svc, counts } = service({
