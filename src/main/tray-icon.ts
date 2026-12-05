@@ -1,22 +1,13 @@
-// Draws the tray icon — a progress ring — straight into a PNG buffer, so the icon can show the
-// live percentage without shipping image assets. Pure module (zlib only).
+// Draws the app icon — a dark rounded square with two progress rings (mint session ring, coral brand
+// ring) — straight into PNG buffers, at any size, without shipping image assets: the tray icon at
+// its exact pixel sizes (16, 20, 24, 32 …, D108), and build/icon.png through scripts/make-icon.mjs.
+// Also the coral "update ready" dot (D56). Pure module (zlib only).
 import { deflateSync } from 'node:zlib';
-import type { Severity } from '../shared/types';
 
 export type Rgb = readonly [number, number, number];
 
-/** Keep in sync with the --ok / --warn / --crit colors in renderer/styles.css. */
-export const SEVERITY_RGB: Record<Severity, Rgb> = {
-  normal: [69, 209, 158],
-  warning: [245, 181, 68],
-  critical: [242, 85, 90],
-};
 /** Claude coral, as --brand in renderer/styles.css: the "update ready" dot. */
 export const BRAND_RGB: Rgb = [217, 119, 87];
-/** ChatGPT periwinkle, as --brand of .provider-codex in renderer/styles.css: the dot in a ChatGPT account's tray ring (D102). */
-export const CODEX_BRAND_RGB: Rgb = [134, 148, 255];
-const TRACK_RGB: Rgb = [140, 140, 140];
-const TRACK_ALPHA = 0.55;
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -64,17 +55,109 @@ export function encodePng(width: number, height: number, rgba: Uint8Array): Buff
   ]);
 }
 
-export interface RingOptions {
-  /** 0–100, or null for "no data" (track only). */
-  percent: number | null;
-  severity: Severity;
-  /** Draw the progress arc faded, for stale data. */
-  dim?: boolean;
-  /** A coral dot in the top-right corner: an update is ready (D56). */
-  badge?: boolean;
-  /** A dot in the ring's middle: a ChatGPT account's icon, in its periwinkle (one tray icon per window, D102). */
-  mark?: Rgb;
+// ---- The app icon --------------------------------------------------------------------------------
+// Colours — the same palette as renderer/styles.css (--card-*, --ok*, --brand*).
+const BG_TOP: Rgb = [52, 48, 45];
+const BG_BOTTOM: Rgb = [22, 21, 21];
+const BRAND_HI: Rgb = [240, 164, 136];
+const OK: Rgb = [69, 209, 158];
+const OK_HI: Rgb = [139, 240, 200];
+const WHITE: Rgb = [255, 255, 255];
+
+// Geometry in units of the icon size (0–1), centred at 0.5 / 0.5.
+const RECT_INSET = 0.05;
+const RECT_RADIUS = 0.2;
+interface IconRing {
+  mid: number;
+  width: number;
+  sweep: number;
+  from: Rgb;
+  to: Rgb;
+  trackAlpha: number;
 }
+const RINGS: readonly IconRing[] = [
+  { mid: 0.285, width: 0.105, sweep: 0.72, from: OK, to: OK_HI, trackAlpha: 0.1 },
+  { mid: 0.16, width: 0.085, sweep: 0.45, from: BRAND_RGB, to: BRAND_HI, trackAlpha: 0.08 },
+];
+
+const mix = (a: readonly number[], b: readonly number[], t: number): number[] => a.map((v, i) => v + (b[i]! - v) * t);
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+/** Signed distance to the rounded square (negative inside). */
+function rectDistance(x: number, y: number): number {
+  const half = 0.5 - RECT_INSET;
+  const qx = Math.abs(x - 0.5) - (half - RECT_RADIUS);
+  const qy = Math.abs(y - 0.5) - (half - RECT_RADIUS);
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - RECT_RADIUS;
+}
+
+/** Position along an arc with round caps: 0–1 inside the arc, null outside. Clockwise from 12 o'clock. */
+function arcPosition(x: number, y: number, { mid, width, sweep }: IconRing): number | null {
+  const dx = x - 0.5;
+  const dy = y - 0.5;
+  const r = Math.hypot(dx, dy);
+  const halfWidth = width / 2;
+  let angle = Math.atan2(dx, -dy);
+  if (angle < 0) angle += Math.PI * 2;
+  const end = sweep * Math.PI * 2;
+  if (Math.abs(r - mid) <= halfWidth && angle <= end) return angle / end;
+  if (Math.hypot(dx, dy + mid) <= halfWidth) return 0;
+  if (Math.hypot(dx - mid * Math.sin(end), dy + mid * Math.cos(end)) <= halfWidth) return 1;
+  return null;
+}
+
+/** Straight RGB of one sample point (0–1 coordinates), or null when outside the icon. */
+function iconSample(x: number, y: number): number[] | null {
+  const d = rectDistance(x, y);
+  if (d > 0) return null;
+
+  let rgb = mix(BG_TOP, BG_BOTTOM, clamp01((y - RECT_INSET) / (1 - 2 * RECT_INSET)));
+  // Soft brand glow in the top-left corner, like the overlay card.
+  const glow = clamp01(1 - Math.hypot(x - 0.22, y - 0.18) / 0.62);
+  rgb = mix(rgb, BRAND_RGB, 0.3 * glow * glow);
+  // Faint glass edge.
+  if (d > -0.008) rgb = mix(rgb, WHITE, 0.09);
+
+  for (const ring of RINGS) {
+    const dx = x - 0.5;
+    const dy = y - 0.5;
+    if (Math.abs(Math.hypot(dx, dy) - ring.mid) <= ring.width / 2) rgb = mix(rgb, WHITE, ring.trackAlpha);
+    const t = arcPosition(x, y, ring);
+    if (t !== null) rgb = mix(ring.from, ring.to, t);
+  }
+  return rgb;
+}
+
+/** The app icon as RGBA pixels, `px` × `px`, anti-aliased (4 × 4 samples per pixel). */
+export function renderAppIcon(px: number): Uint8Array {
+  const out = new Uint8Array(px * px * 4);
+  const n = 4; // supersampling per axis
+  for (let y = 0; y < px; y++) {
+    for (let x = 0; x < px; x++) {
+      const acc = [0, 0, 0];
+      let covered = 0;
+      for (let sy = 0; sy < n; sy++) {
+        for (let sx = 0; sx < n; sx++) {
+          const rgb = iconSample((x + (sx + 0.5) / n) / px, (y + (sy + 0.5) / n) / px);
+          if (!rgb) continue;
+          covered++;
+          for (let c = 0; c < 3; c++) acc[c]! += rgb[c]!;
+        }
+      }
+      if (covered === 0) continue;
+      const i = (y * px + x) * 4;
+      for (let c = 0; c < 3; c++) out[i + c] = Math.round(acc[c]! / covered);
+      out[i + 3] = Math.round((covered / (n * n)) * 255);
+    }
+  }
+  return out;
+}
+
+export function appIconPng(px: number): Buffer {
+  return encodePng(px, px, renderAppIcon(px));
+}
+
+// ---- Dots ----------------------------------------------------------------------------------------
 
 /**
  * Paints an anti-aliased filled circle over `out` (RGBA, `size` × `size`), source-over. `ring`
@@ -123,48 +206,17 @@ export function dotPng(size: number): Buffer {
   return encodePng(size, size, renderDot(size));
 }
 
-/** Renders an anti-aliased progress ring (clockwise from 12 o'clock) as RGBA pixels. */
-export function renderRing(size: number, { percent, severity, dim = false, badge = false, mark }: RingOptions): Uint8Array {
-  const out = new Uint8Array(size * size * 4);
-  const center = size / 2;
-  const outer = size / 2 - size * 0.05;
-  const inner = outer - size * 0.22;
-  const sweep = percent === null ? 0 : Math.min(1, Math.max(0, percent / 100)) * Math.PI * 2;
-  const arcRgb = SEVERITY_RGB[severity];
-  const arcAlpha = dim ? 0.5 : 1;
-  const samples = 4; // supersampling per axis
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      let arc = 0;
-      let track = 0;
-      for (let sy = 0; sy < samples; sy++) {
-        for (let sx = 0; sx < samples; sx++) {
-          const dx = x + (sx + 0.5) / samples - center;
-          const dy = y + (sy + 0.5) / samples - center;
-          const r = Math.hypot(dx, dy);
-          if (r < inner || r > outer) continue;
-          let angle = Math.atan2(dx, -dy);
-          if (angle < 0) angle += Math.PI * 2;
-          if (angle <= sweep) arc++;
-          else track++;
-        }
-      }
-      const n = samples * samples;
-      const a1 = (arc / n) * arcAlpha;
-      const a2 = (track / n) * TRACK_ALPHA;
-      const alpha = a1 + a2;
-      if (alpha === 0) continue;
-      const i = (y * size + x) * 4;
-      for (let c = 0; c < 3; c++) out[i + c] = Math.round((arcRgb[c]! * a1 + TRACK_RGB[c]! * a2) / alpha);
-      out[i + 3] = Math.round(Math.min(1, alpha) * 255);
-    }
-  }
-  if (mark) paintDot(out, size, size / 2, size / 2, size * 0.14, mark);
+/**
+ * The tray / menu-bar icon (D108): the app icon, the same for every account — what the accounts
+ * use shows when the cursor is on it (the tray card). `badge`: an update is ready — a coral dot in
+ * the top-right corner with a transparent gap around it (D56).
+ */
+export function renderTrayIcon(size: number, { badge = false }: { badge?: boolean } = {}): Uint8Array {
+  const out = renderAppIcon(size);
   if (badge) paintDot(out, size, size * 0.78, size * 0.22, size * 0.2, BRAND_RGB, size * 0.07);
   return out;
 }
 
-export function ringPng(size: number, options: RingOptions): Buffer {
-  return encodePng(size, size, renderRing(size, options));
+export function trayIconPng(size: number, options: { badge?: boolean } = {}): Buffer {
+  return encodePng(size, size, renderTrayIcon(size, options));
 }

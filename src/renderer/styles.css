@@ -30,7 +30,7 @@
   --brand-soft: rgba(var(--brand-rgb), 0.16);
   --brand-text: var(--brand-hi);
 
-  /* Severity colors — keep in sync with SEVERITY_RGB in main/tray-icon.ts and the SVG gradients. */
+  /* Severity colors — keep in sync with the SVG gradients in index.html (the tray card uses these too). */
   --ok: #45d19e;
   --ok-hi: #8bf0c8;
   --warn: #f5b544;
@@ -46,8 +46,8 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* Light theme: neutrals and text colours only; the severity colours (and so the tray icon and the
-   ring gradients) stay the same. */
+/* Light theme: neutrals and text colours only; the severity colours (and so the ring gradients)
+   stay the same. */
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;

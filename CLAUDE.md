@@ -51,7 +51,7 @@ The book is local only: do **not** publish or republish it to claude.ai (owner's
 | --- | --- |
 | `npm start` | Build and run the real app |
 | `npm run start:mock` | Run with fake data (`node scripts/start.mjs --mock=<scenario>` for others) |
-| `npm run screenshot -- [outDir] [scenario…]` | Render mock scenarios (expanded + compact) to PNGs (default `./screenshots/`) |
+| `npm run screenshot -- [outDir] [scenario…]` | Render mock scenarios (expanded + compact, and the tray card of some — of every named one) to PNGs (default `./screenshots/`) |
 | `npm run screenshot:readme` | Re-render the README images in `docs/images/` (committed) |
 | `npm run social-preview` | Render the 1280×640 GitHub social preview to `docs/images/social-preview.png` (committed; uploaded by hand in the repo's Settings) |
 | `npm run site` | Build the website into `_site/` and serve it at `http://localhost:4173/Claude-usage/` (rebuilds on changes in `site/`) |
@@ -73,7 +73,7 @@ Mock scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `r
 `chatgpt` (ChatGPT Pro through Codex, per-model limit, banked reset, pace), `claude-and-chatgpt` (two windows), `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`
 (defined in `src/main/mock.ts`). Mock runs never start Claude Code or Codex (sign-in, install, renewal only log).
 Extra flags: `--compact`, `--expanded`, `--theme=<system|dark|light>`, `--scale=<0.9|1|1.15|1.3|1.5>`,
-`--screenshot=<file>` (render, save PNG, quit; more windows → `<file>-2.png` …), `--keep-occlusion` (Windows: leave Chromium's window
+`--screenshot=<file>` (render, save PNG, quit; more windows → `<file>-2.png` …), `--tray-card` (with `--screenshot`: the tray card instead), `--keep-occlusion` (Windows: leave Chromium's window
 occlusion tracker on, to test the blank-overlay watchdog, D60). Mock runs use a separate userData dir and keep
 notification records and usage history in memory; screenshot runs never notify or grab shortcuts.
 
@@ -120,14 +120,18 @@ src/
     virtual-desktops-core.ts  Desktop list from the registry values, GUID bytes, saved set ↔ list, target desktop, adoption, checkbox menu entries (Phases 10, 11) [pure]
     virtual-desktops.ts  Windows: koffi → registry (read-only, plus a change watch) + IVirtualDesktopManager + user32 foreground; macOS / Linux: setVisibleOnAllWorkspaces
     desktop-picker.ts    Windows: the "Show on desktops…" window — a checkbox grid (windows × desktops) that stays open (Phase 11)
-    tray.ts / tray-icon.ts  A tray icon per window (D102): live progress ring drawn into a PNG at runtime  [tray-icon pure]
+    tray.ts / tray-icon.ts  One tray icon for the app (D108): the app icon drawn into PNGs at runtime (also build/icon.png) [tray-icon pure]
+    tray-card.ts         The tray card: every account's limits and reset times while the cursor is on the tray icon (D108)
+    tray-card-core.ts    Its content, Linux's tooltip text, its place next to the icon                 [pure]
     menu.ts              Context menu of one window (⋯, right-click, its tray icon)
     mock.ts              Fake data sources for dev and screenshots                                [pure]
     fixtures/            Real API responses used by tests
-  preload/preload.ts     contextBridge → window.overlay (OverlayApi); picker-preload.ts → window.picker (DesktopPickerApi)
+  preload/preload.ts     contextBridge → window.overlay (OverlayApi); picker-preload.ts → window.picker (DesktopPickerApi);
+                         tray-card-preload.ts → window.trayCard (TrayCardApi)
   renderer/              Sandboxed UI: index.html, styles.css (dark + light theme vars), renderer.ts (DOM),
                          marks.ts (Claude's and OpenAI's marks before an e-mail, D97);
-                         picker.html / picker.css / picker.ts — the desktop picker's page
+                         picker.html / picker.css / picker.ts — the desktop picker's page;
+                         tray-card.html / tray-card.css / tray-card.ts — the tray card's page (uses styles.css)
 scripts/                 build.mjs, test.mjs, start.mjs, screenshots.mjs, social-preview.mjs, make-icon.mjs,
                          site.mjs (website: build with release data, serve, images, captures),
                          release-check.mjs (release checks before tagging / CI / after publishing)
@@ -203,9 +207,9 @@ the user's browser → `account/login/completed`.
    Code's client id). Signing in = the user's own Claude Code running `claude auth login` in a
    visible terminal (D66). From Claude Desktop's folder read only `plan-usage-history.json`; never
    its sign-in (D26).
-8. **Severity colours live in three places** — keep them in sync: CSS vars in
-   `renderer/styles.css`, SVG gradients in `renderer/index.html`, `SEVERITY_RGB` in
-   `main/tray-icon.ts`. (The card's accent is separate: `--brand-rgb` & co., coral for Claude,
+8. **Severity colours live in two places** — keep them in sync: CSS vars in
+   `renderer/styles.css` (the tray card's page loads it too) and SVG gradients in
+   `renderer/index.html`. (The tray icon is the app icon since D108 — no severity colour.) (The card's accent is separate: `--brand-rgb` & co., coral for Claude,
    periwinkle for `.provider-codex`; the update dot stays coral everywhere. The products' marks
    before an e-mail — `src/renderer/marks.ts`, copies in `site/index.html` — keep their own colours,
    D97.)

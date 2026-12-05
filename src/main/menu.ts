@@ -46,7 +46,7 @@ const THEME_ITEMS: ReadonlyArray<{ theme: ThemeSetting; label: string }> = [
 
 /**
  * What the menu items do. Items about one window (its account, view and position) act on the window
- * whose menu it is (its ⋯ button, a right-click, its own tray icon — one per window, D102).
+ * whose menu it is — or, in the tray menu while several windows are open, on all of them (D108).
  */
 export interface MenuActions {
   toggleWindow(): void;
@@ -64,8 +64,11 @@ export interface MenuActions {
   setRefreshInterval(seconds: number): void;
   moveToDisplay(displayId: number): void;
   resetPosition(): void;
-  /** Show the window on some virtual desktops, or on all of them (null) (Phases 10, 11). */
-  setDesktops(set: DesktopSet): void;
+  /**
+   * Show a window on some virtual desktops, or on all of them (null) (Phases 10, 11). `group`: which
+   * window of *Show on desktop* (MenuContext.desktops.groups).
+   */
+  setDesktops(group: number, set: DesktopSet): void;
   /** Windows: open the desktop picker (a grid of checkboxes that stays open while the user ticks, Phase 11). */
   openDesktopPicker(): void;
   setLaunchAtLogin(on: boolean): void;
@@ -88,8 +91,8 @@ export interface MenuActions {
   getCodex(): void;
   /** Show another Claude Code account (its config folder) in this window. */
   setClaudeCodeDir(dir: string): void;
-  /** Open a window of its own for an account (Phase 7). */
-  openAccountWindow(key: string): void;
+  /** Open a window of its own for an account, or close that window (Phase 7). */
+  setAccountWindow(key: string, open: boolean): void;
   addClaudeCodeDir(): void;
   removeClaudeCodeDir(dir: string): void;
   setNotifyAt(threshold: number, on: boolean): void;
@@ -125,7 +128,12 @@ export interface MenuContext {
   windowVisible: boolean;
   /** How many overlay windows are open (one per account, Phase 7). */
   windowCount: number;
-  /** Compact mode of the window. */
+  /**
+   * 'window': the menu of one window (⋯ button, right-click; the tray while there is one window).
+   * 'all': the tray menu while several windows are open (one tray icon for the app, D108).
+   */
+  scope: 'window' | 'all';
+  /** Compact mode of that window, or of every window. */
   compact: boolean;
   /** Launch at login works only in the packaged app. */
   loginItemAvailable: boolean;
@@ -141,7 +149,7 @@ export interface MenuContext {
   codexAccounts: readonly CodexMenuEntry[];
   /** ChatGPT accounts whose sign-in needs the user: Sign in or Get Codex, each with its label. */
   codexActions: ReadonlyArray<{ key: string; action: CodexAction; label: string }>;
-  /** The window has no account yet: the menu offers both sign-ins at the top level (D104). */
+  /** The window (in the tray menu: some window) has no account yet: the menu offers both sign-ins at the top level (D104). */
   noAccount: boolean;
   /** Which kinds of window the menu is about (its Source choices follow). */
   providers: { claude: boolean; codex: boolean };
@@ -151,9 +159,11 @@ export interface MenuContext {
   update: UpdateMenuItem;
   /**
    * *Show on desktop*. Windows (`picker`): one item, *Show on desktops…*, that opens the desktop
-   * picker (Phase 11). Elsewhere a submenu with the window's entries (virtual-desktops-core.ts).
+   * picker (Phase 11). Elsewhere a submenu (virtual-desktops-core.ts builds the entries): one group
+   * without a label in a window's menu; in the tray menu with several windows one group per window,
+   * labelled with its account, so every window can be set from any desktop.
    */
-  desktops: { title: string; picker: boolean; entries: readonly DesktopMenuEntry[] };
+  desktops: { title: string; picker: boolean; groups: ReadonlyArray<{ label: string | null; entries: readonly DesktopMenuEntry[] }> };
 }
 
 /** Menu items of *Show on desktop* entries; `pick` gets the window's desktops after a click. */
@@ -165,6 +175,12 @@ function desktopEntryItems(entries: readonly DesktopMenuEntry[], pick: (set: Des
   });
 }
 
+/** The items of *Show on desktop*: the window's own, or a submenu per window. */
+function desktopItems(groups: MenuContext['desktops']['groups'], actions: MenuActions): MenuItemConstructorOptions[] {
+  const [only] = groups;
+  if (groups.length === 1 && only && only.label === null) return desktopEntryItems(only.entries, (set) => actions.setDesktops(0, set));
+  return groups.map((g, i) => ({ label: g.label ?? '', submenu: desktopEntryItems(g.entries, (set) => actions.setDesktops(i, set)) }));
+}
 
 /** Shows a working global shortcut next to its menu item (the menu doesn't register it again). */
 function accelerator(shortcut: ShortcutState): Pick<MenuItemConstructorOptions, 'accelerator' | 'registerAccelerator'> {
@@ -172,26 +188,39 @@ function accelerator(shortcut: ShortcutState): Pick<MenuItemConstructorOptions, 
 }
 
 /**
- * *Claude Code account*: radio items switch this window (an account shown in another window can't
- * be picked) and *Open in its own window* opens one for an account without a window.
+ * *Claude Code account*: in a window's menu, radio items switch that window (an account shown in
+ * another window can't be picked) and *Open in its own window* opens one for an account without a
+ * window; in the tray menu with several windows, a checkbox per account opens or closes its window.
  */
 function accountItems(context: MenuContext, actions: MenuActions): MenuItemConstructorOptions[] {
   return windowAccountItems(
+    context,
     context.accounts.map((entry) => ({ ...entry, key: entry.dir })),
     (key) => actions.setClaudeCodeDir(key),
-    (key) => actions.openAccountWindow(key),
+    (key, open) => actions.setAccountWindow(key, open),
   );
 }
 
 /**
  * The account list of *Claude Code account* and *ChatGPT account* (Phase 12, same rules): radio
- * items switch this window, *Open in its own window* lists the accounts without one.
+ * items switch this window, *Open in its own window* lists the accounts without one; in the tray menu
+ * with several windows a checkbox per account opens or closes its window.
  */
 function windowAccountItems(
+  context: MenuContext,
   entries: ReadonlyArray<{ key: string; label: string; selected: boolean; hasWindow: boolean }>,
   switchTo: (key: string) => void,
-  openWindow: (key: string) => void,
+  setWindow: (key: string, open: boolean) => void,
 ): MenuItemConstructorOptions[] {
+  if (context.scope === 'all') {
+    return entries.map((entry) => ({
+      label: entry.label,
+      type: 'checkbox',
+      checked: entry.hasWindow,
+      enabled: !entry.hasWindow || context.windowCount > 1, // the last window can only be hidden
+      click: (item) => setWindow(entry.key, item.checked),
+    }));
+  }
   const withoutWindow = entries.filter((entry) => !entry.hasWindow);
   return [
     ...entries.map(
@@ -208,7 +237,7 @@ function windowAccountItems(
           { type: 'separator' as const },
           {
             label: 'Open in its own window',
-            submenu: withoutWindow.map(({ key, label }) => ({ label, click: () => openWindow(key) })),
+            submenu: withoutWindow.map(({ key, label }) => ({ label, click: () => setWindow(key, true) })),
           },
         ]
       : []),
@@ -269,7 +298,7 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
       ...accelerator(shortcuts.toggle),
       click: () => actions.toggleWindow(),
     },
-    ...(several ? [{ label: 'Close this window', click: () => actions.closeWindow() }] : []),
+    ...(context.scope === 'window' && several ? [{ label: 'Close this window', click: () => actions.closeWindow() }] : []),
     {
       label: 'Lock (click-through)',
       type: 'checkbox',
@@ -306,9 +335,10 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
       label: 'ChatGPT account',
       submenu: [
         ...windowAccountItems(
+          context,
           context.codexAccounts,
           (key) => actions.setCodexAccount(key),
-          (key) => actions.openAccountWindow(key),
+          (key, open) => actions.setAccountWindow(key, open),
         ),
         ...(context.codexAccounts.length > 0 ? [{ type: 'separator' as const }] : []),
         { label: 'Add account (sign in)…', click: () => actions.addCodexAccountBySignIn() },
@@ -388,7 +418,7 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
     },
     context.desktops.picker
       ? { label: 'Show on desktops…', click: () => actions.openDesktopPicker() }
-      : { label: context.desktops.title, submenu: desktopEntryItems(context.desktops.entries, (set) => actions.setDesktops(set)) },
+      : { label: context.desktops.title, submenu: desktopItems(context.desktops.groups, actions) },
   ];
 
   if (displays.length > 1) {

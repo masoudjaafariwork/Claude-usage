@@ -1,5 +1,6 @@
 // Builds the app, then renders every mock scenario (expanded + compact) to PNG files, plus a few
-// variants (light theme, 150 % size) when no scenarios are named.
+// variants (light theme, 150 % size) when no scenarios are named, and the tray card (D108) of the
+// scenarios in TRAY_CARD (of every named one).
 // Usage: npm run screenshot -- [outDir] [scenario ...]
 // Default outDir: ./screenshots (git-ignored). Use it to review UI changes without clicking around.
 // `--readme` (npm run screenshot:readme) instead re-renders the README images in docs/images.
@@ -41,6 +42,9 @@ const VARIANTS = [
   { name: 'forecast-90', scenario: 'forecast', flags: ['--scale=0.9'] },
 ];
 
+/** Scenarios whose tray card is rendered too (<name>-tray.png) when no scenarios are named. */
+const TRAY_CARD = new Set(['normal', 'critical', 'expired', 'renewing', 'first-run', 'update-ready', 'several-accounts', 'claude-and-chatgpt', 'forecast-light']);
+
 /**
  * The images README.md shows (`--readme`). Re-render them whenever a change alters what they show
  * (CLAUDE.md → Finish); rename or add one here and in README.md together. README.md sizes them at
@@ -51,6 +55,7 @@ const README_IMAGES = [
   { file: 'overlay-stale.png', scenario: 'expired', view: 'expanded', flags: [] },
   { file: 'overlay-compact.png', scenario: 'normal', view: 'compact', flags: [] },
   { file: 'overlay-chatgpt.png', scenario: 'chatgpt', view: 'expanded', flags: [] },
+  { file: 'tray-card.png', scenario: 'claude-and-chatgpt', view: 'tray', flags: [] },
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -63,10 +68,11 @@ if (args[0] === '--readme') {
 } else {
   const [outArg, ...scenarioArgs] = args;
   outDir = resolve(outArg ?? join(root, 'screenshots'));
-  const runs = (scenarioArgs.length > 0 ? scenarioArgs : ALL).map((scenario) => ({ name: scenario, scenario, flags: [] }));
-  if (scenarioArgs.length === 0) runs.push(...VARIANTS);
+  const named = scenarioArgs.length > 0;
+  const runs = (named ? scenarioArgs : [...ALL, 'claude-and-chatgpt']).map((scenario) => ({ name: scenario, scenario, flags: [] }));
+  if (!named) runs.push(...VARIANTS);
   shots = runs.flatMap(({ name, scenario, flags }) =>
-    ['expanded', 'compact'].map((view) => ({
+    ['expanded', 'compact', ...(named || TRAY_CARD.has(name) ? ['tray'] : [])].map((view) => ({
       scenario,
       view,
       flags,
@@ -89,7 +95,8 @@ const mtime = (file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
 
 for (const { scenario, view, flags, label, file } of shots) {
   const before = mtime(file);
-  const run = spawnSync(electronPath, [root, `--mock=${scenario}`, `--${view}`, ...flags, `--screenshot=${file}`], {
+  const viewFlag = view === 'tray' ? '--tray-card' : `--${view}`;
+  const run = spawnSync(electronPath, [root, `--mock=${scenario}`, viewFlag, ...flags, `--screenshot=${file}`], {
     stdio: 'inherit',
     env,
     timeout: 30_000,

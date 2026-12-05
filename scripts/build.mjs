@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
 const watchMode = process.argv.includes('--watch');
-const STATIC_FILES = ['index.html', 'styles.css', 'picker.html', 'picker.css'];
+const STATIC_FILES = ['index.html', 'styles.css', 'picker.html', 'picker.css', 'tray-card.html', 'tray-card.css'];
 
 const shared = {
   bundle: true,
@@ -29,8 +29,8 @@ const configs = [
     // native .node file goes to app.asar.unpacked).
     external: ['electron', 'electron-updater', 'koffi'],
   },
-  // The overlay's preload and the desktop picker's (Phase 11).
-  ...['preload', 'picker-preload'].map((name) => ({
+  // The overlay's preload, the desktop picker's (Phase 11) and the tray card's (D108).
+  ...['preload', 'picker-preload', 'tray-card-preload'].map((name) => ({
     ...shared,
     entryPoints: [join(root, `src/preload/${name}.ts`)],
     outfile: join(dist, `preload/${name}.js`),
@@ -39,8 +39,8 @@ const configs = [
     target: 'node22',
     external: ['electron'],
   })),
-  // The overlay's page and the desktop picker's.
-  ...['renderer', 'picker'].map((name) => ({
+  // The overlay's page, the desktop picker's and the tray card's.
+  ...['renderer', 'picker', 'tray-card'].map((name) => ({
     ...shared,
     entryPoints: [join(root, `src/renderer/${name}.ts`)],
     outfile: join(dist, `renderer/${name}.js`),

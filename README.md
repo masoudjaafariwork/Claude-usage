@@ -50,9 +50,11 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   Excel and Workspace Agents), per-model limits, credits and **banked resets**, with the same
   rings, pace forecast and alerts. Read through your own Codex; several ChatGPT accounts work like
   several Claude accounts ([below](#chatgpt-limits-through-codex)).
-- A tray / menu-bar icon **per account** with a live ring for that account's most-constrained limit
-  (a ChatGPT account's has a periwinkle dot in the middle); its tooltip names the account and lists
-  its limits (on macOS the percentage also sits next to the icon).
+- **One tray / menu-bar icon** (the app's icon). Point at it and a small card lists **every account**
+  with each limit's percentage, the time left until it resets and the clock time of the reset —
+  without opening an overlay (Windows, macOS; on Linux the same list is the icon's tooltip).
+
+  <img src="docs/images/tray-card.png" alt="The tray card: a Claude account with its session and weekly limits and a ChatGPT account with its 5-hour and weekly limits, each with a bar, the percentage, the time left and the clock time of the reset" width="391">
 - **Notifications** when a limit reaches 75 %, 90 % and 100 % — once per limit and usage window —
   and, optionally, when it resets (menu → *Notifications*). Clicking one brings up the overlay.
 - **Pace forecast**: "At this pace: limit in ~1h 15m" under the session (and a weekly limit) when
@@ -69,7 +71,7 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   computer wakes up or is unlocked; the refresh button does it at once.
 - Two data sources: the account's **Claude Code** sign-in, and the **Claude desktop app**'s own
   usage history as a fallback for the same organization (no extra sign-in). Menu → *Source* picks *Auto*, *Claude Code only* or
-  *Claude Desktop only*; the footer and tray tooltip say where the numbers came from.
+  *Claude Desktop only*; the footer says where the numbers came from.
 - Optional **Launch at login**.
 - **Updates itself** from this repository's GitHub Releases: a new version downloads in the
   background and installs when you quit, or right away with *Restart to update* (Windows installer,
@@ -234,7 +236,8 @@ folder*), so they share them. Only one copy runs at a time.
 - **Buttons:** the card has *Refresh now*, *Compact view* and **⋯** (the menu); the compact pill has
   *Refresh now* and *Expand*. While several windows are open (one per account), each also has a
   **×** that closes it.
-- **Menu:** the ⋯ button, right-click on the overlay, or that window's tray icon. It has show/hide, lock
+- **Menu:** the ⋯ button, right-click on the overlay, or the tray icon (with several windows open,
+  the tray menu is about all of them). It has show/hide, lock
   (click-through) and refresh now; the data source, the Claude Code and ChatGPT accounts (sign in,
   add or remove folders, a window per account); compact mode and which limits the pill shows, show account, always on top,
   size, opacity, theme, refresh interval, show on desktops, move to display (with more than one
@@ -248,8 +251,9 @@ folder*), so they share them. Only one copy runs at a time.
   with the app closed, e.g. `"toggleShortcut": "CommandOrControl+Shift+F9"` (a modifier is
   required). With the overlay focused, `Ctrl` `+` / `-` / `0` or `Ctrl` + mouse wheel change its
   size.
-- **Tray:** one icon per window (account). On Windows/Linux, left-click shows or hides that window. On
-  macOS, click the menu-bar icon for its menu.
+- **Tray:** one icon for the app. Point at it to see every account's limits and reset times in a
+  small card; on Windows/Linux, left-click shows or hides the overlays, right-click opens the menu.
+  On macOS, click the menu-bar icon for its menu.
 
 ### Virtual desktops
 
@@ -346,11 +350,11 @@ in one window you switch or in a window per account:
   account. It opens next to the other overlay, and each window shows its own account's numbers,
   e-mail and warnings. While more than one is open, each has a **×** button (and *Close this
   window* in its menu; Alt+F4 works too) that closes just that one; the last window can only be
-  hidden. A window's menu (⋯, right-click or its tray icon) is about that window: switching its
-  account, compact mode, moving it; show/hide, lock, size, opacity and theme always apply to every
-  window. **Every window has a tray icon of its own** — four Claude accounts and a ChatGPT one make
-  five rings, each with its account's fullest limit, its name in the tooltip and its window's menu;
-  a left click shows or hides just that window. Notifications name the account.
+  hidden. A window's menu (⋯ or right-click) is about that window: switching its account, compact
+  mode, moving it; show/hide, lock, size, opacity and theme always apply to every window. The tray
+  menu is about all windows: a checkbox per account opens or closes its window, and compact mode,
+  refresh and position act on every one. **Point at the tray icon** to see every account at once —
+  each limit's percentage and reset time in one small card. Notifications name the account.
 - Each account keeps its own last data, pace forecast and notifications. The overlay starts with
   the windows and accounts you had last.
 - Each open window checks its own account's usage (one small request per account per refresh

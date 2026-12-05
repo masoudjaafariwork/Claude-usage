@@ -1,9 +1,10 @@
 // Entry point of the Electron main process: wires settings, the overlay windows (one per account the
-// user opened, overlay.ts), the tray icons, the menu and IPC together.
+// user opened, overlay.ts), the tray icon and its card, the menu and IPC together.
 //
 // Dev flags:
 //   --mock[=scenario]      fake data (scenarios in mock.ts), separate userData directory
 //   --screenshot=<file>    render, save a PNG of the overlay to <file> (more windows: <file>-2.png …), then quit
+//   --tray-card            with --screenshot: save the tray card (D108) instead of the overlay windows
 //   --compact / --expanded override the view mode for this run
 //   --theme=<system|dark|light>, --scale=<0.9|1|1.15|1.3|1.5> override theme and size (screenshots)
 //   --keep-occlusion       Windows: leave Chromium's window occlusion tracker on (to test the
@@ -106,14 +107,16 @@ import { registerShortcuts, unregisterShortcuts } from './shortcuts';
 import { shortcutLabel, type ShortcutsStatus } from './shortcuts-core';
 import { loadSnapshot } from './snapshot-cache';
 import { TrayController } from './tray';
+import { TrayCard } from './tray-card';
+import { trayCardState, trayTooltip } from './tray-card-core';
 import { updateMode, type UpdateMenuItem } from './update-core';
 import { Updater } from './updater';
 import { fetchUsageJson } from './usage-api';
 import { ClaudeCodeSource } from './usage-source';
 import { VirtualDesktops } from './virtual-desktops';
 import { DesktopPicker } from './desktop-picker';
-import { desktopMenuEntries, desktopMenuTitle, desktopPickerState, pickDesktop, type DesktopSet } from './virtual-desktops-core';
-import { APP_ICON_PATH } from './window';
+import { desktopMenuEntries, desktopMenuTitle, desktopPickerState, menuText, pickDesktop, type DesktopSet } from './virtual-desktops-core';
+import { APP_ICON_PATH, arrangeOnDisplay } from './window';
 
 interface CliOptions {
   mock: MockScenario | null;
@@ -122,13 +125,16 @@ interface CliOptions {
   theme: ThemeSetting | null;
   scale: number | null;
   keepOcclusion: boolean;
+  /** Screenshot runs: capture the tray card (D108) instead of the overlay windows. */
+  trayCard: boolean;
 }
 
 function parseArgs(argv: string[]): CliOptions {
-  const options: CliOptions = { mock: null, screenshot: null, compact: null, theme: null, scale: null, keepOcclusion: false };
+  const options: CliOptions = { mock: null, screenshot: null, compact: null, theme: null, scale: null, keepOcclusion: false, trayCard: false };
   for (const arg of argv) {
     if (arg === '--mock') options.mock = 'normal';
     else if (arg === '--keep-occlusion') options.keepOcclusion = true;
+    else if (arg === '--tray-card') options.trayCard = true;
     else if (arg.startsWith('--mock=')) {
       const scenario = arg.slice('--mock='.length);
       if (isMockScenario(scenario)) options.mock = scenario;
@@ -172,7 +178,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 
-/** Menu items that act on the window whose menu it is (menuFor below). */
+/** Menu items that act on the window whose menu it is, or on all windows (menuFor below). */
 type WindowAction =
   | 'closeWindow'
   | 'refresh'
@@ -573,7 +579,13 @@ function start(): void {
       if (overlay) void codexSignIn(overlay);
     },
     getCodex: () => void getCodex(),
-    openAccountWindow: (key) => openWindow(key),
+    setAccountWindow: (key, open) => {
+      if (open) openWindow(key);
+      else {
+        const overlay = overlays.find((o) => o.account === key);
+        if (overlay) closeWindow(overlay, 'menu');
+      }
+    },
     removeClaudeCodeDir: (dir) => {
       const shown = overlays.find((o) => o.account === dir);
       if (shown && overlays.length > 1) closeWindow(shown, 'folder removed');
@@ -629,44 +641,66 @@ function start(): void {
   };
 
   /**
-   * The menu of one window: its ⋯ button, a right-click, and its own tray icon (one per window, D102).
-   * Its window items (compact mode, refresh, account, position) act on that window.
+   * The menu of one window (its ⋯ button, a right-click, or the tray while there is one window) —
+   * or, for `null`, the tray menu while several windows are open (one tray icon for the app, D108):
+   * then the window items (compact mode, refresh, position) act on all of them, and the account lists
+   * open and close windows.
    */
-  function menuFor(target: Overlay): Menu {
-    target.syncDesktop(); // the menu shows where the window really is
+  function menuFor(target: Overlay | null): Menu {
+    const scoped = target ? [target] : overlays;
+    for (const overlay of scoped) overlay.syncDesktop(); // the menu shows where a window really is
     const current = settings.get();
-    const { status, claudeCode, codex } = target.state();
-    const weeklyMeters = (target.service.snapshot?.meters ?? []).filter((meter) => meter.group === 'weekly');
-    // A window without an account offers both sign-ins instead (D104).
-    const claudeAction = target.provider === 'claude' && target.account !== null ? claudeCodeAction(status, claudeCode) : null;
-    const claudeActionLabel = { open: 'Open Claude Code', 'sign-in': 'Sign in to Claude Code…', install: 'Install Claude Code…' } as const;
-    const claudeCodeActions: Array<{ dir: string | null; action: ClaudeCodeAction; label: string }> = claudeAction
-      ? [{ dir: target.account, action: claudeAction, label: claudeActionLabel[claudeAction] }]
-      : [];
-    // An expired sign-in: the card offers only *Sign in* (D106); *Open Claude Code* stays here for
-    // those who want Claude Code to try renewing it in front of them (D34).
-    if (claudeAction === 'sign-in' && status.kind === 'token-expired' && status.reason !== 'sign-in-ended' && !claudeCode.signInEnded) {
-      claudeCodeActions.push({ dir: target.account, action: 'open', label: claudeActionLabel.open });
+    const weekly = new Map<string, { id: string; label: string }>();
+    for (const overlay of scoped) {
+      for (const meter of overlay.service.snapshot?.meters ?? []) if (meter.group === 'weekly' && !weekly.has(meter.id)) weekly.set(meter.id, meter);
     }
-    const chatGptAction = target.provider === 'codex' && target.account !== null ? codexAction(status, codex) : null;
-    const codexActions =
-      chatGptAction && target.account !== null
-        ? [{ key: target.account, action: chatGptAction, label: chatGptAction === 'sign-in' ? 'Sign in to ChatGPT…' : 'Get Codex…' }]
-        : [];
-    // Windows has the desktop picker (Phase 11); macOS / Linux X11 the window's two radio items.
+    // In the tray menu every action names its account.
+    const named = (label: string, overlay: Overlay) => (target ? label : `${label} — ${shortLabel(overlay.account)}`);
+    const claudeActionLabel = { open: 'Open Claude Code', 'sign-in': 'Sign in to Claude Code…', install: 'Install Claude Code…' } as const;
+    const claudeCodeActions = scoped.flatMap((o) => {
+      // A window without an account offers both sign-ins instead (D104).
+      if (o.provider !== 'claude' || o.account === null) return [];
+      const { status, claudeCode } = o.state();
+      const action = claudeCodeAction(status, claudeCode);
+      if (!action) return [];
+      const items: Array<{ dir: string | null; action: ClaudeCodeAction; label: string }> = [
+        { dir: o.account, action, label: named(claudeActionLabel[action], o) },
+      ];
+      // An expired sign-in: the card offers only *Sign in* (D106); *Open Claude Code* stays here for
+      // those who want Claude Code to try renewing it in front of them (D34).
+      if (action === 'sign-in' && status.kind === 'token-expired' && status.reason !== 'sign-in-ended' && !claudeCode.signInEnded) {
+        items.push({ dir: o.account, action: 'open', label: named(claudeActionLabel.open, o) });
+      }
+      return items;
+    });
+    const codexActions = scoped.flatMap((o) => {
+      if (o.provider !== 'codex' || o.account === null) return [];
+      const { status, codex } = o.state();
+      const action = codexAction(status, codex);
+      if (!action) return [];
+      return [{ key: o.account, action, label: named(action === 'sign-in' ? 'Sign in to ChatGPT…' : 'Get Codex…', o) }];
+    });
+    // Windows has the desktop picker (Phase 11); macOS / Linux X11 two radio items: in a window's menu
+    // its own, in the tray menu with several windows a submenu per window.
     const desktopSupport = desktops.support;
-    const desktopEntries = desktopMenuEntries({ support: desktopSupport, platform: process.platform, desktops: [], selected: target.view.desktops });
+    const desktopEntries = (o: Overlay) => desktopMenuEntries({ support: desktopSupport, platform: process.platform, desktops: [], selected: o.view.desktops });
+    const perWindow = scoped.length > 1 && desktopSupport === 'this-only';
+    const desktopGroups = perWindow
+      ? scoped.map((o) => ({ label: menuText(shortLabel(o.account), process.platform), entries: desktopEntries(o) }))
+      : scoped.slice(0, 1).map((o) => ({ label: null, entries: desktopEntries(o) }));
+    const selected = target ? target.account : undefined;
     return buildMenu(
       current,
       {
         windowVisible: overlays.some((o) => o.isVisibleHere()),
         windowCount: overlays.length,
-        compact: target.view.compact,
+        scope: target ? 'window' : 'all',
+        compact: scoped.every((o) => o.view.compact),
         loginItemAvailable: loginItem.available,
-        weeklyMeters: weeklyMeters.map(({ id, label }) => ({ id, label })),
+        weeklyMeters: [...weekly.values()],
         accounts: accountMenuEntries({
           dirs: current.claudeCodeDirs,
-          selected: target.account,
+          selected: selected ?? null,
           windows: overlays.map((o) => o.account),
           emailOf: (dir) => accounts.get(dir)?.email ?? null,
           showEmail: current.showAccount,
@@ -677,7 +711,7 @@ function start(): void {
         renewStopped: current.renewStopped.map((stop) => shortLabel(stop.account)),
         codexAccounts: codexMenuEntries({
           homes: current.codexHomes,
-          selected: target.account,
+          selected: selected ?? null,
           windows: overlays.map((o) => o.account),
           emailOf: (key) => accounts.get(key)?.email ?? null,
           showEmail: current.showAccount,
@@ -685,48 +719,85 @@ function start(): void {
           platform: process.platform,
         }),
         codexActions,
-        noAccount: target.account === null,
-        providers: { claude: target.provider === 'claude', codex: target.provider === 'codex' },
+        noAccount: scoped.some((o) => o.account === null),
+        providers: { claude: scoped.some((o) => o.provider === 'claude'), codex: scoped.some((o) => o.provider === 'codex') },
         shortcuts,
         notificationsSupported: notices.supported,
         update: mockUpdate ?? updater.menuItem,
-        desktops: { title: desktopMenuTitle(process.platform), picker: desktopSupport === 'list', entries: desktopEntries },
+        desktops: { title: desktopMenuTitle(process.platform), picker: desktopSupport === 'list', groups: desktopGroups },
       },
       {
         ...actions,
-        closeWindow: () => closeWindow(target, 'menu'),
-        refresh: () => target.refresh(),
+        closeWindow: () => {
+          if (target) closeWindow(target, 'menu');
+        },
+        refresh: () => scoped.forEach((o) => o.refresh()),
         setCompact: (on) => {
-          target.setCompact(on);
+          for (const overlay of scoped) overlay.setCompact(on);
           updateTray();
         },
-        setClaudeCodeDir: (dir) => switchAccount(target, dir),
+        setClaudeCodeDir: (dir) => {
+          if (target) switchAccount(target, dir);
+        },
         addClaudeCodeDir: () => void addClaudeCodeDir(target),
         addAccountBySignIn: () => void addAccountBySignIn(target),
-        setCodexAccount: (key) => switchToAccount(target, key),
+        setCodexAccount: (key) => {
+          if (target) switchToAccount(target, key);
+        },
         addCodexHome: () => void addCodexHome(target),
         addCodexAccountBySignIn: () => void addCodexAccountBySignIn(target),
         moveToDisplay: (displayId) => {
           const display = screen.getAllDisplays().find((d) => d.id === displayId);
-          if (display) target.moveToDisplay(display);
+          if (display && target) target.moveToDisplay(display);
+          else if (display) arrangeOnDisplay(overlays.map((o) => o.win), display);
           showAll();
         },
         resetPosition: () => {
-          target.resetPosition();
+          if (target) target.resetPosition();
+          else arrangeOnDisplay(overlays.map((o) => o.win), screen.getPrimaryDisplay());
           showAll();
         },
-        setDesktops: (set) => setDesktops(target, set),
-        openDesktopPicker: () => picker.open(windowKey(target)),
+        setDesktops: (group, set) => {
+          const overlay = scoped[group];
+          if (overlay) setDesktops(overlay, set);
+        },
+        openDesktopPicker: () => picker.open(target ? windowKey(target) : null),
       },
     );
   }
 
+  /** The tray menu: the window's own while there is one, else the menu of all windows (D108). */
+  const trayMenu = () => menuFor(overlays.length === 1 ? (overlays[0] ?? null) : null);
+
+  /** An account in the tray card: e-mail, or the folder while *Show account* is off (screen sharing). */
+  function cardName(account: string | null): string | null {
+    if (account === null) return null;
+    const email = overlays.find((o) => o.account === account)?.service.snapshot?.account?.email ?? accounts.get(account)?.email ?? null;
+    const dir = isCodexKey(account) ? codexDirOf(account) : account;
+    return accountShortLabel(dir ?? account, email, settings.get().showAccount, home, process.platform);
+  }
+
+  /** What the tray card (and Linux's tooltip) shows: every window's account and limits. */
+  const cardState = () =>
+    trayCardState(
+      overlays.map((o) => ({ state: o.state(), name: cardName(o.account) })),
+      (mockUpdate ?? updater.menuItem).prominent,
+    );
+
+  // The tray card (D108): every account's limits while the cursor is on the tray icon.
+  const trayCard = new TrayCard({ state: cardState, scale: () => settings.get().scale });
+
   /**
-   * One tray icon per window (D102), created and removed with the windows. A left click shows or
-   * hides that window; hovering an icon rebuilds the menus, so a right-click shows the desktops as
-   * they are now.
+   * One tray icon for the app (D108): the app icon (the update dot while an update waits, D56). A
+   * left click shows or hides all overlays; the cursor on it shows the tray card; moving on it
+   * rebuilds the menu, so a right-click shows the desktops as they are now.
    */
-  const trays = new Map<Overlay, TrayController>();
+  const tray = new TrayController({
+    click: () => toggleAll(),
+    enter: (icon) => trayCard.hover(icon),
+    leave: () => trayCard.hide(),
+    move: () => updateTray(),
+  });
 
   function updateTray(): void {
     watchDesktops();
@@ -735,26 +806,11 @@ function start(): void {
       const info = o.provider === 'codex' ? o.service.snapshot?.account : undefined;
       if (info && o.account !== null) accounts.set(o.account, fromAccountInfo(info));
     }
-    for (const [overlay, icon] of trays) {
-      if (overlays.includes(overlay)) continue;
-      icon.destroy();
-      trays.delete(overlay);
-    }
-    const updateReady = (mockUpdate ?? updater.menuItem).prominent;
-    overlays.forEach((overlay, i) => {
-      let icon = trays.get(overlay);
-      if (!icon) {
-        icon = new TrayController(
-          () => toggleOne(overlay),
-          () => updateTray(),
-        );
-        trays.set(overlay, icon);
-      }
-      // The update dot only on the main window's icon: five dots would be noise (D56).
-      icon.update({ state: overlay.state(), who: shortLabel(overlay.account) }, updateReady && i === 0, menuFor(overlay));
-    });
+    // Linux has no hover events for tray icons: the card's content goes into the tooltip there.
+    const tooltip = process.platform === 'linux' ? trayTooltip(cardState(), new Date()) : null;
+    tray.update((mockUpdate ?? updater.menuItem).prominent, tooltip, trayMenu());
+    trayCard.refresh();
   }
-
   /** Menu → *Show on desktop* (macOS / Linux) or a checkbox of the desktop picker (Windows): the window goes to its new desktops. */
   function setDesktops(overlay: Overlay, set: DesktopSet): void {
     overlay.setDesktops(set);
@@ -850,22 +906,6 @@ function start(): void {
     updateTray();
   }
 
-  /**
-   * A click on a window's own tray icon (D102): shows or hides that window alone. Hidden, or on
-   * another virtual desktop, it is shown — and activated when it still can't be seen here (Phase 10).
-   */
-  function toggleOne(overlay: Overlay): void {
-    if (!overlays.includes(overlay)) return;
-    if (overlay.isVisibleHere()) {
-      overlay.hide();
-      log.info(`[${overlay.logName}] Overlay hidden (its tray icon)`);
-    } else {
-      overlay.show();
-      if (!overlay.isVisibleHere()) overlay.activate();
-      log.info(`[${overlay.logName}] Overlay shown (its tray icon)`);
-    }
-    updateTray();
-  }
 
   /** Opens a window of its own for an account, next to the others (or shows the one it has). */
   function openWindow(account: string | null): void {
@@ -1650,16 +1690,23 @@ function start(): void {
     desktops.dispose();
     updater.stop();
     settings.flush();
-    for (const icon of trays.values()) icon.destroy();
+    trayCard.close();
+    tray.destroy();
   });
   app.on('will-quit', () => unregisterShortcuts());
 
-  // Screenshot runs: every window is captured once the first one has been shown.
+  // Screenshot runs: every window is captured once the first one has been shown — or, with
+  // --tray-card, the tray card, opened as if the cursor were on the tray icon (D108).
   let captureStarted = false;
   function captureOnce(file: string): void {
     if (captureStarted) return;
     captureStarted = true;
-    void captureAndQuit(() => overlays.map((o) => o.win), file);
+    if (cli.trayCard) {
+      trayCard.hover(tray.bounds(), 0);
+      void captureAndQuit(() => (trayCard.window ? [trayCard.window] : []), file);
+    } else {
+      void captureAndQuit(() => overlays.map((o) => o.win), file);
+    }
   }
 
   // Before D104 the app showed Claude Code's and Codex's own sign-in as "default" accounts and kept

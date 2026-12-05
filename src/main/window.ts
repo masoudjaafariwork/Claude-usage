@@ -145,6 +145,17 @@ export function resetPosition(win: BrowserWindow, others: readonly Rectangle[] =
   moveToDisplay(win, screen.getPrimaryDisplay(), others);
 }
 
+/** Several overlay windows side by side along the top of `display`, from its top-right corner (the tray menu, D108). */
+export function arrangeOnDisplay(wins: readonly BrowserWindow[], display: Display): void {
+  const placed: Rectangle[] = [];
+  for (const win of wins) {
+    const { width, height } = win.getBounds();
+    const { x, y } = spotOn(display, { width, height }, placed);
+    win.setPosition(x, y);
+    placed.push({ x, y, width, height });
+  }
+}
+
 /** Brings the window back if its display was unplugged or rearranged. */
 export function ensureOnScreen(win: BrowserWindow, others: readonly Rectangle[] = []): void {
   if (!isReachable(win.getBounds())) resetPosition(win, others);

@@ -9,7 +9,7 @@ import { inflateSync } from 'node:zlib';
 import { accountInfo, isSignedOutCredentials, parseClaudeCodeAccount, parseCredentials } from './credentials';
 import { DEFAULT_SETTINGS, sanitizeSettings, stepScale } from './settings';
 import { loadSnapshot } from './snapshot-cache';
-import { BRAND_RGB, CODEX_BRAND_RGB, encodePng, renderDot, renderRing } from './tray-icon';
+import { BRAND_RGB, encodePng, renderAppIcon, renderDot, renderTrayIcon } from './tray-icon';
 import { parseRetryAfter } from './usage-errors';
 
 test('parseCredentials extracts the Claude Code OAuth block', () => {
@@ -272,7 +272,7 @@ test('parseRetryAfter handles seconds and HTTP dates', () => {
 
 test('encodePng produces a valid PNG whose pixels round-trip', () => {
   const size = 16;
-  const pixels = renderRing(size, { percent: 50, severity: 'warning' });
+  const pixels = renderAppIcon(size);
   const png = encodePng(size, size, pixels);
   assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -285,40 +285,29 @@ test('encodePng produces a valid PNG whose pixels round-trip', () => {
   assert.deepEqual(new Uint8Array(Buffer.concat(rows)), pixels);
 });
 
-test('renderRing fills the arc clockwise from 12 o’clock', () => {
+test('the app icon: a dark rounded square with the mint ring, transparent corners', () => {
   const size = 32;
-  const px = renderRing(size, { percent: 25, severity: 'normal' });
+  const px = renderAppIcon(size);
   const at = (x: number, y: number) => [...px.subarray((y * size + x) * 4, (y * size + x) * 4 + 4)];
-  // Right-hand side of the top-right quadrant is inside the 25% arc → severity color (green).
-  const inArc = at(26, 9);
-  assert.ok(inArc[1]! > inArc[0]! && inArc[3]! > 200, `expected green arc pixel, got ${inArc}`);
-  // Left side of the ring is track → grey.
-  const onTrack = at(3, 16);
-  assert.ok(onTrack[0] === onTrack[1] && onTrack[3]! > 0, `expected grey track pixel, got ${onTrack}`);
-  // Center is transparent.
-  assert.equal(at(16, 16)[3], 0);
+  assert.equal(at(0, 0)[3], 0, 'corner outside the rounded square');
+  const background = at(16, 28);
+  assert.ok(background[3] === 255 && background[0]! < 60 && background[1]! < 60, `dark background, got ${background}`);
+  // The outer (session) ring starts at 12 o'clock: mint there.
+  const ring = at(16, 7);
+  assert.ok(ring[1]! > 180 && ring[1]! > ring[0]!, `mint ring pixel, got ${ring}`);
 });
 
-test('the update dot (D56): coral in the menu icon, and in the tray ring’s corner with a gap around it', () => {
+test('the update dot (D56): coral in the menu icon, and in the tray icon’s corner with a gap around it', () => {
   const size = 32;
   const pixel = (px: Uint8Array, x: number, y: number) => [...px.subarray((y * size + x) * 4, (y * size + x) * 4 + 4)];
   const dot = renderDot(size);
   assert.deepEqual(pixel(dot, 16, 16), [...BRAND_RGB, 255], 'centre: coral');
   assert.equal(pixel(dot, 2, 2)[3], 0, 'corner: transparent');
 
-  const plain = renderRing(size, { percent: 100, severity: 'normal' });
-  const badged = renderRing(size, { percent: 100, severity: 'normal', badge: true });
+  const plain = renderTrayIcon(size);
+  const badged = renderTrayIcon(size, { badge: true });
+  assert.deepEqual(plain, renderAppIcon(size), 'without an update the tray icon is the app icon (D108)');
   assert.deepEqual(pixel(badged, 25, 7), [...BRAND_RGB, 255], 'the dot sits top-right');
-  assert.ok(pixel(plain, 17, 5)[3]! > 200 && pixel(badged, 17, 5)[3]! < 64, 'the ring is cut away around it');
-  assert.deepEqual(pixel(badged, 3, 16), pixel(plain, 3, 16), 'the rest of the ring is untouched');
-});
-
-test('one tray icon per window (D102): a ChatGPT account’s ring has a periwinkle dot in its middle', () => {
-  const size = 32;
-  const pixel = (px: Uint8Array, x: number, y: number) => [...px.subarray((y * size + x) * 4, (y * size + x) * 4 + 4)];
-  const claude = renderRing(size, { percent: 40, severity: 'normal' });
-  const chatgpt = renderRing(size, { percent: 40, severity: 'normal', mark: CODEX_BRAND_RGB });
-  assert.equal(pixel(claude, 16, 16)[3], 0, 'a Claude ring is empty inside');
-  assert.deepEqual(pixel(chatgpt, 16, 16), [...CODEX_BRAND_RGB, 255], 'the dot in the middle');
-  assert.deepEqual(pixel(chatgpt, 3, 16), pixel(claude, 3, 16), 'the ring itself is the same');
+  assert.ok(pixel(plain, 17, 7)[3]! > 200 && pixel(badged, 17, 7)[3]! < 64, 'the icon is cut away around it');
+  assert.deepEqual(pixel(badged, 8, 24), pixel(plain, 8, 24), 'the rest of the icon is untouched');
 });

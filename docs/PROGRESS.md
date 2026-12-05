@@ -35,11 +35,15 @@ planned and running phases in [`phases/`](phases/), finished ones in
   sign-in); the new account shows in that window. *Remove folder* works for every Claude and
   ChatGPT account: its window closes (the last one stays, without an account) and the app's cached
   data of it goes; the folder stays on disk. Replaces D101 (ChatGPT found at first run).
-- **A tray icon per account (D102):** every overlay window has its own tray / menu-bar icon — its
-  account's fullest limit as the ring (a ChatGPT account's with a periwinkle dot in the middle), a
-  tooltip `Claude Usage — <account>` with its limits, that window's menu; a left click shows or hides
-  just that window (the menu's *Show/Hide overlays* and the shortcut still act on all). The update
-  dot sits on the main window's icon only.
+- **One tray icon and the tray card (D108):** a single tray / menu-bar icon for the app — the app's
+  own icon (with the coral update dot while an update waits). While the cursor is on it (Windows,
+  macOS), a small card next to it lists every overlay window's account: product mark, e-mail (or
+  folder with *Show account* off), plan, a status line when the numbers aren't fresh (faded,
+  "updated 2h ago"), and per limit a bar, the percentage, the time left until it resets and the
+  clock time of the reset (extra usage with its amounts). On Linux the same list is the icon's
+  tooltip. A left click shows or hides all overlays; the tray menu is the window's menu with one
+  window and the menu of all windows with several (D63's checkboxes per account, compact / refresh /
+  position for all). Replaces D102's icon per account.
 
 - **ChatGPT limits through the user's own Codex (Phase 12):** *Sign in to ChatGPT* (or *ChatGPT
   account* → an account) gives a window a ChatGPT account: a "ChatGPT Usage" card in
@@ -64,21 +68,20 @@ planned and running phases in [`phases/`](phases/), finished ones in
   *Compact mode shows* hides any weekly one (D33). Under each ring's label, small, the time until
   that limit resets ("in 2h 17m", "in 4d 17h"; red once the limit is reached) (D99). Refresh and
   expand buttons on the right.
-- Tray icon (one per window since D102): live ring of that account's most constrained limit,
-  tooltip with its limits, that window's menu (show/hide, refresh, compact, always-on-top, opacity,
-  refresh interval, move to display, reset position, quit). macOS shows the percentage next to each
-  menu-bar icon.
+- Tray icon (one for the app, D108): the app icon; hovering it shows the tray card with every
+  account's limits and reset times; its menu (show/hide, refresh, compact, always-on-top, opacity,
+  refresh interval, move to display, reset position, quit) acts on all windows.
 - Polling every 3 min (configurable 1–10 min), extra poll ~5 s after the earliest reset, backoff on
   errors, `Retry-After` on 429, refresh on wake/unlock, manual refresh.
 - Stale data handling: last snapshot cached to disk and shown (desaturated, with banner) on startup,
   offline, rate-limited or expired sign-in.
 - Dev tooling: mock scenarios, screenshot mode (plus light-theme and 90 % / 150 % variants),
-  `--theme=` / `--scale=` flags, README images from `npm run screenshot:readme` (D43), 241 unit tests.
+  `--theme=` / `--scale=` flags, README images from `npm run screenshot:readme` (D43), 248 unit tests.
 - **Data sources (Phase 3):** menu → *Source*: *Auto* (Claude Code; when its sign-in is missing,
   expired or rejected, the newest Claude Desktop sample ≤ 20 min old), *Claude Code only*,
   *Claude Desktop only*. Claude Desktop's `plan-usage-history.json` is read-only, needs no sign-in
-  and no network, and is re-read as soon as Desktop rewrites it (folder watch). Footer and tray
-  tooltip show "via Claude Code" / "via Claude Desktop · as of HH:MM".
+  and no network, and is re-read as soon as Desktop rewrites it (folder watch). The footer shows
+  "via Claude Code" / "via Claude Desktop · as of HH:MM".
 - **Diagnostics:** `claude-usage.log` in Electron's logs folder (`userData/logs` on Windows/Linux,
   `~/Library/Logs/Claude Usage` on macOS; 512 KB + one old file) with start, HTTP
   statuses, status changes, source switches and errors; secrets redacted before writing; menu →
@@ -140,8 +143,9 @@ planned and running phases in [`phases/`](phases/), finished ones in
   each has a × (and *Close this window*, Alt+F4) that closes only it; the last one can only be
   hidden. A window's menu is about that window; the tray menu about all (account checkboxes open
   and close windows). Show/hide, lock and the look are global. Notifications name the account.
-  Since D102 every window has its own tray icon (the all-windows tray menu and ring of D63 / D64 are
-  gone). Without a second window everything is as in 1.2 (D62–D64).
+  One tray icon again since D108 (D102 had one per window); its menu is D63's menu of all windows,
+  and hovering it lists every account's limits. Without a second window everything is as in 1.2
+  (D62–D64).
 - **Sign in through Claude Code (Phase 8):** always the user's own, unmodified Claude Code — no login
   of the app's own (D28 stands). *Sign in* (banner, menu) opens a terminal running `claude auth
   login` (the account's `CLAUDE_CONFIG_DIR`, `--email` prefilled); Claude Code signs in through the
@@ -287,6 +291,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D105 | **Version 2.0.0** for accounts of the app's own, without a default account (D104) | Semantic Versioning: a removed feature is a major version — the account of Claude Code's / Codex's own sign-in and ChatGPT found at first run (D101) are gone, and people updating sign in once more; the owner chose 2.0.0 over the script's 1.10.0 (2026-12-04). Settings of 1.9.0 are read (migrated: the default accounts' windows become one window without an account, `chatGptShown` dropped); going back to 1.9.0 shows Claude Code's default account in that window again and opens a ChatGPT window once (D101). No packaging input changed; electron-updater treats a major version like any other |
 | D106 | **An expired Claude sign-in offers *Sign in*, not *Open Claude Code*.** `claudeCodeAction` never returns `open` any more: `token-expired` → nothing while a renewal runs, else *Sign in* (*Install* without Claude Code). `ClaudeCodeView.renewing` is true from the moment `maybeRenew` asks for a renewal (`renewCall`, its checks included), so the card doesn't flash *Sign in* first; `Overlay.renewalFailed` — set when a renewal ends without `renewed` or couldn't run (no usable Claude Code, offline, stopped) — keeps *Sign in* on the card while later scheduled tries run in the background, and is cleared by the next good Claude Code snapshot. With *Renew sign-in automatically* off, *Sign in* shows at once. The banner (title *Sign in again*) and the status line no longer say "Claude Code sign-in expired". The ⋯ / tray menu keeps *Open Claude Code* next to *Sign in to Claude Code…* for an expired (not ended) sign-in. Revises D34 / D68's *Open Claude Code* in the banner; D67's renewal schedule and `signInEnded` are unchanged | Owner (2026-12-04), seeing the banner on a real expired account: "Why a warning and *Open Claude Code*, and not a sign-in? That makes it hard for a non-technical user." Since Phase 8 the background renewal does what *Open Claude Code* did (Claude Code refreshing its own token); when it fails, opening Claude Code in a terminal almost always fails the same way, and a terminal is foreign to most users. The common practice of desktop apps with an expired session is one button that signs in again. In the owner's log the first renewal after expiry had no plan usage, yet D68 waited for a second one an hour later before offering *Sign in* |
 | D107 | **A folder added from the menu opens in a window of its own.** *Add folder…* (Claude) and *Add Codex folder…* (ChatGPT) go through `showNewAccount` like *Add account (sign in)…*: into the window without an account if there is one, else a new window; an account that already has a window is just shown. The window the menu belonged to keeps its account. Picking another account in the account list still switches that window (an explicit choice) | Owner (2026-12-04): "every account should always open in its own window by default." Sign-ins already did (D104); the folder pickers still replaced the current window's account, so the account shown before lost its window |
+| D108 | **One tray icon for the app, and the tray card.** One `TrayController` again: the app icon, drawn at runtime at 16 / 20 / 24 / 32 px (`renderAppIcon` in tray-icon.ts — the drawing moved there from make-icon.mjs, whose output is byte-identical), with the coral update dot (D56); no ring, no macOS percentage title. While the cursor is on it (Tray `mouse-enter` / `mouse-leave`, Windows and macOS), the **tray card** (tray-card.ts) shows next to it after 0.3 s: a frameless, transparent, non-focusable window that ignores the mouse, `pop-up-menu` level, on every desktop, placed by the side the taskbar / menu bar is on (`trayCardBounds`: the icon's display work area; inside it — overflow flyout, auto-hide — above the icon), at the Size setting. It lists every window's account (`trayCardState`: product mark, e-mail or folder per *Show account*, plan, a status line with "updated … ago" for old numbers drawn faded) and per limit a bar, the percentage, the time left until the reset and its clock time (`resetCountdown` + `formatClock`), extra usage with its amounts. It hides on leave, a click and when the menu opens (`menu-will-show`); the hidden window is kept 60 s, then closed. Windows / macOS set no native tooltip (it would cover the card); Linux, without hover events, gets the card's text as the tooltip (`trayTooltip`). Left click = show / hide all overlays (`toggleAll`). Tray menu: the window's menu with one window, else D63's menu of all windows (`scope: 'all'`, `arrangeOnDisplay` and per-window desktop groups back). Severity colours now live in two places (hard rule 8; the card loads styles.css). Screenshot runs: `--tray-card`. Replaces D102 | Owner (2026-12-05): "only one icon — the app's own icon, no ring chart — and when the mouse hovers it, show the budget of every account connected to it"; mid-session: "write the reset time for each one too". A native tooltip can't do it: Windows cuts tray tooltips at 127 characters (Electron copies into `szTip`), too few for four Claude accounts and a ChatGPT one with all their limits — the reason D64's one-line-per-account tooltip was not enough. Electron 44 emits Tray `mouse-enter` / `mouse-leave` on Windows (first `WM_MOUSEMOVE`, then a 250 ms check of `Shell_NotifyIconGetRect`) and macOS, and `Tray.getBounds()` gives the icon's place, so a card of the app's own can stand in for the tooltip. It never takes the focus or a click, like a tooltip; the delay keeps a cursor that only passes by from flashing it. Both the time left and the clock time, so "when" reads either way. The tray belongs to no window, so its menu is about all of them again (D63's reasoning) |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -648,11 +653,18 @@ Kept for the record in case Anthropic ever offers an official way.
   - Codex isn't searched in other places (Scoop, a custom npm prefix outside PATH, a portable copy):
     it is found when it is on PATH.
 
-- **Tray icon per account (D102):** not seen on screen in session 43 (screen capture from the
-  session was black); the mock run started both windows' icons without errors. Windows 11 puts new
-  tray icons in the overflow (^) at first; the user drags them onto the taskbar. Their order follows
-  the window order but Windows may reorder after a restart (no GUID). macOS (several menu-bar items)
-  and Linux (several StatusNotifierItems; GNOME needs the AppIndicator extension) untested.
+- **One tray icon and the tray card (D108):**
+  - The real hover wasn't tried in session 48 (screen capture from the session shows no taskbar, and
+    moving the owner's cursor wasn't wanted): the card was rendered in screenshot runs (dark, light,
+    150 %, several accounts, ChatGPT, stale, no account, update ready), and one run with the real tray
+    icon placed it right above it (icon at the taskbar, card 8 px above the taskbar, centred). Hover,
+    leave, click and right-click with a real mouse are the owner's manual test.
+  - Windows 11 may put the icon into the overflow (^) at first; the card works there too (above the
+    icon in the flyout).
+  - Windows / macOS: no native tooltip any more, so screen readers get no name for the tray icon.
+  - A long e-mail is cut with "…" in the card (the limits' columns decide its width).
+  - macOS (the card under the menu bar, `focusable: false` / `showInactive`) and Linux (tooltip text;
+    many desktops don't show tray tooltips; GNOME needs the AppIndicator extension) untested.
 - **No default account (D104):**
   - Users updating from 1.9.0 or older lose the account of Claude Code's / Codex's own folder: their
     first window comes up without an account and they sign in once more (README troubleshooting says
@@ -929,3 +941,26 @@ entries go below and keep numbering on.
   (the other renders only moved with the clock and were left as they were). `npm run check` 239 / 239;
   screenshots of `expired`, `renewing`, `sign-in-again`, `leftover-sign-in` looked at; `site:shot`
   passed. Not tried with a real expired account or the real menu (owner's manual test).
+
+### 2026-12-05 — Session 48: one tray icon, and a card with every account's limits on hover
+
+- Owner's request: instead of a tray icon per account (D102), one icon — the app's own, without the
+  ring — and when the mouse is on it, the budget of every connected account; mid-session: with the
+  reset time of each limit.
+- D108: `tray.ts` is one `TrayController` again (app icon + update dot, `mouse-enter` / `-leave`,
+  left click → `toggleAll`, the menu's `menu-will-show` hides the card). The app icon's drawing moved
+  from `make-icon.mjs` into `tray-icon.ts` (`renderAppIcon`; `build/icon.png`, the favicon and the
+  touch icon re-rendered byte-identical); the ring, `SEVERITY_RGB` and `CODEX_BRAND_RGB` are gone.
+  New `tray-card.ts` (the window), `tray-card-core.ts` (content, Linux tooltip, placement; 10 tests),
+  `tray-card-preload.ts`, `tray-card.html / .css / .ts` (loads `styles.css`), `TrayCardState` /
+  `TrayCardApi` in types.ts; build.mjs bundles them. The tray menu of all windows came back from
+  ddbee96^ (`scope`, checkboxes per account, per-window desktop groups, `arrangeOnDisplay`), adapted
+  to D104 (no default account, both sign-ins when some window has none) and D106 (*Open Claude Code*
+  next to *Sign in* per account). `toggleOne` removed. `--tray-card` (screenshot runs) and the
+  screenshot script's `<name>-tray.png` renders; `claude-and-chatgpt` joined the default renders.
+- README (feature list with the new `docs/images/tray-card.png`, menu, tray, several accounts),
+  website (two texts), CLAUDE.md (architecture, hard rule 8 now two places, screenshot flag).
+- `npm run check` 248 / 248; card renders looked at (several accounts, Claude + ChatGPT, critical
+  with extra usage, expired, first run, update ready, light theme, 150 %); a screenshot run with the
+  real tray icon placed the card above it; a mock run started without errors. The real hover is the
+  owner's test (Known issues).

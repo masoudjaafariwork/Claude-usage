@@ -261,6 +261,49 @@ export interface DesktopPickerState {
   focus: string | null;
 }
 
+/**
+ * The tray card (D108): while the cursor is on the tray icon (Windows, macOS), a small panel next to
+ * it lists every overlay window's account with what it has used — a row per limit.
+ */
+export interface TrayCardState {
+  accounts: TrayCardAccount[];
+  /** An update waits (the coral dot on the tray icon, D56): a line says where to get it. */
+  updateReady: boolean;
+}
+
+export interface TrayCardAccount {
+  provider: Provider;
+  /** E-mail, or the folder while *Show account* is off; null for a window without an account (D104). */
+  name: string | null;
+  /** Human-readable plan ("Max 20×", "Pro"), when known. */
+  plan: string | null;
+  meters: TrayCardMeter[];
+  /** What keeps the numbers from being fresh, in a few words ("Sign-in expired"); null when they are. */
+  status: string | null;
+  /** How the status line is coloured: just information (loading, renewing) or a problem. */
+  tone: 'info' | 'warning' | 'error';
+  /** The numbers are old (drawn faded): when they were fetched (ISO); null when fresh or none. */
+  staleSince: string | null;
+}
+
+export interface TrayCardMeter {
+  id: string;
+  label: string;
+  percent: number;
+  severity: Severity;
+  /** ISO time of the next reset, or null (no reset time, e.g. extra usage). */
+  resetsAt: string | null;
+  /** Shown instead of the reset time, e.g. extra usage's "£40.53 of £100". */
+  detail: string | null;
+}
+
+/** API exposed to the tray card's page by its preload script as `window.trayCard`. */
+export interface TrayCardApi {
+  onState(listener: (state: TrayCardState) => void): () => void;
+  /** The page's content size (CSS pixels), to fit the window. */
+  resize(width: number, height: number): void;
+}
+
 /** API exposed to the desktop picker's page by its preload script as `window.picker`. */
 export interface DesktopPickerApi {
   onState(listener: (state: DesktopPickerState) => void): () => void;
