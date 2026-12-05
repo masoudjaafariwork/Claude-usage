@@ -1068,3 +1068,5 @@ entries go below and keep numbering on.
   local installer build); `npm run check` 257 / 257, `npm run build` ok;
   `npm version 2.1.1 --no-git-tag-version`.
 - Release commit, `main` pushed, annotated tag `v2.1.1` pushed; the owner publishes the draft by hand.
+- CI ([run 47564764891](https://github.com/masoudjaafariwork/Claude-usage/actions/runs/47564764891)):
+  Windows, Ubuntu and macOS builds and *Draft GitHub Release* passed; the draft has all 9 files.
