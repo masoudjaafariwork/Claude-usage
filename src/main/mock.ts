@@ -37,6 +37,7 @@ export const MOCK_SCENARIOS = [
   'chatgpt-sign-in',
   'chatgpt-no-codex',
   'chatgpt-logs',
+  'many-accounts',
 ] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
@@ -62,6 +63,12 @@ const MOCK_CHATGPT = {
   dir: codexKey('C:\\Users\\ada\\.codex-account-1'),
   account: { email: 'ada@example.com', name: null, orgName: null, orgUuid: null } satisfies ClaudeCodeAccount,
 };
+
+/** Three more Claude accounts for `many-accounts` (the tray card's scrolling list, D108). */
+const MOCK_MORE: Array<{ dir: string; account: ClaudeCodeAccount }> = [2, 3, 4].map((n) => ({
+  dir: `C:\\Users\\ada\\.claude-account-${n}`,
+  account: { email: `ada+${n}@example.com`, name: 'Ada Lovelace', orgName: null, orgUuid: `00000000-0000-4000-8000-00000000000${n + 1}` },
+}));
 
 interface CodexLevels {
   /** The 5-hour window. */
@@ -433,5 +440,24 @@ export function createMockSource(scenario: MockScenario): MockSetup {
     case 'chatgpt-logs':
       // *Codex session logs only*: the limits Codex wrote 12 minutes ago, no process, no network.
       return setup(codexSources(CODEX_LEVELS.chatgpt, { logAgeMs: 12 * MIN }), { folder: MOCK_CHATGPT, codexMode: 'codex-logs' });
+    case 'many-accounts': {
+      // Six windows: more accounts than the tray card shows at once, so its list scrolls (D108).
+      const claudeWindow = (folder: { dir: string; account: ClaudeCodeAccount }, levels: Levels) => ({
+        folder,
+        sources: { 'claude-code': withLevels(levels, folder.account), 'claude-desktop': desktop(null, folder.account) },
+      });
+      return setup(
+        { 'claude-code': withLevels(LEVELS.normal) },
+        {
+          extraWindows: [
+            claudeWindow(MOCK_FOLDER, LEVELS.warning),
+            { folder: MOCK_CHATGPT, sources: codexSources(CODEX_LEVELS.chatgpt) },
+            claudeWindow(MOCK_MORE[0]!, LEVELS.critical),
+            claudeWindow(MOCK_MORE[1]!, LEVELS.forecast),
+            claudeWindow(MOCK_MORE[2]!, LEVELS.normal),
+          ],
+        },
+      );
+    }
   }
 }

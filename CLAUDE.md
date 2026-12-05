@@ -70,7 +70,8 @@ SemVer, checks, docs, commit, annotated tag, CI, release notes; the owner publis
 Mock scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`,
 `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`,
 `several-accounts` (two windows), `first-run` (no Claude Code installed), `renewing`, `sign-in-again`, `leftover-sign-in` (expired sign-in, no Claude Code),
-`chatgpt` (ChatGPT Pro through Codex, per-model limit, banked reset, pace), `claude-and-chatgpt` (two windows), `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`
+`chatgpt` (ChatGPT Pro through Codex, per-model limit, banked reset, pace), `claude-and-chatgpt` (two windows), `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`,
+`many-accounts` (six windows: the tray card's list scrolls; default screenshot runs render only its tray card)
 (defined in `src/main/mock.ts`). Mock runs never start Claude Code or Codex (sign-in, install, renewal only log).
 Extra flags: `--compact`, `--expanded`, `--theme=<system|dark|light>`, `--scale=<0.9|1|1.15|1.3|1.5>`,
 `--screenshot=<file>` (render, save PNG, quit; more windows → `<file>-2.png` …), `--tray-card` (with `--screenshot`: the tray card instead), `--keep-occlusion` (Windows: leave Chromium's window
@@ -121,8 +122,8 @@ src/
     virtual-desktops.ts  Windows: koffi → registry (read-only, plus a change watch) + IVirtualDesktopManager + user32 foreground; macOS / Linux: setVisibleOnAllWorkspaces
     desktop-picker.ts    Windows: the "Show on desktops…" window — a checkbox grid (windows × desktops) that stays open (Phase 11)
     tray.ts / tray-icon.ts  One tray icon for the app (D108): the app icon drawn into PNGs at runtime (also build/icon.png) [tray-icon pure]
-    tray-card.ts         The tray card: every account's limits and reset times while the cursor is on the tray icon (D108)
-    tray-card-core.ts    Its content, Linux's tooltip text, its place next to the icon                 [pure]
+    tray-card.ts         The tray card: every account's limits and reset times while the cursor is on the tray icon or the card (D108, D109)
+    tray-card-core.ts    Its content, Linux's tooltip text, its place next to the icon, its size limits, where it stays open [pure]
     menu.ts              Context menu of one window (⋯, right-click, its tray icon)
     mock.ts              Fake data sources for dev and screenshots                                [pure]
     fixtures/            Real API responses used by tests

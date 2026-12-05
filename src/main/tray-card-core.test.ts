@@ -2,7 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatClock } from '../shared/format';
 import type { AppState, UsageSnapshot } from '../shared/types';
-import { CARD_GAP, cardStatus, resetText, trayCardBounds, trayCardState, trayTooltip } from './tray-card-core';
+import {
+  CARD_GAP,
+  TRAY_CARD_MAX_HEIGHT,
+  TRAY_CARD_MAX_WIDTH,
+  cardHolds,
+  cardStatus,
+  resetText,
+  trayCardBounds,
+  trayCardLimits,
+  trayCardState,
+  trayTooltip,
+} from './tray-card-core';
 
 const NOW = new Date('2026-12-05T12:00:00Z');
 const inMs = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
@@ -167,4 +178,46 @@ test('trayCardBounds: a card taller than the screen keeps its top on it', () => 
   const small = { x: 0, y: 0, width: 800, height: 200 };
   const bounds = trayCardBounds({ x: 700, y: 210, width: 24, height: 24 }, SIZE, small);
   assert.equal(bounds.y, CARD_GAP);
+});
+
+test('trayCardLimits: capped on a big screen, the work area less the gaps on a small one or at a large Size', () => {
+  assert.deepEqual(trayCardLimits(AREA, 1), { maxWidth: TRAY_CARD_MAX_WIDTH, maxHeight: TRAY_CARD_MAX_HEIGHT });
+  // 1366 × 768 at 150 % display scaling: 911 × 512 DIPs, 40 of them the taskbar.
+  const laptop = { x: 0, y: 0, width: 911, height: 472 };
+  assert.deepEqual(trayCardLimits(laptop, 1), { maxWidth: TRAY_CARD_MAX_WIDTH, maxHeight: 472 - 2 * CARD_GAP });
+  // At Size 150 % every CSS pixel takes 1.5 DIPs: the card, × 1.5, still fits.
+  const zoomed = trayCardLimits(laptop, 1.5);
+  assert.deepEqual(zoomed, { maxWidth: 520, maxHeight: Math.floor((472 - 2 * CARD_GAP) / 1.5) });
+  assert.ok(Math.ceil(zoomed.maxHeight * 1.5) <= laptop.height - 2 * CARD_GAP);
+  // A narrow portrait screen at Size 130 %: the width is limited too.
+  assert.equal(trayCardLimits({ x: 0, y: 0, width: 400, height: 900 }, 1.3).maxWidth, Math.floor((400 - 2 * CARD_GAP) / 1.3));
+});
+
+test('trayCardLimits: a card at its limits, placed, lies inside the work area', () => {
+  for (const zoom of [0.9, 1, 1.15, 1.3, 1.5]) {
+    const area = { x: 0, y: 0, width: 1280, height: 400 };
+    const { maxWidth, maxHeight } = trayCardLimits(area, zoom);
+    const size = { width: Math.ceil(maxWidth * zoom - 0.01), height: Math.ceil(maxHeight * zoom - 0.01) };
+    const bounds = trayCardBounds({ x: 1200, y: 410, width: 24, height: 24 }, size, area);
+    assert.ok(bounds.y >= area.y + CARD_GAP && bounds.y + bounds.height <= area.y + area.height - CARD_GAP, `zoom ${zoom}`);
+  }
+});
+
+test('cardHolds: on the icon, on the card and in the gap between them; not beside them', () => {
+  const icon = { x: 1700, y: 1044, width: 24, height: 24 };
+  const card = trayCardBounds(icon, SIZE, AREA); // above the taskbar, CARD_GAP over the work area's edge
+  assert.equal(cardHolds({ x: 1710, y: 1050 }, icon, card), true, 'on the icon');
+  assert.equal(cardHolds({ x: 1600, y: 900 }, icon, card), true, 'on the card');
+  assert.equal(cardHolds({ x: 1712, y: 1032 - 3 }, icon, card), true, 'crossing the gap from the icon');
+  assert.equal(cardHolds({ x: 1712, y: 1040 }, icon, card), true, 'the taskbar just above the icon');
+  assert.equal(cardHolds({ x: 1650, y: 1060 }, icon, card), false, 'another tray icon');
+  assert.equal(cardHolds({ x: 1000, y: 900 }, icon, card), false, 'the desktop beside the card');
+  assert.equal(cardHolds({ x: 1600, y: card.y - 40 }, icon, card), false, 'above it');
+
+  // Beside a right-hand taskbar: the strip runs sideways, as high as the icon.
+  const rightBar = { x: 0, y: 0, width: 1872, height: 1080 };
+  const sideIcon = { x: 1884, y: 900, width: 24, height: 24 };
+  const sideCard = trayCardBounds(sideIcon, SIZE, rightBar);
+  assert.equal(cardHolds({ x: 1878, y: 910 }, sideIcon, sideCard), true, 'between the card and the icon');
+  assert.equal(cardHolds({ x: 1890, y: 960 }, sideIcon, sideCard), false, 'another icon below it');
 });

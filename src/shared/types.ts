@@ -297,9 +297,18 @@ export interface TrayCardMeter {
   detail: string | null;
 }
 
+/**
+ * How big the tray card may get (CSS pixels): capped, and never more than its display's work area at
+ * the Size setting, so it stays on a small screen whole — what doesn't fit scrolls.
+ */
+export interface TrayCardLimits {
+  maxWidth: number;
+  maxHeight: number;
+}
+
 /** API exposed to the tray card's page by its preload script as `window.trayCard`. */
 export interface TrayCardApi {
-  onState(listener: (state: TrayCardState) => void): () => void;
+  onState(listener: (state: TrayCardState, limits: TrayCardLimits) => void): () => void;
   /** The page's content size (CSS pixels), to fit the window. */
   resize(width: number, height: number): void;
 }

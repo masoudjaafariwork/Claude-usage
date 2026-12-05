@@ -3,7 +3,8 @@
 // window's account with what it has used. Linux has no hover events for tray icons; there the same
 // content goes into the icon's tooltip as text.
 import { formatClock, resetCountdown } from '../shared/format';
-import type { AppState, TrayCardAccount, TrayCardMeter, TrayCardState } from '../shared/types';
+import type { AppState, TrayCardAccount, TrayCardLimits, TrayCardMeter, TrayCardState } from '../shared/types';
+import { containsPoint, type Point } from './hover';
 import type { Rect } from './window-core';
 
 /** One overlay window: its state and the name its account goes by (e-mail or folder; null: none yet). */
@@ -104,6 +105,47 @@ export function trayTooltip(card: TrayCardState, now: Date): string {
 
 /** Gap between the card and the taskbar / menu bar, and the screen's edges. */
 export const CARD_GAP = 8;
+
+/** The card's tallest (CSS pixels): about five accounts; more scroll inside it. */
+export const TRAY_CARD_MAX_HEIGHT = 480;
+/** Its widest (CSS pixels): long e-mails end in "…" beyond it. */
+export const TRAY_CARD_MAX_WIDTH = 520;
+
+/**
+ * How big the card may get on the display whose work area is `area` (DIPs), in CSS pixels at the
+ * Size setting's `zoom`: the caps above, but never more than the area less a gap on each side — so on
+ * a small screen (or at a large Size) the card stays on it whole and scrolls instead (the owner's ask).
+ */
+export function trayCardLimits(area: Rect, zoom: number): TrayCardLimits {
+  const fit = (room: number, cap: number) => Math.max(1, Math.min(cap, Math.floor((room - 2 * CARD_GAP) / zoom)));
+  return { maxWidth: fit(area.width, TRAY_CARD_MAX_WIDTH), maxHeight: fit(area.height, TRAY_CARD_MAX_HEIGHT) };
+}
+
+/**
+ * Whether an open card stays with the cursor at `point` (all DIPs): on the icon, on the card or on the
+ * way between them, so the cursor can go from the icon onto the card and scroll it. The way is the
+ * card grown by the gap (and a little more), plus a strip as wide as the icon from it to the card (as
+ * high as the icon beside a side taskbar) — not the rest of the taskbar, whose other icons the cursor
+ * may be heading for. Elsewhere, the card goes.
+ */
+export function cardHolds(point: Point, icon: Rect, card: Rect): boolean {
+  const m = CARD_GAP + 2;
+  const grown = { x: card.x - m, y: card.y - m, width: card.width + 2 * m, height: card.height + 2 * m };
+  const span = (a: number, aSize: number, b: number, bSize: number) => {
+    const start = Math.min(a, b);
+    return { start, size: Math.max(a + aSize, b + bSize) - start };
+  };
+  const aboveOrBelow = card.y + card.height <= icon.y || icon.y + icon.height <= card.y;
+  let bridge: Rect;
+  if (aboveOrBelow) {
+    const { start, size } = span(icon.y, icon.height, card.y, card.height);
+    bridge = { x: icon.x, y: start, width: icon.width, height: size };
+  } else {
+    const { start, size } = span(icon.x, icon.width, card.x, card.width);
+    bridge = { x: start, y: icon.y, width: size, height: icon.height };
+  }
+  return containsPoint(icon, point) || containsPoint(grown, point) || containsPoint(bridge, point);
+}
 
 /**
  * Where the card of `size` goes next to the tray icon (`icon`, DIPs; Windows / macOS report its

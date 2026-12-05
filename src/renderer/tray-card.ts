@@ -1,9 +1,10 @@
 // The tray card (D108): while the cursor is on the tray icon, every overlay window's account with
 // what it has used — per limit a bar, the percentage, the time left until it resets and the clock
-// time of the reset. Nothing on it can be clicked (the window ignores the mouse). Sandboxed page:
-// DOM built with textContent only, styles from the stylesheets.
+// time of the reset. Nothing on it can be clicked; a list taller than main's limit (its screen's work
+// area, capped) scrolls. Sandboxed page: DOM built with textContent only, styles from the
+// stylesheets (the limits as CSS variables, through CSSOM).
 import { formatAgo, formatClock, resetCountdown } from '../shared/format';
-import type { TrayCardAccount, TrayCardApi, TrayCardMeter, TrayCardState } from '../shared/types';
+import type { TrayCardAccount, TrayCardApi, TrayCardLimits, TrayCardMeter, TrayCardState } from '../shared/types';
 import { PRODUCTS, productMark } from './marks';
 
 declare global {
@@ -63,12 +64,22 @@ function accountRows(account: TrayCardAccount, now: Date): HTMLElement[] {
   return rows;
 }
 
-function render(state: TrayCardState): void {
+/** The accounts' scrolling box, kept to carry its scroll position over a re-render. */
+let scroller: HTMLElement | null = null;
+
+function render(state: TrayCardState, limits: TrayCardLimits): void {
+  const style = document.documentElement.style;
+  style.setProperty('--tc-max-width', `${limits.maxWidth}px`);
+  style.setProperty('--tc-max-height', `${limits.maxHeight}px`);
   const now = new Date();
   const grid = h('div', 'tc-grid');
   for (const account of state.accounts) grid.append(...accountRows(account, now));
-  const card = h('div', 'tray-card', grid, state.updateReady ? h('div', 'tc-update', 'An update is ready — open the menu to install it') : null);
+  // New numbers arrive while the list may be scrolled: it stays where the user scrolled it.
+  const scrolled = scroller?.scrollTop ?? 0;
+  scroller = h('div', 'tc-scroll', grid);
+  const card = h('div', 'tray-card', scroller, state.updateReady ? h('div', 'tc-update', 'An update is ready — open the menu to install it') : null);
   root.replaceChildren(card);
+  scroller.scrollTop = scrolled;
 }
 
 let reported = { width: 0, height: 0 };
@@ -80,7 +91,12 @@ function fit(): void {
 }
 new ResizeObserver(fit).observe(root);
 
-api.onState((state) => {
-  render(state);
+// A card that went away starts from the top when it comes back (main keeps the hidden window a while).
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && scroller) scroller.scrollTop = 0;
+});
+
+api.onState((state, limits) => {
+  render(state, limits);
   fit();
 });

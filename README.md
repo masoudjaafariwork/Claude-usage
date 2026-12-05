@@ -52,7 +52,9 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   several Claude accounts ([below](#chatgpt-limits-through-codex)).
 - **One tray / menu-bar icon** (the app's icon). Point at it and a small card lists **every account**
   with each limit's percentage, the time left until it resets and the clock time of the reset —
-  without opening an overlay (Windows, macOS; on Linux the same list is the icon's tooltip).
+  without opening an overlay (Windows, macOS; on Linux the same list is the icon's tooltip). With
+  many accounts the card stays within the screen and scrolls: move the mouse onto it and it stays
+  open.
 
   <img src="docs/images/tray-card.png" alt="The tray card: a Claude account with its session and weekly limits and a ChatGPT account with its 5-hour and weekly limits, each with a bar, the percentage, the time left and the clock time of the reset" width="391">
 - **Notifications** when a limit reaches 75 %, 90 % and 100 % — once per limit and usage window —

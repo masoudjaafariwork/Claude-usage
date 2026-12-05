@@ -795,7 +795,8 @@ function start(): void {
   const tray = new TrayController({
     click: () => toggleAll(),
     enter: (icon) => trayCard.hover(icon),
-    leave: () => trayCard.hide(),
+    leave: () => trayCard.leave(),
+    dismiss: () => trayCard.hide(),
     move: () => updateTray(),
   });
 

@@ -14,8 +14,10 @@ export interface TrayHandlers {
   click(): void;
   /** The cursor came onto the icon (Windows, macOS): `icon` its bounds, or the cursor as a 0 × 0 rectangle. */
   enter(icon: Rectangle): void;
-  /** The cursor left the icon, or the menu opens. */
+  /** The cursor left the icon (an open card stays while the cursor is on it). */
   leave(): void;
+  /** The icon was clicked or its menu opens: the card goes at once. */
+  dismiss(): void;
   /** The cursor moves on the icon (at most once a second): rebuild the menu with fresh data before a right-click opens it. */
   move(): void;
 }
@@ -29,7 +31,7 @@ export class TrayController {
     // On macOS any click opens the context menu; elsewhere a left click toggles the overlays.
     if (process.platform !== 'darwin') {
       this.tray.on('click', () => {
-        handlers.leave();
+        handlers.dismiss();
         handlers.click();
       });
     }
@@ -54,7 +56,7 @@ export class TrayController {
     }
     if (tooltip !== null) this.tray.setToolTip(tooltip);
     // The card goes as soon as the menu opens (a right-click, or any click on macOS).
-    menu.on('menu-will-show', () => this.handlers.leave());
+    menu.on('menu-will-show', () => this.handlers.dismiss());
     this.tray.setContextMenu(menu);
   }
 

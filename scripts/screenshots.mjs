@@ -44,6 +44,8 @@ const VARIANTS = [
 
 /** Scenarios whose tray card is rendered too (<name>-tray.png) when no scenarios are named. */
 const TRAY_CARD = new Set(['normal', 'critical', 'expired', 'renewing', 'first-run', 'update-ready', 'several-accounts', 'claude-and-chatgpt', 'forecast-light']);
+/** Scenarios rendered only as their tray card when no scenarios are named (six windows: the list scrolls). */
+const TRAY_ONLY = ['many-accounts'];
 
 /**
  * The images README.md shows (`--readme`). Re-render them whenever a change alters what they show
@@ -71,8 +73,9 @@ if (args[0] === '--readme') {
   const named = scenarioArgs.length > 0;
   const runs = (named ? scenarioArgs : [...ALL, 'claude-and-chatgpt']).map((scenario) => ({ name: scenario, scenario, flags: [] }));
   if (!named) runs.push(...VARIANTS);
-  shots = runs.flatMap(({ name, scenario, flags }) =>
-    ['expanded', 'compact', ...(named || TRAY_CARD.has(name) ? ['tray'] : [])].map((view) => ({
+  if (!named) runs.push(...TRAY_ONLY.map((scenario) => ({ name: scenario, scenario, flags: [], trayOnly: true })));
+  shots = runs.flatMap(({ name, scenario, flags, trayOnly }) =>
+    (trayOnly ? ['tray'] : ['expanded', 'compact', ...(named || TRAY_CARD.has(name) ? ['tray'] : [])]).map((view) => ({
       scenario,
       view,
       flags,
