@@ -45,7 +45,7 @@ function appState(over: Partial<AppState> = {}): AppState {
     sourceMode: 'auto',
     selectedAccount: null,
     noAccount: false,
-    claudeCode: { installed: true, renewing: false, signInEnded: false, signingIn: false },
+    claudeCode: { installed: true, renewing: false, unreachable: false, signInEnded: false, signingIn: false },
     codex: { installed: true, signingIn: false },
     canClose: true,
     updateReady: false,
@@ -105,7 +105,9 @@ test('cardStatus: a few words per status, renewing and signing in as information
   const expired = appState({ status: { kind: 'token-expired', reason: 'expired' } });
   assert.deepEqual(cardStatus(expired), { status: 'Sign-in expired', tone: 'warning' });
   assert.deepEqual(cardStatus({ ...expired, claudeCode: { ...expired.claudeCode, renewing: true } }), { status: 'Renewing sign-in…', tone: 'info' });
-  assert.deepEqual(cardStatus(appState({ claudeCode: { installed: true, renewing: false, signInEnded: false, signingIn: true } })), {
+  // The renewal couldn't reach Anthropic: the network's problem, not the sign-in's (D111).
+  assert.deepEqual(cardStatus({ ...expired, claudeCode: { ...expired.claudeCode, unreachable: true } }), { status: 'Offline', tone: 'warning' });
+  assert.deepEqual(cardStatus(appState({ claudeCode: { installed: true, renewing: false, unreachable: false, signInEnded: false, signingIn: true } })), {
     status: 'Signing in…',
     tone: 'info',
   });

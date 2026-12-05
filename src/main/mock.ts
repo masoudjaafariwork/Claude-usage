@@ -30,6 +30,7 @@ export const MOCK_SCENARIOS = [
   'several-accounts',
   'first-run',
   'renewing',
+  'renew-offline',
   'sign-in-again',
   'leftover-sign-in',
   'chatgpt',
@@ -194,8 +195,11 @@ export interface MockSetup {
     initialSnapshot?: UsageSnapshot | null;
     history?: HistoryPoint[];
   }>;
-  /** The user's Claude Code (Phase 8): found or not, and a background renewal that never ends (`renewing`). */
-  claudeCode: { installed: boolean; renewing: boolean };
+  /**
+   * The user's Claude Code (Phase 8): found or not, a background renewal that never ends (`renewing`),
+   * or one that can't reach Anthropic (`renew-offline`, D111).
+   */
+  claudeCode: { installed: boolean; renewing: boolean; unreachable: boolean };
   /** The user's Codex (Phase 12): found or not. */
   codex: { installed: boolean };
 }
@@ -339,7 +343,7 @@ export function createMockSource(scenario: MockScenario): MockSetup {
     folder: options.folder === undefined ? MOCK_MAIN : options.folder,
     updateReady: options.updateReady ?? false,
     extraWindows: options.extraWindows ?? [],
-    claudeCode: { installed: true, renewing: false, ...options.claudeCode },
+    claudeCode: { installed: true, renewing: false, unreachable: false, ...options.claudeCode },
     codex: { installed: true, ...options.codex },
   });
   const withLevels = (levels: Levels, account = MOCK_ACCOUNT) =>
@@ -415,6 +419,9 @@ export function createMockSource(scenario: MockScenario): MockSetup {
     case 'renewing':
       // Expired hours ago; Claude Code renews it in the background (here: without end).
       return setup({ 'claude-code': claudeCode(() => delay(expired, 0)) }, { initialSnapshot: staleSnapshot(5 * HOUR + 40 * MIN), claudeCode: { renewing: true } });
+    case 'renew-offline':
+      // Expired, and the renewal can't reach Anthropic (offline, a VPN reconnecting): no *Sign in* (D111).
+      return setup({ 'claude-code': claudeCode(() => delay(expired, 0)) }, { initialSnapshot: staleSnapshot(1 * HOUR + 5 * MIN), claudeCode: { unreachable: true } });
     case 'sign-in-again':
       // The sign-in itself is over: renewing can't help, only signing in again.
       return setup({ 'claude-code': claudeCode(() => delay(ended, 0)) }, { initialSnapshot: staleSnapshot(3 * DAY + 2 * HOUR) });

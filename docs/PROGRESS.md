@@ -78,7 +78,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 - Stale data handling: last snapshot cached to disk and shown (desaturated, with banner) on startup,
   offline, rate-limited or expired sign-in.
 - Dev tooling: mock scenarios, screenshot mode (plus light-theme and 90 % / 150 % variants),
-  `--theme=` / `--scale=` flags, README images from `npm run screenshot:readme` (D43), 251 unit tests.
+  `--theme=` / `--scale=` flags, README images from `npm run screenshot:readme` (D43), 256 unit tests.
 - **Data sources (Phase 3):** menu → *Source*: *Auto* (Claude Code; when its sign-in is missing,
   expired or rejected, the newest Claude Desktop sample ≤ 20 min old), *Claude Code only*,
   *Claude Desktop only*. Claude Desktop's `plan-usage-history.json` is read-only, needs no sign-in
@@ -157,7 +157,11 @@ planned and running phases in [`phases/`](phases/), finished ones in
   sign-in is **renewed in the background**: Claude Code runs hidden with its local `/usage` command
   (no prompt, no session file), renews its own token, and the overlay shows fresh numbers ("Renewing
   sign-in…" meanwhile) — at most every 30 min per account, backing off to 12 h, menu → *Renew sign-in
-  automatically*. When renewing can't help, the card says *Sign in again* (D66–D70).
+  automatically*. When renewing can't help, the card says *Sign in again* (D66–D70). When Claude Code
+  can't reach Anthropic (offline, after waking, a VPN reconnecting) it says *Can't reach Anthropic*
+  and tries again after 2, 4, 8, 16, then every 30 min; a 403 that isn't about the token is shown as
+  *Can't reach Anthropic* too, and a refused token is tried again after 5–30 min — nothing needs a
+  restart (D111).
 - **Website (Phase 9):** `https://masoudjaafariwork.github.io/Claude-usage/` — one static page
   (`site/`): hero with a download button for the visitor's OS, what the card shows, alert levels,
   features, a gallery of states, privacy with a diagram of every read and request, getting started
@@ -296,6 +300,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D108 | **One tray icon for the app, and the tray card.** One `TrayController` again: the app icon, drawn at runtime at 16 / 20 / 24 / 32 px (`renderAppIcon` in tray-icon.ts — the drawing moved there from make-icon.mjs, whose output is byte-identical), with the coral update dot (D56); no ring, no macOS percentage title. While the cursor is on it (Tray `mouse-enter` / `mouse-leave`, Windows and macOS), the **tray card** (tray-card.ts) shows next to it after 0.3 s: a frameless, transparent, non-focusable window that ignored the mouse (until D109), `pop-up-menu` level, on every desktop, placed by the side the taskbar / menu bar is on (`trayCardBounds`: the icon's display work area; inside it — overflow flyout, auto-hide — above the icon), at the Size setting. It lists every window's account (`trayCardState`: product mark, e-mail or folder per *Show account*, plan, a status line with "updated … ago" for old numbers drawn faded) and per limit a bar, the percentage, the time left until the reset and its clock time (`resetCountdown` + `formatClock`), extra usage with its amounts. It hides on leave, a click and when the menu opens (`menu-will-show`); the hidden window is kept 60 s, then closed. Windows / macOS set no native tooltip (it would cover the card); Linux, without hover events, gets the card's text as the tooltip (`trayTooltip`). Left click = show / hide all overlays (`toggleAll`). Tray menu: the window's menu with one window, else D63's menu of all windows (`scope: 'all'`, `arrangeOnDisplay` and per-window desktop groups back). Severity colours now live in two places (hard rule 8; the card loads styles.css). Screenshot runs: `--tray-card`. Replaces D102 | Owner (2026-12-05): "only one icon — the app's own icon, no ring chart — and when the mouse hovers it, show the budget of every account connected to it"; mid-session: "write the reset time for each one too". A native tooltip can't do it: Windows cuts tray tooltips at 127 characters (Electron copies into `szTip`), too few for four Claude accounts and a ChatGPT one with all their limits — the reason D64's one-line-per-account tooltip was not enough. Electron 44 emits Tray `mouse-enter` / `mouse-leave` on Windows (first `WM_MOUSEMOVE`, then a 250 ms check of `Shell_NotifyIconGetRect`) and macOS, and `Tray.getBounds()` gives the icon's place, so a card of the app's own can stand in for the tooltip. It never takes the focus or a click, like a tooltip; the delay keeps a cursor that only passes by from flashing it. Both the time left and the clock time, so "when" reads either way. The tray belongs to no window, so its menu is about all of them again (D63's reasoning) |
 | D109 | **The tray card scrolls, stays on its screen, and stays open under the cursor.** Main sends the page its limits with every state (`trayCardLimits`: at most 520 × 480 CSS px — about five accounts — and never more than the icon display's work area less 8 px a side, divided by the Size zoom); the page sets them as CSS variables (CSSOM) and the accounts scroll inside the card (`.tc-scroll`, a slim scrollbar in the card's colours; the update line stays below it; the scroll position survives new numbers and goes back to the top when the card hides). The window takes the mouse again (still `focusable: false`, so a click never activates it). When the cursor leaves the icon (`TrayCard.leave()`), main polls it every 100 ms (`HOVER_POLL_MS`, as D57): the card stays while the cursor is on the icon, on the card (grown by the gap + 2 px) or on a strip as wide as the icon between them (`cardHolds`), and goes once the cursor has been elsewhere for 150 ms; leaving before the card shows still cancels it. A click on the icon and the menu (`menu-will-show`) end it at once (`TrayHandlers.dismiss`). Mock scenario `many-accounts` (six windows) | Owner (2026-12-05), after trying the card: "give it a good maximum height with scrolling, so the mouse can go onto it and it stays and can be scrolled — for when there are very many accounts"; and "it must not go off the user's screen on small displays". 480 px shows about five accounts and stays well inside a 1080p screen; the work-area limit keeps the whole card on a 1366 × 768 laptop or at Size 150 % (the card's top edge would otherwise leave the screen). Polling the cursor (not the page's `mouseleave`) also covers the gap between icon and card and the 0–250 ms Electron takes to report a tray leave on Windows; the strip is as wide as the icon only, so moving on to another tray icon still closes the card. The grace keeps a slip past the card's edge from closing it |
 | D110 | **Version 2.1.0** for one tray icon with the tray card (D108, D109), *Sign in* for an expired sign-in (D106) and added folders in a window of their own (D107) | Semantic Versioning: new user-visible features that break nothing are a minor version (as D49 / D55 / D65 / D71 / D73 / D84 / D87 / D96 / D100 / D103). Replacing the tray icons is the same kind of change as 1.9.0's (D103, also minor). Settings of 2.0.0 are read unchanged (no new or removed setting); going back to 2.0.0 brings back a tray icon per account. A packaging input changed (`scripts/build.mjs`: the tray card's page and preload), so the Windows installer was built locally before tagging |
+| D111 | **A refused network, an unreachable Anthropic or a notice is not a sign-in problem; nothing waits for a restart.** (1) A 401 / 403 refuses the token only by Claude Code's own rule (`refusesToken`, usage-errors.ts): every 401, a 403 only when the body says "OAuth token has been revoked", "OAuth authentication is currently not allowed" or `authentication_error`; any other 403 is `network-error` "Anthropic refused the connection from this network (HTTP 403)" (banner *Can't reach Anthropic*, back-off from 30 s), the token stays in use, no renewal. The free plan keeps D68's verdict on any 401 / 403. Error bodies are read (≤ 4 KB) and summarised in the request's log line (`error.type: message`, an HTML page's title). (2) A refused token is sent again after 5, 10, 20, then every 30 min (`REJECTED_RETRY_MS`; was: never, until Claude Code wrote a new one). (3) Renewal output: Claude Code's "Warning: this sign-in …" notice is removed before the sign-out check; the subscription line without usage lines is `usage-unavailable`, a 60 s timeout too → `RenewalResult` `unreachable`, and so is being offline (was: no run, *Sign in*). (4) `unreachable` keeps the renewal schedule's failures and `noUsageRuns` as they were, sets no `renewalFailed`, and retries after 2, 4, 8, 16, then every 30 min (`RENEW_RETRY_MS`); `ClaudeCodeView.unreachable` → banner *Can't reach Anthropic* without a button (the menu keeps *Sign in to Claude Code…*), pill and tray card *Offline*. Mock scenario `renew-offline`. Revises D67's "at most once per 30 min" for unreachable runs and D106's "offline → *Sign in*" | Owner (2026-12-05): the card said *Sign in again*; closing and reopening the app fixed it. The log showed it six times since 2026-11-30: every account got a 403 within seconds whenever the VPN reconnected (`ERR_NETWORK_CHANGED`, `ERR_NAME_NOT_RESOLVED`, a display change or unlock next to it), and two kinds of renewal misreading — after waking (`ERR_NETWORK_IO_SUSPENDED`) renewals ran before the network was back and had "no plan usage", and Claude Code 2.1.332's end-date notice ("Run claude auth login now…") was taken for a sign-out. The 403 put the token on a list kept only in memory, so nothing was sent again until a restart emptied it — exactly "restarting fixed it". Claude Code itself (read in its code) treats such a 403 as no sign-in error, and its `/usage` prints the subscription line alone when its request fails. The common practice is to tell "can't reach the server" from "signed out" and to retry the former by itself; a restart must never be the cure. Retrying a refused token every ≤ 30 min and a Claude Code run every ≤ 30 min while unreachable cost less than the normal 3-minute poll (hard rule 2) |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -384,6 +389,15 @@ planned and running phases in [`phases/`](phases/), finished ones in
   reads OAuth).
 - Seen in `--help`: `--strict-mcp-config`, `--settings <file-or-json>`, `--setting-sources`,
   `--disable-slash-commands`, `--max-budget-usd`.
+- **Read in 2.1.332's code (2026-12-05, D111):** the non-interactive `/usage` prints "You are
+  currently using your subscription…" (or "…your overages…") whenever Claude Code has a subscription
+  sign-in, then the usage lines only if its usage request answered — the first line alone means the
+  request failed (offline, refused, rate-limited); the cost block only without a subscription
+  sign-in. Before it, a notice when the refresh token ends within ~10 days (`refreshTokenExpiresAt`):
+  "Warning: this sign-in ends between A and B (in N days at the earliest)… Run claude auth login
+  before then…", "…can end at any time from now until B…", or "…may have ended between A and B…".
+  Claude Code treats as a sign-in error every 401 and a 403 only when the body contains "OAuth token
+  has been revoked" (also "OAuth authentication is currently not allowed for this organization").
 
 ## Claude Desktop notes (observed 2026-09-24, Claude Desktop 2.110.1, MSIX install)
 
@@ -431,6 +445,14 @@ Kept for the record in case Anthropic ever offers an official way.
   whether a new VS Code tab renews it without a message. On macOS the token lives in the Keychain,
   so the file watch doesn't fire there and recovery takes up to 60 s (after a background renewal the
   overlay looks again at once).
+- **403 without a reason (D111):** the bodies of the 403s the owner's VPN reconnects caused were never
+  logged, so "not about the token" rests on Claude Code's own rule (only "OAuth token has been
+  revoked" & co. are sign-in errors), not on a seen body. Since D111 the log shows each refusal's
+  `error.type: message` or page title — check it the next time one shows. A token Anthropic refuses
+  with a body the rule doesn't know is shown as *Can't reach Anthropic* (retried with back-off) rather
+  than *Sign in again*. Claude Code's "Warning: this sign-in ends between …" notice says when an
+  account must sign in again (on the owner's computer: one account by 2026-12-07); the overlay doesn't
+  show it yet (BACKLOG idea).
 - **Claude Desktop source limits:** Desktop only samples while it runs, the computer isn't idle or
   locked, and a server-side flag allows it; Anthropic can change or remove the file at any time.
   macOS and Linux paths untested.
@@ -1002,3 +1024,29 @@ entries go below and keep numbering on.
 - CI (run 47484491852): Windows, macOS and Linux builds and *Draft GitHub Release* passed in ~3 min.
 - The owner published it (2026-12-05); `release:check -- post 2.1.0` passed: `releases/latest` is
   v2.1.0, all 9 files, every `latest*.yml` names 2.1.0 with matching files, the website links to it.
+
+### 2026-12-05 — Session 51: "Sign in again" that a restart cured — refused networks and unreachable renewals
+
+- Owner's report (2.1.0): a card said *Sign in again*; quitting and starting the app fixed it. The
+  installed app's log: at 18:37:16 two accounts got HTTP 403 in the same second (the same "wave" on
+  11-30, 12-02, 12-03, 12-04 — every account within seconds, next to `ERR_NETWORK_CHANGED` /
+  `ERR_NAME_NOT_RESOLVED`, display changes or an unlock: the VPN reconnecting). Every 403 marked the
+  token rejected in memory only, the renewals ran inside the same outage ("no plan usage"; one
+  account's output was Claude Code 2.1.332's notice "this sign-in can end at any time from now until
+  2026-12-07 … Run claude auth login now", taken for a sign-out), and the same token was never sent
+  again — until the restart. A third pattern: after waking (`ERR_NETWORK_IO_SUSPENDED`) the renewals
+  of expired tokens ran before the network was back.
+- Read in Claude Code 2.1.332's binary (strings only): its 401 / 403 rule, the `/usage` outputs and the
+  end-date notices (Claude Code CLI notes).
+- D111: `refusesToken` + `errorBodySummary` (usage-errors.ts), error bodies read and logged
+  (usage-api.ts), a refused token retried after 5–30 min (usage-source.ts), a non-token 403 →
+  `network-error` (usage-service.ts); renewal output without the notice, `usage-unavailable` / timeout
+  / offline → `unreachable`, `RENEW_RETRY_MS` in `RenewalSchedule` (claude-code-renewal.ts, main.ts);
+  `Overlay.renewUnreachable` → `ClaudeCodeView.unreachable` → banner *Can't reach Anthropic*, pill
+  and tray card *Offline*. Mock scenario `renew-offline` (screenshot list, CLAUDE.md). README
+  (Signing in, troubleshooting) updated; README and site images unchanged (`expired` and `renewing`
+  render as before).
+- `npm run check` 256 / 256 (refused token retried 5 / 10 / 20 / 30 min; a VPN-style 403 vs. a revoked
+  one; the notices and the subscription line alone; the unreachable retry ladder; tray card text);
+  renders of `renew-offline` (card, pill, tray card), `expired`, `renewing` looked at. A real VPN
+  reconnect and waking from sleep with the fix are the owner's test.

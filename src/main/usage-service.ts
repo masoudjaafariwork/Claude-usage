@@ -262,6 +262,12 @@ export class UsageService extends EventEmitter<{ change: [] }> {
         const wait = err.retryAfterSec ?? backoffSec(interval, this.failures);
         return Math.min(MAX_BACKOFF_SEC, Math.max(MIN_GAP_SEC, wait));
       }
+      if (err.status === 403) {
+        // Not a refusal of the token (usage-source.ts): Anthropic refused the way here — a VPN exit or
+        // a region it doesn't serve, a proxy. To the user that is "can't reach Anthropic" (D111).
+        this.status = { kind: 'network-error', message: 'Anthropic refused the connection from this network (HTTP 403).' };
+        return backoffSec(30, this.failures);
+      }
       this.status = { kind: 'error', message: `The usage API returned an error (HTTP ${err.status}).` };
       return backoffSec(60, this.failures);
     }

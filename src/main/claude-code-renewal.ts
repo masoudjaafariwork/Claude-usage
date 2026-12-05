@@ -26,6 +26,12 @@ export const RENEW_TIMEOUT_MS = 60_000;
 export const RENEW_MIN_GAP_MS = 30 * 60_000;
 /** …and after failed ones, waits of 1 h, 2 h, 4 h, 8 h, then 12 h. */
 export const RENEW_BACKOFF_MS: readonly number[] = [1, 2, 4, 8, 12].map((hours) => hours * 3_600_000);
+/**
+ * After runs that couldn't reach Anthropic (offline, a VPN or network change, no answer in time) the
+ * next one comes sooner — 2, 4, 8, 16, then every 30 min — and none counts as a failed renewal: they
+ * say nothing about the sign-in (D111).
+ */
+export const RENEW_RETRY_MS: readonly number[] = [2, 4, 8, 16, 30].map((minutes) => minutes * 60_000);
 /** Most output kept from a run (it's a few hundred bytes normally). */
 const MAX_OUTPUT = 64 * 1024;
 
@@ -89,10 +95,17 @@ export function usagePathClash(cwd: string, platform: NodeJS.Platform, exists: (
   return exists(path.join(path.parse(path.resolve(cwd)).root, 'usage'));
 }
 
-export type UsageOutput = 'usage' | 'no-usage' | 'signed-out' | 'empty' | 'unexpected';
+export type UsageOutput = 'usage' | 'no-usage' | 'usage-unavailable' | 'signed-out' | 'empty' | 'unexpected';
 
 /** Terminal colour / cursor codes (NO_COLOR is set, but just in case). */
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+
+/**
+ * Claude Code's notice of when a sign-in ends (2.1.332: "Warning: this sign-in ends between … /
+ * can end at any time from now until … Renewing it does not move that date. Run claude auth login
+ * …"): information about a sign-in that still works, not a sign-out (D111).
+ */
+const SIGN_IN_END_NOTICE = /^warning: this sign-in\b.*$/gim;
 
 /** Output without colour codes, trimmed. */
 export function cleanOutput(raw: string): string {
@@ -100,17 +113,21 @@ export function cleanOutput(raw: string): string {
 }
 
 /**
- * What a `/usage` run printed (seen with Claude Code 2.1.283, 2026-09-28):
+ * What a `/usage` run printed (seen with Claude Code 2.1.283, 2026-09-28; read in 2.1.332's code):
  * - signed in: "You are currently using your subscription to power your Claude Code usage", then
  *   "Current session: 34% used · resets …" and the weekly lines → 'usage';
+ * - that first line alone: Claude Code has the subscription sign-in, but its usage request didn't
+ *   answer (offline, a VPN or region Anthropic doesn't serve, rate-limited) → 'usage-unavailable' —
+ *   nothing is known about the sign-in (D111);
  * - no usable subscription sign-in: only the session's cost block ("Total cost: $0.0000 …
  *   Usage: 0 input, 0 output, …") → 'no-usage' — still the local command, no model request;
- * - Claude Code saying the account isn't signed in → 'signed-out';
+ * - Claude Code saying the account isn't signed in → 'signed-out' (its notice of when a sign-in ends
+ *   doesn't count, SIGN_IN_END_NOTICE);
  * - nothing → 'empty';
  * - anything else, and any output whose token count shows model use → 'unexpected'.
  */
 export function classifyUsageOutput(raw: string): UsageOutput {
-  const text = cleanOutput(raw);
+  const text = cleanOutput(raw).replace(SIGN_IN_END_NOTICE, '').trim();
   if (text === '') return 'empty';
   // The cost block counts the run's own model tokens: anything but 0 means a prompt went out.
   const tokens = /usage:\s*([\d,]+)\s*input,\s*([\d,]+)\s*output/i.exec(text);
@@ -119,7 +136,8 @@ export function classifyUsageOutput(raw: string): UsageOutput {
   if (/not logged in|please run \/login|\/login\b|auth login|sign in again|log in again|authentication required|invalid_grant|refresh token|oauth token (?:has )?(?:expired|been revoked)/i.test(text)) {
     return 'signed-out';
   }
-  if (/currently using your subscription|total cost:/i.test(text)) return 'no-usage';
+  if (/total cost:/i.test(text)) return 'no-usage';
+  if (/currently using your (?:subscription|overages)/i.test(text)) return 'usage-unavailable';
   return 'unexpected';
 }
 
@@ -138,7 +156,12 @@ export type RenewalResult =
   | { kind: 'signed-out'; excerpt: string }
   /** Output that isn't `/usage` output: renewal stops for this account. */
   | { kind: 'unexpected'; excerpt: string }
-  /** It didn't run through (timeout, no output, couldn't start): tried again later. */
+  /**
+   * Anthropic couldn't be reached (Claude Code's usage request didn't answer, no answer in time, or
+   * the computer is offline): says nothing about the sign-in; tried again within minutes (D111).
+   */
+  | { kind: 'unreachable'; detail: string }
+  /** It didn't run through (no output, couldn't start): tried again later. */
   | { kind: 'failed'; detail: string };
 
 export interface RunOutcome {
@@ -151,12 +174,15 @@ export interface RunOutcome {
 
 export function renewalResult(run: RunOutcome, timeoutMs = RENEW_TIMEOUT_MS): RenewalResult {
   if (run.error) return { kind: 'failed', detail: run.error };
-  if (run.timedOut) return { kind: 'failed', detail: `no answer within ${Math.round(timeoutMs / 1000)} s` };
+  // Claude Code waits for its requests: no answer in a minute is a network that doesn't answer.
+  if (run.timedOut) return { kind: 'unreachable', detail: `no answer within ${Math.round(timeoutMs / 1000)} s` };
   switch (classifyUsageOutput(run.output)) {
     case 'usage':
       return { kind: 'renewed' };
     case 'no-usage':
       return { kind: 'no-usage' };
+    case 'usage-unavailable':
+      return { kind: 'unreachable', detail: "its usage request didn't answer" };
     case 'signed-out':
       return { kind: 'signed-out', excerpt: outputExcerpt(run.output) };
     case 'empty':
@@ -169,15 +195,21 @@ export function renewalResult(run: RunOutcome, timeoutMs = RENEW_TIMEOUT_MS): Re
 /**
  * When an account may be renewed again: at most once per 30 min, and after attempts that didn't
  * bring the account back, 1 h, 2 h … 12 h. An attempt counts as failed until `succeeded()` (the
- * account shows fresh numbers again); the 30-minute gap holds after a success too.
+ * account shows fresh numbers again); the 30-minute gap holds after a success too. Attempts that
+ * couldn't reach Anthropic are retried after 2, 4, 8, 16, then every 30 min instead, and don't
+ * count as failed (D111).
  */
 export class RenewalSchedule {
   private lastAttemptAt: number | null = null;
   private failures = 0;
+  /** Attempts in a row that couldn't reach Anthropic. */
+  private unreachable = 0;
 
   nextAt(): number {
     if (this.lastAttemptAt === null) return 0;
-    const wait = this.failures === 0 ? RENEW_MIN_GAP_MS : RENEW_BACKOFF_MS[Math.min(this.failures, RENEW_BACKOFF_MS.length) - 1]!;
+    const step = (waits: readonly number[], n: number) => waits[Math.min(n, waits.length) - 1]!;
+    const wait =
+      this.unreachable > 0 ? step(RENEW_RETRY_MS, this.unreachable) : this.failures === 0 ? RENEW_MIN_GAP_MS : step(RENEW_BACKOFF_MS, this.failures);
     return this.lastAttemptAt + wait;
   }
 
@@ -185,13 +217,20 @@ export class RenewalSchedule {
     return now >= this.nextAt();
   }
 
-  attempted(now: number): void {
+  /** `reached`: false when the attempt couldn't reach Anthropic (a RenewalResult of kind 'unreachable'). */
+  attempted(now: number, reached = true): void {
     this.lastAttemptAt = now;
-    this.failures++;
+    if (reached) {
+      this.failures++;
+      this.unreachable = 0;
+    } else {
+      this.unreachable++;
+    }
   }
 
   succeeded(): void {
     this.failures = 0;
+    this.unreachable = 0;
   }
 }
 

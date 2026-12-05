@@ -524,6 +524,16 @@ function claudeBannerSpec(st: AppState, now: Date): BannerSpec | null {
           body: ['An old Claude Code sign-in is here, but not Claude Code itself. Install it, then sign in through your browser.'],
         };
       }
+      if (claudeCode.unreachable) {
+        // The renewal couldn't reach Anthropic: a network problem, not a reason to sign in — no
+        // button here; the menu still offers *Sign in to Claude Code…* (D111).
+        return {
+          tone: 'warn',
+          icon: 'offline',
+          title: 'Can’t reach Anthropic',
+          body: ['Your Claude sign-in needs renewing — Claude Code does it as soon as Anthropic can be reached. Check your connection or VPN.'],
+        };
+      }
       // The background renewal didn't bring it back (or can't run): one button, the browser sign-in (D106).
       return signInAgain();
     },
@@ -662,7 +672,13 @@ function compactStatusText(st: AppState): string {
   const texts: Partial<Record<StatusKind, string>> = {
     loading: 'Loading…',
     'no-credentials': !st.claudeCode.installed ? 'No Claude Code' : st.status.reason === 'sign-in-ended' ? 'Sign in again' : 'Not signed in',
-    'token-expired': st.claudeCode.renewing ? 'Renewing sign-in…' : next === 'install' ? 'No Claude Code' : 'Sign in again',
+    'token-expired': st.claudeCode.renewing
+      ? 'Renewing sign-in…'
+      : next === 'install'
+        ? 'No Claude Code'
+        : st.claudeCode.unreachable
+          ? 'Offline'
+          : 'Sign in again',
     'desktop-unavailable': 'No Desktop data',
     'rate-limited': 'Rate limited',
     'network-error': 'Offline',

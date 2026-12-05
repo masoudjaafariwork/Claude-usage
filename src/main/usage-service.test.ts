@@ -4,9 +4,9 @@ import type { SourceMode } from '../shared/types';
 import { CredentialsNotFoundError, type ClaudeCodeAccount, type ClaudeCredentials } from './credentials';
 import { DesktopSource } from './desktop-source';
 import { mockRawUsage } from './mock';
-import { UsageHttpError } from './usage-errors';
+import { UsageHttpError, errorBodySummary, refusesToken } from './usage-errors';
 import { parseUsage } from './usage-parse';
-import { ClaudeCodeSource } from './usage-source';
+import { ClaudeCodeSource, REJECTED_RETRY_MS } from './usage-source';
 import { MIN_GAP_SEC, RECHECK_CREDENTIALS_SEC, UsageService, backoffSec } from './usage-service';
 
 const NOW = Date.parse('2026-09-23T12:00:00Z');
@@ -141,6 +141,75 @@ test('a 401 marks the token rejected until Claude Code writes a new one', async 
   await svc.attempt();
   assert.equal(svc.status.kind, 'ok');
   assert.equal(counts.fetches, 2);
+});
+
+test('a refused token is sent again after 5, 10, 20, then every 30 min — no restart needed (D111)', async () => {
+  let now = NOW;
+  let refuse = true;
+  const { svc, counts } = service({
+    now: () => now,
+    fetchUsage: async () => {
+      if (refuse) throw new UsageHttpError(401, null);
+      return mockRawUsage(NOW, { session: 1, weekly: 2, fable: 3 });
+    },
+  });
+  const sentAt: number[] = [];
+  for (let minute = 0; minute <= 70; minute++) {
+    now = NOW + minute * MIN;
+    const before = counts.fetches;
+    await svc.attempt();
+    if (counts.fetches > before) sentAt.push(minute);
+  }
+  assert.deepEqual(sentAt, [0, 5, 15, 35, 65]);
+  assert.deepEqual(REJECTED_RETRY_MS, [5, 10, 20, 30].map((m) => m * MIN));
+  refuse = false; // the refusal passed (an outage, a VPN's 401): numbers come back by themselves
+  now += 30 * MIN;
+  await svc.attempt();
+  assert.equal(svc.status.kind, 'ok');
+});
+
+test('a 403 that isn’t about the token is the network’s: "can’t reach", the token stays in use (D111)', async () => {
+  // What every account got at once when the owner's VPN reconnected (2026-11-30 … 2026-12-05).
+  const { svc, counts } = service({
+    mode: 'claude-code',
+    fetchUsage: async () => Promise.reject(new UsageHttpError(403, null, '{"type":"error","error":{"type":"forbidden","message":"Request not allowed"}}')),
+  });
+  assert.equal(await svc.attempt(), 30);
+  assert.equal(svc.status.kind, 'network-error');
+  assert.match(svc.status.message ?? '', /HTTP 403/);
+  assert.equal(await svc.attempt(), 60, 'backs off like an unreachable server');
+  assert.equal(counts.fetches, 2, 'not held back as a rejected token');
+  assert.equal(svc.unavailable['claude-code'], undefined, 'no sign-in problem, so no renewal');
+
+  // A 403 that says the token was revoked is the sign-in's (Claude Code's own rule).
+  const revoked = service({
+    mode: 'claude-code',
+    fetchUsage: async () =>
+      Promise.reject(new UsageHttpError(403, null, '{"type":"error","error":{"type":"permission_error","message":"OAuth token has been revoked. Please obtain a new token."}}')),
+  }).svc;
+  await revoked.attempt();
+  assert.deepEqual([revoked.status.kind, revoked.status.reason], ['token-expired', 'rejected']);
+});
+
+test('refusesToken: every 401; a 403 only when Anthropic says it is about the OAuth token', () => {
+  assert.ok(refusesToken(401, ''));
+  assert.ok(refusesToken(401, '<html>…</html>'));
+  assert.ok(refusesToken(403, '{"error":{"type":"permission_error","message":"OAuth token has been revoked. Please obtain a new token."}}'));
+  assert.ok(refusesToken(403, '{"error":{"type":"permission_error","message":"OAuth authentication is currently not allowed for this organization."}}'));
+  assert.ok(refusesToken(403, '{"type":"error","error":{"type":"authentication_error","message":"Invalid bearer token"}}'));
+  assert.ok(!refusesToken(403, ''));
+  assert.ok(!refusesToken(403, '{"type":"error","error":{"type":"forbidden","message":"Request not allowed"}}'));
+  assert.ok(!refusesToken(403, '<!DOCTYPE html><html><head><title>Just a moment...</title></head></html>'));
+  assert.ok(!refusesToken(429, 'OAuth token has been revoked'));
+});
+
+test('errorBodySummary: the API’s error type and message, an HTML page’s title, or the first words', () => {
+  assert.equal(errorBodySummary('{"type":"error","error":{"type":"forbidden","message":"Request not allowed"}}'), 'forbidden: Request not allowed');
+  assert.equal(errorBodySummary('<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>…</body></html>'), 'HTML page "Just a moment..."');
+  assert.equal(errorBodySummary('<html><body>Forbidden</body></html>'), 'HTML page');
+  assert.equal(errorBodySummary('  Access\n denied  '), 'Access denied');
+  assert.equal(errorBodySummary(''), '');
+  assert.equal(errorBodySummary('x'.repeat(300)).length, 120);
 });
 
 test('a 429 honours Retry-After and keeps the previous snapshot', async () => {

@@ -4,7 +4,14 @@ import type { ClaudeCodeView, LimitMeter, Status } from './types';
 import { claudeCodeAction, codexAction, compactMeters, formatAgo, formatApprox, formatClock, formatDuration, initials, resetCountdown, shortenEmail } from './format';
 
 test('claudeCodeAction: install / sign in / nothing (Phase 8, D106)', () => {
-  const view = (overrides: Partial<ClaudeCodeView> = {}): ClaudeCodeView => ({ installed: true, renewing: false, signInEnded: false, signingIn: false, ...overrides });
+  const view = (overrides: Partial<ClaudeCodeView> = {}): ClaudeCodeView => ({
+    installed: true,
+    renewing: false,
+    unreachable: false,
+    signInEnded: false,
+    signingIn: false,
+    ...overrides,
+  });
   const expired: Status = { kind: 'token-expired', reason: 'expired' };
   assert.equal(claudeCodeAction({ kind: 'no-credentials' }, view()), 'sign-in');
   assert.equal(claudeCodeAction({ kind: 'no-credentials' }, view({ installed: false })), 'install');
@@ -13,6 +20,8 @@ test('claudeCodeAction: install / sign in / nothing (Phase 8, D106)', () => {
   assert.equal(claudeCodeAction({ kind: 'token-expired', reason: 'rejected' }, view()), 'sign-in');
   assert.equal(claudeCodeAction(expired, view({ renewing: true })), null, 'it is renewing right now');
   assert.equal(claudeCodeAction(expired, view({ signInEnded: true })), 'sign-in');
+  // Anthropic couldn't be reached: the card shows no button then, but the menu keeps *Sign in* (D111).
+  assert.equal(claudeCodeAction(expired, view({ unreachable: true })), 'sign-in');
   assert.equal(claudeCodeAction({ kind: 'token-expired', reason: 'sign-in-ended' }, view()), 'sign-in');
   assert.equal(claudeCodeAction({ kind: 'token-expired', reason: 'sign-in-ended' }, view({ installed: false })), 'install');
   // An old sign-in outlived Claude Code (its folder stays when Claude Code is removed): Open Claude

@@ -118,7 +118,7 @@ export type StatusKind =
 /**
  * Why Claude Code's sign-in can't be used (Phase 8):
  * - 'expired': the access token's time is up (Claude Code renews it itself when it runs);
- * - 'rejected': the API refused the token (401 / 403);
+ * - 'rejected': the API refused the token (401, or a 403 that says so — any other 403 is the network's, D111);
  * - 'sign-in-ended': the sign-in itself is over (its refresh token expired) — only signing in again helps;
  * - 'free-plan': the account has no plan that includes Claude Code;
  * - 'api-key': Codex is signed in with an API key, which has no plan limits (Phase 12).
@@ -144,6 +144,12 @@ export interface ClaudeCodeView {
   installed: boolean;
   /** Claude Code runs its local `/usage` command in the background, which renews its own sign-in. */
   renewing: boolean;
+  /**
+   * The last renewal couldn't reach Anthropic (offline, a VPN or network change, no answer in time):
+   * nothing is known about the sign-in, so the card says "can't reach" instead of asking to sign in,
+   * and the next try comes within minutes (D111).
+   */
+  unreachable: boolean;
   /** The sign-in itself is gone (renewing can't help): the card asks to sign in again. */
   signInEnded: boolean;
   /** A sign-in terminal was opened for this account and the overlay is waiting for its result. */

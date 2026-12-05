@@ -5,6 +5,7 @@ import {
   RENEWAL_ARGS,
   RENEW_BACKOFF_MS,
   RENEW_MIN_GAP_MS,
+  RENEW_RETRY_MS,
   RenewalSchedule,
   classifyUsageOutput,
   outputExcerpt,
@@ -86,10 +87,28 @@ const NO_SIGN_IN = [
   'Usage:                 0 input, 0 output, 0 cache read, 0 cache write',
 ].join('\n');
 
+/** Claude Code 2.1.332's notices of when a sign-in ends (from its code; printed before the output). */
+const END_NOTICES = [
+  'Warning: this sign-in ends between 2026-12-04 and 2026-12-07 (in 4 days at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.',
+  'Warning: this sign-in can end at any time from now until 2026-12-07. Renewing it does not move that date. Run claude auth login now, or use claude setup-token for unattended jobs.',
+];
+/** Signed in, but its usage request didn't answer (2.1.332: offline, a VPN, refused, rate-limited). */
+const USAGE_UNAVAILABLE = 'You are currently using your subscription to power your Claude Code usage';
+
 test('classifyUsageOutput: /usage lines, no plan usage, "not signed in", nothing, or anything else', () => {
   assert.equal(classifyUsageOutput(SIGNED_IN), 'usage');
   assert.equal(classifyUsageOutput(NO_SIGN_IN), 'no-usage', 'the local command ran, but without plan usage');
-  assert.equal(classifyUsageOutput('You are currently using your subscription to power your Claude Code usage\n\nFailed to load usage data'), 'no-usage');
+  // The sign-in is there, but Anthropic didn't answer: nothing is known about the sign-in (D111).
+  assert.equal(classifyUsageOutput(USAGE_UNAVAILABLE), 'usage-unavailable');
+  assert.equal(classifyUsageOutput(`${USAGE_UNAVAILABLE}\n\nFailed to load usage data`), 'usage-unavailable');
+  assert.equal(classifyUsageOutput(USAGE_UNAVAILABLE.replace('subscription', 'overages')), 'usage-unavailable');
+  // Claude Code's notice of when the sign-in ends names `claude auth login`, but isn't a sign-out (D111).
+  for (const notice of END_NOTICES) {
+    assert.equal(classifyUsageOutput(`${notice}\n${USAGE_UNAVAILABLE}`), 'usage-unavailable', notice);
+    assert.equal(classifyUsageOutput(`${notice}\n${NO_SIGN_IN}`), 'no-usage', notice);
+    assert.equal(classifyUsageOutput(`${notice}\n${SIGNED_IN}`), 'usage', notice);
+    assert.equal(classifyUsageOutput(notice), 'empty', notice);
+  }
   // The cost block counts the run's model tokens: any at all means the text reached the model.
   assert.equal(classifyUsageOutput(NO_SIGN_IN.replace('0 input, 0 output', '1,204 input, 87 output')), 'unexpected');
   assert.equal(classifyUsageOutput(`${SIGNED_IN}\nUsage: 12 input, 0 output`), 'unexpected');
@@ -109,8 +128,10 @@ test('renewalResult maps a run to what happens next', () => {
   assert.equal(renewalResult({ output: 'Not logged in', exitCode: 1, timedOut: false }).kind, 'signed-out');
   assert.equal(renewalResult({ output: 'Hello! How can I help?', exitCode: 0, timedOut: false }).kind, 'unexpected');
   assert.deepEqual(renewalResult({ output: '', exitCode: 1, timedOut: false }), { kind: 'failed', detail: 'no output (exit code 1)' });
-  assert.deepEqual(renewalResult({ output: 'Current session: 5%', exitCode: null, timedOut: true }), { kind: 'failed', detail: 'no answer within 60 s' });
   assert.deepEqual(renewalResult({ output: '', exitCode: null, timedOut: false, error: 'spawn ENOENT' }), { kind: 'failed', detail: 'spawn ENOENT' });
+  // Anthropic didn't answer: retried within minutes, no *Sign in* (D111).
+  assert.deepEqual(renewalResult({ output: 'Current session: 5%', exitCode: null, timedOut: true }), { kind: 'unreachable', detail: 'no answer within 60 s' });
+  assert.equal(renewalResult({ output: `${END_NOTICES[1]}\n${USAGE_UNAVAILABLE}\n`, exitCode: 0, timedOut: false }).kind, 'unreachable');
 });
 
 test('outputExcerpt: one short line', () => {
@@ -136,6 +157,29 @@ test('RenewalSchedule: now, then at most every 30 min; failed attempts back off 
   assert.equal(RENEW_BACKOFF_MS.at(-1), 12 * HOUR);
 
   // Renewed and fresh numbers: failures forgotten, the 30-minute gap still holds.
+  s.succeeded();
+  assert.equal(s.nextAt(), at + RENEW_MIN_GAP_MS);
+});
+
+test('RenewalSchedule: runs that couldn’t reach Anthropic come back after 2, 4, 8, 16, then 30 min, and fail nothing (D111)', () => {
+  const s = new RenewalSchedule();
+  const t0 = 1_000_000_000_000;
+  const steps: number[] = [];
+  let at = t0;
+  for (let i = 0; i < 6; i++) {
+    s.attempted(at, false);
+    const next = s.nextAt();
+    steps.push((next - at) / 60_000);
+    at = next;
+  }
+  assert.deepEqual(steps, [2, 4, 8, 16, 30, 30]);
+  assert.deepEqual(RENEW_RETRY_MS, [2, 4, 8, 16, 30].map((m) => m * 60_000));
+  // Reached again, but Claude Code had no plan usage: the first failure (1 h), not a sixth one.
+  s.attempted(at);
+  assert.equal(s.nextAt(), at + HOUR);
+  // After a failure, an unreachable run still comes back soon.
+  s.attempted(at, false);
+  assert.equal(s.nextAt(), at + 2 * 60_000);
   s.succeeded();
   assert.equal(s.nextAt(), at + RENEW_MIN_GAP_MS);
 });

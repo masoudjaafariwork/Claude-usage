@@ -10,7 +10,7 @@
 //     failures, which the service reports and backs off from.
 import type { SourceId, Status, UsageSnapshot } from '../shared/types';
 import { CredentialsNotFoundError, accountInfo, type ClaudeCodeAccount, type ClaudeCredentials } from './credentials';
-import { UsageHttpError } from './usage-errors';
+import { UsageHttpError, refusesToken } from './usage-errors';
 import { formatPlan, parseUsage } from './usage-parse';
 
 export interface FetchContext {
@@ -57,6 +57,11 @@ export function errorMessage(err: unknown): string {
 
 /** Treat tokens this close to expiry as already expired. */
 const EXPIRY_SKEW_MS = 60_000;
+/**
+ * A token the API refused is sent again after 5, 10, 20, then every 30 minutes (one request each):
+ * a refusal can pass, and only a restart used to forget it (D111). A new token is tried at once.
+ */
+export const REJECTED_RETRY_MS: readonly number[] = [5, 10, 20, 30].map((minutes) => minutes * 60_000);
 
 export interface ClaudeCodeSourceDeps {
   readCredentials(): Promise<ClaudeCredentials>;
@@ -70,15 +75,18 @@ export interface ClaudeCodeSourceDeps {
 export class ClaudeCodeSource implements UsageSource {
   readonly id = 'claude-code' as const;
   private readonly deps: ClaudeCodeSourceDeps;
-  /** A token the API rejected; not retried until Claude Code writes a new one. Memory only. */
-  private rejectedToken: string | null = null;
+  /**
+   * A token the API refused, refusals in a row and until when it isn't sent again (REJECTED_RETRY_MS)
+   * — unless Claude Code writes a new one or renews it. Memory only.
+   */
+  private rejected: { token: string; times: number; until: number } | null = null;
 
   constructor(deps: ClaudeCodeSourceDeps) {
     this.deps = deps;
   }
 
   signInRenewed(): void {
-    this.rejectedToken = null;
+    this.rejected = null;
   }
 
   async fetch(): Promise<UsageSnapshot> {
@@ -98,7 +106,7 @@ export class ClaudeCodeSource implements UsageSource {
 
     const now = this.deps.now();
     const expired = credentials.expiresAt !== null && credentials.expiresAt <= now + EXPIRY_SKEW_MS;
-    const rejected = credentials.accessToken === this.rejectedToken;
+    const rejected = this.rejected !== null && credentials.accessToken === this.rejected.token && now < this.rejected.until;
     if (expired || rejected) {
       // Past the refresh token's expiry Claude Code can't renew the sign-in any more (Phase 8).
       if (credentials.refreshTokenExpiresAt !== null && credentials.refreshTokenExpiresAt <= now) {
@@ -113,15 +121,25 @@ export class ClaudeCodeSource implements UsageSource {
       const raw = await this.deps.fetchUsage(credentials.accessToken);
       const plan = formatPlan(credentials.subscriptionType, credentials.rateLimitTier);
       const snapshot = parseUsage(raw, plan, new Date(this.deps.now()), 'claude-code');
-      this.rejectedToken = null;
+      this.rejected = null;
       return account ? { ...snapshot, account } : snapshot;
     } catch (err) {
-      if (err instanceof UsageHttpError && (err.status === 401 || err.status === 403)) {
-        this.rejectedToken = credentials.accessToken;
+      // A refusal of the token (or of a plan without Claude Code) is the sign-in's problem. Any other
+      // 403 is the network's — a VPN or region Anthropic doesn't serve: the service reports it like an
+      // unreachable server, and the token stays in use (D111).
+      const refused = err instanceof UsageHttpError && (err.status === 401 || err.status === 403) ? err : null;
+      if (refused && (refusesToken(refused.status, refused.body) || credentials.subscriptionType === 'free')) {
+        this.reject(credentials.accessToken);
         throw new SourceUnavailableError(rejectedStatus(credentials));
       }
       throw err;
     }
+  }
+
+  private reject(token: string): void {
+    const times = this.rejected?.token === token ? this.rejected.times + 1 : 1;
+    const wait = REJECTED_RETRY_MS[Math.min(times, REJECTED_RETRY_MS.length) - 1]!;
+    this.rejected = { token, times, until: this.deps.now() + wait };
   }
 }
 

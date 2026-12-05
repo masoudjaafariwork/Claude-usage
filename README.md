@@ -319,12 +319,15 @@ into a config folder the overlay makes for that account, never into Claude Code'
   shows your usage — it is handled inside Claude Code and **never sent to the model**, and no
   session is saved — and on the way Claude Code renews its own sign-in; the overlay then shows
   fresh numbers ("Renewing sign-in…" meanwhile). At most once per 30 minutes per account, less often
-  after failures (1 h … 12 h), never while offline. It needs Claude Code 2.1.283 or newer. Menu →
+  after failures (1 h … 12 h). When Claude Code can't reach Anthropic — offline, right after waking
+  up, a VPN reconnecting — that isn't a failure: the card says **Can't reach Anthropic** instead of
+  asking you to sign in, and the next try comes after 2, 4, 8, 16, then every 30 minutes. It needs
+  Claude Code 2.1.283 or newer. Menu →
   **Claude Code account** → **Renew sign-in automatically** switches it off. If Claude Code ever
   answers with something that isn't `/usage` output, renewal stops for that account (the menu and
   the log say so) until Claude Code is updated or the switch is turned on again.
 - **Sign in again** — when the background renewal doesn't bring an expired sign-in back (or can't
-  run: Claude Code too old, offline, the switch off), the card asks you to **Sign in** again — one
+  run: Claude Code too old, the switch off), the card asks you to **Sign in** again — one
   button, your browser. Menu → *Open Claude Code* is still there for letting Claude Code try in front
   of you.
 
@@ -536,6 +539,10 @@ Project guide for AI-assisted development: [CLAUDE.md](CLAUDE.md). Status and de
   shortcuts aren't available. On keyboard layouts where AltGr is Ctrl+Alt, `Ctrl+Alt+U` can block
   an AltGr character — change or disable the shortcut.
 - **"Can't reach Anthropic"**: requests use your system proxy settings. Check your connection or VPN.
+  It also shows when Anthropic refuses the connection itself (HTTP 403 — e.g. a VPN exit or a region
+  it doesn't serve, often for a moment while a VPN reconnects): your sign-in is fine, and the overlay
+  tries again by itself (an expired sign-in is renewed as soon as Anthropic answers). The log shows
+  the refusal's reason next to the status.
 - **macOS Keychain prompt**: choose *Always Allow* so the overlay can read Claude Code's sign-in.
 - **Linux (GNOME)**: the tray icon needs the AppIndicator extension. On Wayland, always-on-top and
   window positioning depend on the compositor.

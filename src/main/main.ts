@@ -1354,6 +1354,8 @@ function start(): void {
 
   async function renewSignIn(overlay: Overlay, started: () => void): Promise<RenewalResult | null> {
     if (mock) {
+      // The `renew-offline` scenario: Anthropic can't be reached (D111).
+      if (mock.claudeCode.unreachable) return { kind: 'unreachable', detail: 'mock' };
       if (!mock.claudeCode.renewing) return null;
       started();
       return new Promise<never>(() => {}); // the `renewing` scenario: renewing for good
@@ -1363,7 +1365,9 @@ function start(): void {
     const tag = `[${overlay.logName}]`;
     const runDir = overlay.location.dir;
     const claude = claudeBinary(true);
-    if (!claude || !net.isOnline() || renewingDirs.has(runDir)) return null;
+    if (!claude || renewingDirs.has(runDir)) return null;
+    // Offline: not a reason to sign in again, only to wait for the network (D111).
+    if (!net.isOnline()) return { kind: 'unreachable', detail: 'the computer is offline' };
     const env = renewalEnv(process.env, runDir);
     const version = await claudeVersion(claude, env);
     const parsed = version === null ? null : parseClaudeVersion(version);
@@ -1389,7 +1393,9 @@ function start(): void {
       if (result.kind === 'renewed') log.info(`${tag} Renewal: Claude Code answered with its usage in ${took}`);
       else if (result.kind === 'no-usage') log.warn(`${tag} Renewal: Claude Code ran /usage but had no plan usage to show — its sign-in didn't renew`);
       else if (result.kind === 'signed-out') log.warn(`${tag} Renewal: Claude Code says the account isn't signed in ("${result.excerpt}") — sign in again`);
-      else if (result.kind === 'failed') log.warn(`${tag} Renewal didn't run through: ${result.detail}`);
+      else if (result.kind === 'unreachable') {
+        log.warn(`${tag} Renewal: Claude Code couldn't reach Anthropic (${result.detail}) after ${took} — trying again in a few minutes`);
+      } else if (result.kind === 'failed') log.warn(`${tag} Renewal didn't run through: ${result.detail}`);
       else {
         log.error(
           `${tag} Renewal: unexpected answer from Claude Code ${version} ("${result.excerpt}"); background renewal stopped for this ` +

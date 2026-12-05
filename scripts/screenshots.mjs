@@ -28,6 +28,7 @@ const ALL = [
   'several-accounts',
   'first-run',
   'renewing',
+  'renew-offline',
   'sign-in-again',
   'leftover-sign-in',
 ];

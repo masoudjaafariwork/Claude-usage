@@ -83,6 +83,9 @@ Move an idea into a phase file (with the "Plan a new phase" prompt) when it's ti
   Persian page (with the Persian UI).
 - arm64 builds for Windows and Linux.
 - Pace forecast in the compact pill and the tray tooltip (today only in the expanded card).
+- Warn before a Claude sign-in ends: Claude Code's `refreshTokenExpiresAt` (in `.credentials.json`,
+  already read) is the date its "this sign-in ends between …" notice names (D111); a quiet line on the
+  card and the tray card a few days before, with *Sign in*, would spare the sudden *Sign in again*.
 - Change the global shortcuts from the menu (today only in `settings.json`, D37); on Wayland,
   global shortcuts through the GlobalShortcuts portal.
 - A manual "build only" trigger (`workflow_dispatch`) for the release workflow, to test CI without a tag.

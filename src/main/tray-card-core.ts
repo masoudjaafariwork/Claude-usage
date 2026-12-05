@@ -27,7 +27,9 @@ export function cardStatus(state: AppState): { status: string | null; tone: Tray
     case 'loading':
       return { status: 'Loading…', tone: 'info' };
     case 'token-expired':
-      return claudeCode.renewing ? { status: 'Renewing sign-in…', tone: 'info' } : { status: 'Sign-in expired', tone: 'warning' };
+      if (claudeCode.renewing) return { status: 'Renewing sign-in…', tone: 'info' };
+      // The renewal couldn't reach Anthropic: the network's problem, not the sign-in's (D111).
+      return claudeCode.unreachable ? { status: 'Offline', tone: 'warning' } : { status: 'Sign-in expired', tone: 'warning' };
     case 'no-credentials':
       return { status: 'Not signed in', tone: 'warning' };
     case 'desktop-unavailable':

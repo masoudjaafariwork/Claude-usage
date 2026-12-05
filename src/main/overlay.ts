@@ -137,6 +137,11 @@ export class Overlay {
    * the card offers *Sign in*, and later tries (its schedule) run without hiding it (D106).
    */
   private renewalFailed = false;
+  /**
+   * The last renewal couldn't reach Anthropic (offline, a VPN or network change): the card says so
+   * instead of asking to sign in, and the next try comes within minutes (D111).
+   */
+  private renewUnreachable = false;
   /** Claude Code said the account isn't signed in any more: only signing in again helps. */
   private signInEnded = false;
   /** Renewals in a row in which Claude Code had no plan usage to show (its sign-in didn't renew). */
@@ -311,6 +316,7 @@ export class Overlay {
     this.renewCall = null; // a run still going for the previous account ends unseen
     this.renewing = false;
     this.renewalFailed = false;
+    this.renewUnreachable = false;
     this.signInEnded = false;
     this.noUsageRuns = 0;
     this.stopSignInWatch();
@@ -373,6 +379,7 @@ export class Overlay {
   /** Claude Code renewed, signed in or signed out this account. */
   private credentialsChanged(): void {
     this.signInEnded = false; // a new sign-in; if it is gone after all, the next renewal says so again
+    this.renewUnreachable = false;
     this.service.credentialsChanged();
     this.host.credentialsChanged(); // `/login` rewrites it too
   }
@@ -381,11 +388,13 @@ export class Overlay {
 
   private claudeCodeView(): ClaudeCodeView {
     const claude = this.provider === 'claude';
+    // From the moment a renewal is asked for (its checks first, then Claude Code), so the card
+    // doesn't flash *Sign in* before it; not again once one failed (D106).
+    const renewing = !this.renewalFailed && (this.renewing || this.renewCall !== null);
     return {
       installed: claude && this.host.claudeCodeInstalled(),
-      // From the moment a renewal is asked for (its checks first, then Claude Code), so the card
-      // doesn't flash *Sign in* before it; not again once one failed (D106).
-      renewing: !this.renewalFailed && (this.renewing || this.renewCall !== null),
+      renewing,
+      unreachable: !renewing && this.renewUnreachable,
       signInEnded: this.signInEnded,
       signingIn: this.signInTimer !== null || this.newAccountSignIn === 'claude',
     };
@@ -508,12 +517,17 @@ export class Overlay {
 
   private renewed(result: RenewalResult | null): void {
     this.renewing = false;
-    // Not renewed, or it couldn't run at all (no usable Claude Code, offline, stopped): the card asks
-    // to sign in. A renewal that worked brings a good snapshot, which clears this again.
-    if (result?.kind !== 'renewed') this.renewalFailed = true;
-    if (result) this.renewal.attempted(Date.now());
+    // Anthropic couldn't be reached (offline, a VPN or network change): nothing is known about the
+    // sign-in — the card says "can't reach", the next try comes within minutes, and nothing below
+    // changes (D111).
+    const unreachable = result?.kind === 'unreachable';
+    this.renewUnreachable = unreachable;
+    // Not renewed, or it couldn't run at all (no usable Claude Code, stopped): the card asks to sign
+    // in. A renewal that worked brings a good snapshot, which clears this again.
+    if (result?.kind !== 'renewed' && !unreachable) this.renewalFailed = true;
+    if (result) this.renewal.attempted(Date.now(), !unreachable);
     // Twice (an hour apart) no plan usage although online: the sign-in is gone, not the network.
-    this.noUsageRuns = result?.kind === 'no-usage' ? this.noUsageRuns + 1 : result ? 0 : this.noUsageRuns;
+    if (!unreachable) this.noUsageRuns = result?.kind === 'no-usage' ? this.noUsageRuns + 1 : result ? 0 : this.noUsageRuns;
     if (result?.kind === 'signed-out' || this.noUsageRuns >= 2) this.signInEnded = true;
     // Claude Code rewrote the sign-in (the file watch sees it too; the macOS Keychain has no file).
     if (result?.kind === 'renewed') this.service.signInRenewed();
@@ -546,6 +560,7 @@ export class Overlay {
       // Claude Code's sign-in works (again): a renewal, if any, did its job.
       this.renewal.succeeded();
       this.renewalFailed = false;
+      this.renewUnreachable = false;
       this.signInEnded = false;
       this.noUsageRuns = 0;
       this.stopSignInWatch();

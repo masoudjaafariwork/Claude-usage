@@ -69,7 +69,7 @@ SemVer, checks, docs, commit, annotated tag, CI, release notes; the owner publis
 
 Mock scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`,
 `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`,
-`several-accounts` (two windows), `first-run` (no Claude Code installed), `renewing`, `sign-in-again`, `leftover-sign-in` (expired sign-in, no Claude Code),
+`several-accounts` (two windows), `first-run` (no Claude Code installed), `renewing`, `renew-offline` (the renewal can't reach Anthropic), `sign-in-again`, `leftover-sign-in` (expired sign-in, no Claude Code),
 `chatgpt` (ChatGPT Pro through Codex, per-model limit, banked reset, pace), `claude-and-chatgpt` (two windows), `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`,
 `many-accounts` (six windows: the tray card's list scrolls; default screenshot runs render only its tray card)
 (defined in `src/main/mock.ts`). Mock runs never start Claude Code or Codex (sign-in, install, renewal only log).
