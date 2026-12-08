@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import realAccount from './fixtures/codex-account-2026-11.json';
 import realLimits from './fixtures/codex-rate-limits-2026-11.json';
-import { CodexRpcError, RATE_LIMITS_PARAMS, codexEnv, isChatgptAccount, readCodexUsage, startCodexLogin } from './codex-app-server';
+import { CodexRpcError, RATE_LIMITS_PARAMS, codexEnv, isChatgptAccount, isLoginServerError, readCodexUsage, startCodexLogin } from './codex-app-server';
 
 /**
  * A fake `codex app-server`: reads the client's lines, answers through `handler`, and records every
@@ -135,6 +135,90 @@ test('startCodexLogin: cancel asks Codex to cancel and settles as not signed in;
     else if (m.method === 'account/login/start') send({ id: m.id, result: { type: 'chatgpt', loginId: 'L3', authUrl: 'javascript:alert(1)' } });
   });
   await assert.rejects(startCodexLogin('codex', '1.7.0', { env: {}, cwd: '.', spawn: bad.spawn, platform: 'linux' }), /no sign-in page/);
+});
+
+/** Codex 0.174's answer when Windows has reserved the ports around 1455 (seen 2026-12-08). */
+const PORT_FORBIDDEN = 'failed to start login server: An attempt was made to access a socket in a way forbidden by its access permissions. (os error 10013)';
+
+test('startCodexLogin: the browser sign-in can’t open its port → Codex’s sign-in with a one-time code (D113)', async () => {
+  const fake = fakeCodex((m, send) => {
+    const type = (m.params as { type?: string } | undefined)?.type;
+    if (m.method === 'initialize') send({ id: m.id, result: {} });
+    else if (m.method === 'account/login/start' && type === 'chatgpt') send({ id: m.id, error: { code: -32603, message: PORT_FORBIDDEN } });
+    else if (m.method === 'account/login/start' && type === 'chatgptDeviceCode') {
+      send({ id: m.id, result: { type: 'chatgptDeviceCode', loginId: 'D1', verificationUrl: 'https://auth.openai.com/codex/device', userCode: 'ABCD-EFGHJ' } });
+      setTimeout(() => send({ method: 'account/login/completed', params: { loginId: 'D1', success: true, error: null } }), 10);
+    }
+  });
+  const login = await startCodexLogin('codex', '1.7.0', { env: {}, cwd: '.', spawn: fake.spawn, platform: 'win32' });
+  assert.equal(login.authUrl, 'https://auth.openai.com/codex/device');
+  assert.equal(login.userCode, 'ABCD-EFGHJ');
+  assert.equal(login.browserFailed, PORT_FORBIDDEN);
+  assert.deepEqual(await login.done, { success: true, error: null });
+  assert.deepEqual(
+    fake.received.filter((m) => m.method === 'account/login/start').map((m) => m.params),
+    [{ type: 'chatgpt' }, { type: 'chatgptDeviceCode' }],
+  );
+});
+
+test('startCodexLogin: the usual browser sign-in has no code; other errors don’t switch to the code', async () => {
+  const fake = fakeCodex((m, send) => {
+    if (m.method === 'initialize') send({ id: m.id, result: {} });
+    else if (m.method === 'account/login/start') send({ id: m.id, result: { type: 'chatgpt', loginId: 'L4', authUrl: 'https://auth.openai.com/oauth/authorize' } });
+  });
+  const login = await startCodexLogin('codex', '1.7.0', { env: {}, cwd: '.', spawn: fake.spawn, platform: 'linux' });
+  assert.equal(login.userCode, null);
+  assert.equal(login.browserFailed, null);
+  login.cancel();
+  await login.done;
+
+  const other = fakeCodex((m, send) => {
+    if (m.method === 'initialize') send({ id: m.id, result: {} });
+    else if (m.method === 'account/login/start') send({ id: m.id, error: { code: -32600, message: 'ChatGPT login is disabled by your administrator' } });
+  });
+  await assert.rejects(startCodexLogin('codex', '1.7.0', { env: {}, cwd: '.', spawn: other.spawn, platform: 'linux' }), /disabled by your administrator/);
+  assert.equal(other.received.filter((m) => m.method === 'account/login/start').length, 1);
+});
+
+test('startCodexLogin: port refused and no sign-in with a code (older Codex) → rejected with the port’s cause, after Codex has ended', async () => {
+  const fake = fakeCodex((m, send) => {
+    if (m.method === 'initialize') send({ id: m.id, result: {} });
+    else if (m.method === 'account/login/start') {
+      const type = (m.params as { type?: string }).type;
+      send({ id: m.id, error: type === 'chatgpt' ? { code: -32603, message: PORT_FORBIDDEN } : { code: -32602, message: 'unknown variant `chatgptDeviceCode`' } });
+    }
+  });
+  await assert.rejects(startCodexLogin('codex', '1.7.0', { env: {}, cwd: '.', spawn: fake.spawn, platform: 'win32' }), (err: unknown) => {
+    assert.ok(isLoginServerError(err));
+    assert.match((err as Error).message, /os error 10013.*unknown variant/);
+    return true;
+  });
+  assert.equal(fake.child()!.exitCode, 0, 'Codex has ended before the rejection (its folder can be removed)');
+});
+
+test('startCodexLogin: a cancelled sign-in settles only after Codex has ended', async () => {
+  const fake = fakeCodex((m, send) => {
+    if (m.method === 'initialize') send({ id: m.id, result: {} });
+    else if (m.method === 'account/login/start') send({ id: m.id, result: { type: 'chatgpt', loginId: 'L5', authUrl: 'https://auth.openai.com/x' } });
+  });
+  const login = await startCodexLogin('codex', '1.7.0', { env: {}, cwd: '.', spawn: fake.spawn, platform: 'linux' });
+  login.cancel();
+  await login.done;
+  assert.equal(fake.child()!.exitCode, 0);
+});
+
+test('isLoginServerError: a port Codex’s browser sign-in can’t listen on, on every OS — nothing else', () => {
+  for (const message of [
+    PORT_FORBIDDEN,
+    'failed to start login server: Only one usage of each socket address (protocol/network address/port) is normally permitted. (os error 10048)',
+    'failed to start login server: Address already in use (os error 48)',
+    'Address already in use (os error 98)',
+  ]) {
+    assert.equal(isLoginServerError(new CodexRpcError(message)), true, message);
+  }
+  for (const message of ['Method not found', 'error sending request for url (https://auth.openai.com/oauth/token)', 'Codex ended (exit code 1)']) {
+    assert.equal(isLoginServerError(new CodexRpcError(message)), false, message);
+  }
 });
 
 test('codexEnv: always the account’s CODEX_HOME (never an inherited one); API keys never reach the hidden Codex', () => {

@@ -17,7 +17,7 @@ Living record of where the project stands. Update it at the end of every session
 | [9 — Project website (GitHub Pages)](archive/phases/phase-9-website.md) | ✅ Built (2026-09-29) — goes live when the owner switches Pages to *GitHub Actions* and pushes |
 | [10 — Show the overlay on one virtual desktop](archive/phases/phase-10-virtual-desktops.md) | ✅ Done (2026-09-30) — released as 1.5.0; owner's manual tests pending (real tray click on another desktop, Task View drag, removed desktop) |
 | [11 — Several desktops per window, and a desktop picker](archive/phases/phase-11-desktop-sets.md) | ✅ Done (2026-09-30) — released as 1.6.0; tray-opened picker, restart and Task View drag with a set: owner's manual tests |
-| [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
+| [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); fix D113 (sign-in with a one-time code) not released yet; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
@@ -302,6 +302,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D110 | **Version 2.1.0** for one tray icon with the tray card (D108, D109), *Sign in* for an expired sign-in (D106) and added folders in a window of their own (D107) | Semantic Versioning: new user-visible features that break nothing are a minor version (as D49 / D55 / D65 / D71 / D73 / D84 / D87 / D96 / D100 / D103). Replacing the tray icons is the same kind of change as 1.9.0's (D103, also minor). Settings of 2.0.0 are read unchanged (no new or removed setting); going back to 2.0.0 brings back a tray icon per account. A packaging input changed (`scripts/build.mjs`: the tray card's page and preload), so the Windows installer was built locally before tagging |
 | D111 | **A refused network, an unreachable Anthropic or a notice is not a sign-in problem; nothing waits for a restart.** (1) A 401 / 403 refuses the token only by Claude Code's own rule (`refusesToken`, usage-errors.ts): every 401, a 403 only when the body says "OAuth token has been revoked", "OAuth authentication is currently not allowed" or `authentication_error`; any other 403 is `network-error` "Anthropic refused the connection from this network (HTTP 403)" (banner *Can't reach Anthropic*, back-off from 30 s), the token stays in use, no renewal. The free plan keeps D68's verdict on any 401 / 403. Error bodies are read (≤ 4 KB) and summarised in the request's log line (`error.type: message`, an HTML page's title). (2) A refused token is sent again after 5, 10, 20, then every 30 min (`REJECTED_RETRY_MS`; was: never, until Claude Code wrote a new one). (3) Renewal output: Claude Code's "Warning: this sign-in …" notice is removed before the sign-out check; the subscription line without usage lines is `usage-unavailable`, a 60 s timeout too → `RenewalResult` `unreachable`, and so is being offline (was: no run, *Sign in*). (4) `unreachable` keeps the renewal schedule's failures and `noUsageRuns` as they were, sets no `renewalFailed`, and retries after 2, 4, 8, 16, then every 30 min (`RENEW_RETRY_MS`); `ClaudeCodeView.unreachable` → banner *Can't reach Anthropic* without a button (the menu keeps *Sign in to Claude Code…*), pill and tray card *Offline*. Mock scenario `renew-offline`. Revises D67's "at most once per 30 min" for unreachable runs and D106's "offline → *Sign in*" | Owner (2026-12-05): the card said *Sign in again*; closing and reopening the app fixed it. The log showed it six times since 2026-11-30: every account got a 403 within seconds whenever the VPN reconnected (`ERR_NETWORK_CHANGED`, `ERR_NAME_NOT_RESOLVED`, a display change or unlock next to it), and two kinds of renewal misreading — after waking (`ERR_NETWORK_IO_SUSPENDED`) renewals ran before the network was back and had "no plan usage", and Claude Code 2.1.332's end-date notice ("Run claude auth login now…") was taken for a sign-out. The 403 put the token on a list kept only in memory, so nothing was sent again until a restart emptied it — exactly "restarting fixed it". Claude Code itself (read in its code) treats such a 403 as no sign-in error, and its `/usage` prints the subscription line alone when its request fails. The common practice is to tell "can't reach the server" from "signed out" and to retry the former by itself; a restart must never be the cure. *Refresh now* (button, menu, waking from sleep) always sends one real request, even with a refused token — a refresh that answers from memory looks broken, and that is what the owner saw. Retrying a refused token every ≤ 30 min and a Claude Code run every ≤ 30 min while unreachable cost less than the normal 3-minute poll (hard rule 2) |
 | D112 | **Version 2.1.1** for D111: a refused network (a VPN reconnecting) or an unreachable Anthropic no longer asks to sign in again, and *Refresh now* always asks Anthropic | Semantic Versioning: bug fixes are a patch version (as D73 / D98). Settings of 2.1.0 are read unchanged (no new or removed setting); going back to 2.1.0 brings back the false *Sign in again*. No packaging input changed, so no local installer build (as D100) |
+| D113 | **ChatGPT sign-in with a one-time code when Codex's browser sign-in can't open its port; a failed sign-in ends Codex's whole process tree.** (1) When `account/login/start {type: chatgpt}` fails because Codex can't listen on its callback port 1455 (`isLoginServerError`: "login server", "access a socket", "address already in use", os error 10013 / 10048 / 48 / 98), the same app server is asked for `{type: chatgptDeviceCode}` → `{ loginId, verificationUrl, userCode }` (Codex's own "Sign in with Device Code"); `CodexLogin` gets `userCode` and `browserFailed`. A dialog shows the code with *Copy code and open page* (clipboard + `shell.openExternal`) and *Cancel sign-in*; *Sign in* / *Add account (sign in)…* while it runs shows the dialog again. Codex then waits for OpenAI itself and stores the sign-in in the account's folder; completion and the card's "finish signing in in your browser" are the same as D93's. Any other start error is reported as it is (no code). A Codex without the code reports the port's cause, and the dialog explains port 1455 (on Windows: reserved for Hyper-V / WSL / Docker) and asks to update Codex — no longer "sign in with codex login in a terminal", which signs in `~/.codex`, a folder the app doesn't use (D104). (2) A failed, cancelled or never-started sign-in ends Codex with its whole tree (`AppServer.endTreeAndWait`: `taskkill /T` / the process group, while Codex still runs) and only then settles; the new account's folder is removed with retries (`maxRetries` 5), a failure only logged. The code is never logged | Owner (2026-12-08): *Add account (sign in)…* for ChatGPT said "failed to start login server: An attempt was made to access a socket in a way forbidden by its access permissions. (os error 10013)", three times. On the owner's Windows the TCP dynamic port range starts at 1024 (13977 ports; Windows' default is 49152–65535), so the ranges Hyper-V / WinNAT reserve (`netsh interface ipv4 show excludedportrange protocol=tcp`) land on low ports — one is 1442–1541. Codex's OAuth redirect is fixed to `localhost:1455`, so no other port can help; the device code needs no local port, and Codex offers it in its own sign-in screen ("Sign in from another device with a one-time code"), so it is OpenAI's sign-in still (hard rule 9: the app sees a one-time code the user types, never a token). Falling back to a device code when a local callback can't run is what CLI sign-ins commonly do. Each attempt also left its folder (`~/.codex-account-7`…`-9`): `rmSync` gave `ENOTEMPTY` — Codex's app server starts its plugin sync (`git clone https://github.com/openai/plugins.git` into `<CODEX_HOME>/.tmp/plugins-clone-*`), which outlives Codex when only its stdin is closed and keeps files open; measured: removal failed for 1.5–2 s after Codex had ended, and succeeded at the first try (~0.7 s after cancelling) with the tree killed |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -338,7 +339,14 @@ planned and running phases in [`phases/`](phases/), finished ones in
   `authUrl` = `https://auth.openai.com/oauth/authorize?…` (`response_type, client_id, redirect_uri,
   code_challenge, code_challenge_method, state, scope, id_token_add_organizations,
   codex_cli_simplified_flow, originator`); `account/login/completed { loginId, success, error }`.
-  Also `chatgptDeviceCode` (user code + verification URL). An empty `CODEX_HOME` answers
+  Also `chatgptDeviceCode` (user code + verification URL). Codex 0.174 (2026-12-08): the browser
+  sign-in's local server listens on port 1455 only (error -32603 "failed to start login server: …
+  (os error 10013)" when Windows has reserved it); `{type: chatgptDeviceCode}` → `{ type, loginId,
+  verificationUrl: https://auth.openai.com/codex/device, userCode: XXXX-XXXXX }` in ~0.1 s, valid
+  15 min; `account/login/cancel {loginId}` → `{status: canceled}`, then `account/login/completed
+  {success: false, error: "Login was not completed"}`. Every app-server start runs a plugin sync
+  (`git clone … openai/plugins.git` into `<CODEX_HOME>/.tmp/plugins-clone-*`) that outlives Codex
+  when its stdin is closed (D113). An empty `CODEX_HOME` answers
   `account: null` and gets Codex's SQLite databases, `installation_id`, `.sandbox`, `skills` on the first run.
 - **Session logs:** `sessions/yyyy/mm/dd/rollout-<time>-<id>.jsonl`; first line `session_meta`
   (`account_scoped`, `creator_user_id`, `creator_account_id` = the account id, `originator`,
@@ -399,6 +407,13 @@ planned and running phases in [`phases/`](phases/), finished ones in
   before then…", "…can end at any time from now until B…", or "…may have ended between A and B…".
   Claude Code treats as a sign-in error every 401 and a 403 only when the body contains "OAuth token
   has been revoked" (also "OAuth authentication is currently not allowed for this organization").
+- **Read in 2.1.339's strings (2026-12-08, D113):** `claude auth login` needs no fixed local port
+  to finish. Its sign-in has a manual redirect (`https://platform.claude.com/oauth/code/callback`,
+  "Paste code here if prompted >"), and when its local callback server can't start ("Failed to
+  start OAuth callback server") it says "The browser can't return the sign-in to Claude Code
+  automatically. After you sign in, paste the code shown. Paste code here >" — in the visible
+  terminal the app opens (D66). So a port Windows reserved doesn't block the Claude sign-in, and
+  the app needs no fallback of its own there (unlike Codex's fixed port 1455).
 
 ## Claude Desktop notes (observed 2026-09-24, Claude Desktop 2.110.1, MSIX install)
 
@@ -679,6 +694,13 @@ Kept for the record in case Anthropic ever offers an official way.
     the Codex app on macOS, Linux.
   - Codex isn't searched in other places (Scoop, a custom npm prefix outside PATH, a portable copy):
     it is found when it is on PATH.
+  - Sign-in with a one-time code (D113): the start, the code, the cancel and the folder's removal were
+    run against the real Codex 0.174 (scratch folder); entering a code on OpenAI's page to the end is
+    the owner's test. The code's dialog has no parent window (like the app's other dialogs), so it
+    may open behind an overlay that covers its spot. OpenAI may require device-code sign-in to be
+    allowed in ChatGPT's security settings or by a workspace admin; Codex's error is then shown as
+    it is ("ChatGPT sign-in didn't finish"). Windows' reserved port ranges stay the user's to fix
+    (README troubleshooting: the default dynamic port range).
 
 - **One tray icon and the tray card (D108, D109):**
   - The owner tried it on Windows (2026-12-05): the card opens and is right, and it scrolls with the
@@ -1072,3 +1094,32 @@ entries go below and keep numbering on.
   Windows, Ubuntu and macOS builds and *Draft GitHub Release* passed; the draft has all 9 files.
 - The owner published it (2026-12-05); `release:check -- post 2.1.1` passed: `releases/latest` is
   v2.1.1, all 9 files, every `latest*.yml` names 2.1.1 with matching files, the website links to it.
+
+### 2026-12-08 — Session 53: ChatGPT sign-in with a one-time code when port 1455 is reserved
+
+- Owner's report (2.1.1): *Add account (sign in)…* for ChatGPT → "Codex couldn't start the ChatGPT
+  sign-in — failed to start login server: An attempt was made to access a socket in a way forbidden
+  by its access permissions. (os error 10013)". The log had it three times, each followed by
+  "Add ChatGPT account failed: ENOTEMPTY" for `~/.codex-account-7`, `-8`, `-9`.
+- Cause: the owner's TCP dynamic port range is 1024 + 13977 (`netsh int ipv4 show dynamicport tcp`;
+  Windows' default 49152 + 16384), so Hyper-V / WinNAT (`hns`, `vmcompute`, `winnat` running)
+  reserved low ranges, 1442–1541 among them — Codex's browser sign-in listens on 1455 only.
+  Reproduced with a Node probe in a scratch `CODEX_HOME` (shapes only): `chatgpt` → the same error,
+  `chatgptDeviceCode` → page + code, cancel ok. The folders stayed because Codex's plugin sync (`git
+  clone` into `.tmp`) outlives Codex and keeps files open (process list right after the end).
+- D113: `isLoginServerError` + the `chatgptDeviceCode` fallback in `startCodexLogin`
+  (`CodexLogin.userCode`, `browserFailed`); a failed sign-in settles after `endTreeAndWait`
+  (codex-app-server.ts); main.ts shows the code (`showCodexCode`: copy + open page / cancel), shows
+  it again on a second *Sign in*, explains port 1455 when no code is possible, and removes a new
+  account's folder with retries. README (Signing in to ChatGPT, troubleshooting with the
+  dynamic-port fix) and the site's FAQ answer updated; no card or image changed.
+- `npm run check` 262 / 262 (code fallback; no fallback on other errors; old Codex → the port's cause
+  after Codex has ended; a cancelled sign-in settles after Codex has ended; `isLoginServerError` per
+  OS). The bundled `startCodexLogin` against the real Codex 0.174, three runs: code in ~1.6–1.9 s,
+  cancelled in ~0.65 s, the folder removed at the first try (before the tree kill: 1.5–2 s of
+  `EPERM`). Not done here: removing the three leftover folders (no `auth.json`, not in the settings —
+  the auto-mode check refused deleting them; the owner can) and a real sign-in with the code.
+- Owner: "can this happen with Claude too?" — read in Claude Code 2.1.339's strings: its sign-in
+  already falls back to pasting the code shown in the browser into the terminal when its callback
+  server can't start, and the app runs it in a visible terminal (D66); the app's own network use is
+  outgoing only (no listening port). No change for Claude (Claude Code CLI notes).

@@ -145,6 +145,8 @@ windows you can redeem in ChatGPT). These are the numbers ChatGPT shows at
 - **Sign in to ChatGPT** on a new window (or menu → *ChatGPT account* → *Add account (sign in)…*):
   the overlay makes a Codex folder of its own for the account (`~/.codex-account-1`, `-2`, …), and
   your Codex opens ChatGPT's sign-in page in your browser; Codex stores the sign-in in that folder.
+  When Codex can't use the port its browser sign-in needs (1455), it signs in with a one-time code
+  instead: the overlay shows the code, copies it and opens the page that takes it.
   The overlay never uses Codex's own folder (`~/.codex`) — the sign-in of your Codex app, command
   line and editors. A ChatGPT card's accent is periwinkle instead of coral; the title says
   *ChatGPT Usage*. *ChatGPT account* → pick one switches a window to it.
@@ -516,6 +518,13 @@ Project guide for AI-assisted development: [CLAUDE.md](CLAUDE.md). Status and de
   plan limits. *Sign in* switches that Codex folder to your ChatGPT account.
 - **ChatGPT card: "This Codex is too old to report your limits"**: update Codex; meanwhile *Auto*
   shows the limits from Codex's session logs while you use Codex.
+- **"Sign in to ChatGPT with a one-time code"** instead of ChatGPT's page, or *"failed to start login
+  server … (os error 10013)"*: Codex's browser sign-in listens on port 1455 of your computer, and
+  Windows has reserved it — Hyper-V, WSL and Docker reserve ranges of ports, and they land on low
+  ports when the dynamic port range starts at 1024 (`netsh int ipv4 show dynamicport tcp`; Windows'
+  default is 49152). The one-time code works without that port; a Codex too old for it asks to be
+  updated. To get the browser sign-in back, set Windows' default range again in an administrator
+  terminal — `netsh int ipv4 set dynamicport tcp start=49152 num=16384` — and restart.
 - **"Couldn't check for updates"**: *No connection to GitHub* — check your connection, VPN or proxy
   (update checks use the system proxy settings too); *No update information on GitHub* — the latest
   release has no `latest*.yml`, or only pre-releases exist. The app tries again after an hour, or

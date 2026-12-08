@@ -18,6 +18,7 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   nativeImage,
@@ -55,7 +56,7 @@ import {
   isCodexOwnFolder,
   nextCodexFolder,
 } from './codex-accounts';
-import { codexEnv, readCodexUsage, startCodexLogin, type CodexLogin } from './codex-app-server';
+import { codexEnv, isLoginServerError, readCodexUsage, startCodexLogin, type CodexLogin } from './codex-app-server';
 import { CodexLogsSource, CodexSource, readCodexLogLimits } from './codex-source';
 import {
   accountLogName,
@@ -1418,6 +1419,36 @@ function start(): void {
   const codexLogins = new Map<string, CodexLogin>();
 
   /**
+   * Codex's sign-in with a one-time code (D113): the code, and on the user's click the page that
+   * takes it (the code goes to the clipboard then). Cancelling here cancels the sign-in.
+   */
+  async function showCodexCode(key: string, login: CodexLogin): Promise<void> {
+    const { response } = await dialog.showMessageBox({
+      type: 'info',
+      title: 'Claude Usage',
+      message: 'Sign in to ChatGPT with a one-time code',
+      detail:
+        'Codex’s usual browser sign-in can’t use its port (1455) on this computer, so Codex signs in with a code instead.\n\n' +
+        `1. Sign in on ChatGPT’s page.\n2. Enter this code there:\n\n        ${login.userCode}\n\n` +
+        'The code works for 15 minutes. Enter it only for a sign-in you started here.',
+      buttons: ['Copy code and open page', 'Cancel sign-in'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (codexLogins.get(key) !== login) return; // finished meanwhile
+    if (response === 1) return login.cancel();
+    clipboard.writeText(login.userCode ?? '');
+    void openExternal(login.authUrl);
+  }
+
+  /** A sign-in still running, asked for again: its page (the user may have closed it), or its code. */
+  function reopenCodexLogin(key: string, login: CodexLogin): void {
+    if (login.userCode) void showCodexCode(key, login);
+    else void openExternal(login.authUrl);
+  }
+
+  /**
    * Starts Codex's ChatGPT sign-in for an account key and opens its page (`opened` is called then);
    * resolves with the result, or null when it didn't start.
    */
@@ -1429,7 +1460,7 @@ function start(): void {
     }
     const running = codexLogins.get(key);
     if (running) {
-      void openExternal(running.authUrl); // the page again (the user may have closed it)
+      reopenCodexLogin(key, running);
       return null;
     }
     mkdirSync(codexRunsDir, { recursive: true });
@@ -1438,18 +1469,28 @@ function start(): void {
       login = await startCodexLogin(bin, app.getVersion(), { env: codexEnvFor(key), cwd: codexRunsDir });
     } catch (err) {
       log.warn(`${tag} ChatGPT sign-in through Codex didn't start: ${describeError(err)}`);
+      const hint = isLoginServerError(err)
+        ? 'Codex’s browser sign-in needs port 1455 on this computer, and it isn’t available' +
+          (process.platform === 'win32' ? ' (Windows often reserves the ports around it for Hyper-V, WSL or Docker).' : ' (another program uses it).') +
+          ' Update Codex: newer versions sign in with a one-time code instead.'
+        : 'Update Codex, then try again.';
       void dialog.showMessageBox({
         type: 'warning',
         title: 'Claude Usage',
         message: 'Codex couldn’t start the ChatGPT sign-in',
-        detail: `${describeError(err)}\n\nUpdate Codex, or sign in with "codex login" in a terminal.`,
+        detail: `${describeError(err)}\n\n${hint}`,
         buttons: ['OK'],
       });
       return null;
     }
     codexLogins.set(key, login);
-    log.info(`${tag} ChatGPT sign-in through Codex: opened in the browser`);
-    void openExternal(login.authUrl);
+    if (login.userCode) {
+      log.info(`${tag} ChatGPT sign-in through Codex: with a one-time code (the browser sign-in didn't start: ${login.browserFailed ?? 'no reason given'})`);
+      void showCodexCode(key, login);
+    } else {
+      log.info(`${tag} ChatGPT sign-in through Codex: opened in the browser`);
+      void openExternal(login.authUrl);
+    }
     opened();
     const result = await login.done;
     codexLogins.delete(key);
@@ -1484,8 +1525,9 @@ function start(): void {
   async function addCodexAccountBySignIn(asked: Overlay | null): Promise<void> {
     if (mock) return void log.info('Add ChatGPT account (sign in): not started in mock runs');
     if (pendingCodexAccount) {
-      const running = codexLogins.get(codexKey(pendingCodexAccount));
-      if (running) void openExternal(running.authUrl);
+      const key = codexKey(pendingCodexAccount);
+      const running = codexLogins.get(key);
+      if (running) reopenCodexLogin(key, running);
       return;
     }
     if (!codexBinary(true)) return void getCodex();
@@ -1507,7 +1549,13 @@ function start(): void {
         log.info(`[${codexLogName(key, process.platform)}] New ChatGPT account signed in`);
         showNewAccount(key, asked);
       } else if (!existsSync(join(dir, CODEX_AUTH_FILE))) {
-        rmSync(dir, { recursive: true, force: true });
+        // Codex has ended by now (startCodexLogin / done wait for it); the retries cover a slow
+        // virus scanner or indexer that still holds one of its files on Windows.
+        try {
+          rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        } catch (err) {
+          log.warn(`Add ChatGPT account: its unused folder stays (${describeError(err)})`);
+        }
       }
     } catch (err) {
       waiting?.setNewAccountSignIn(null);

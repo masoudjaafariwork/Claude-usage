@@ -7,7 +7,8 @@
 // itself); the overlay never reads `auth.json`, never sees a token, sends no prompt, starts no
 // thread — so no model is used and no session file is written. Sign-in is Codex's own too:
 // `account/login/start` returns the URL of ChatGPT's sign-in page, which opens in the user's browser,
-// and Codex's local callback stores the sign-in. Pure module (Node only, no Electron).
+// and Codex's local callback stores the sign-in. When that callback can't listen on its port (D113),
+// Codex's sign-in with a one-time code takes over. Pure module (Node only, no Electron).
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { killTree } from './claude-code-renewal';
@@ -57,6 +58,8 @@ export interface StartOptions {
 /** One running `codex app-server`: requests, notifications, closing. */
 export class AppServer {
   readonly child: ChildProcess;
+  /** Settles once the process has ended (or never started). */
+  readonly exited: Promise<void>;
   private readonly pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   private readonly listeners = new Map<string, Array<(params: unknown) => void>>();
   private nextId = 1;
@@ -74,6 +77,10 @@ export class AppServer {
       shell: false,
       // Its own process group elsewhere, so a timeout can end the whole tree (Windows: taskkill /T).
       detached: this.platform !== 'win32',
+    });
+    this.exited = new Promise((resolve) => {
+      this.child.once('exit', () => resolve());
+      this.child.once('error', () => resolve());
     });
     this.child.stderr?.on('data', (chunk: Buffer) => {
       if (this.stderr.length < 4000) this.stderr += chunk.toString('utf8');
@@ -173,6 +180,23 @@ export class AppServer {
     this.fail(new CodexRpcError('killed'));
     killTree(this.child.pid, this.platform);
   }
+
+  /**
+   * Ends Codex and everything it started, and waits until it has ended (at most `capMs`). Closing
+   * stdin isn't enough when its folder is to go: Codex's app server starts its plugin sync (a `git
+   * clone` into `<CODEX_HOME>/.tmp`), which outlives it and keeps files there open — Windows then
+   * can't delete the folder (seen with Codex 0.174). The tree is killed while Codex still runs:
+   * `taskkill /T` finds the children only through their living parent.
+   */
+  async endTreeAndWait(capMs = 5000): Promise<void> {
+    const running = this.child.exitCode === null && this.child.signalCode === null;
+    this.fail(new CodexRpcError('killed'));
+    if (this.child.pid === undefined) this.close(); // never started (or a test's stand-in, which ends with its stdin)
+    else if (running) killTree(this.child.pid, this.platform);
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([this.exited, new Promise<void>((resolve) => (timer = setTimeout(resolve, capMs)))]);
+    clearTimeout(timer);
+  }
 }
 
 /** What one read brings: whose sign-in it is, the limits (null when there is no ChatGPT sign-in), Codex's version. */
@@ -239,18 +263,39 @@ export function classifyCodexError(err: unknown): Error {
 
 /** A running browser sign-in through Codex. */
 export interface CodexLogin {
-  /** ChatGPT's sign-in page (OpenAI's own), to open in the user's browser. */
+  /** ChatGPT's sign-in page (OpenAI's own) to open in the user's browser — with a code: the page that takes it. */
   authUrl: string;
-  /** Resolves when Codex reports the result: true = signed in. Never rejects. */
+  /** Codex's one-time code for that page (sign-in with a code), or null (the usual browser sign-in). */
+  userCode: string | null;
+  /** Why the usual browser sign-in couldn't start (Codex's words), when the code took over. */
+  browserFailed: string | null;
+  /**
+   * Resolves when Codex reports the result: true = signed in. Never rejects. A failed or cancelled
+   * sign-in resolves only once Codex has ended, so its folder can be removed then.
+   */
   done: Promise<{ success: boolean; error: string | null }>;
   /** Stops waiting (and cancels the sign-in in Codex). */
   cancel(): void;
 }
 
 /**
+ * Codex couldn't listen on the port of its browser sign-in's local callback (1455): on Windows a
+ * range Hyper-V, WSL or Docker reserved around it ("os error 10013") or a port in use (10048; macOS
+ * 48, Linux 98). Codex's sign-in with a one-time code needs no local port.
+ */
+export function isLoginServerError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return /login server|access a socket|address already in use|os error (10013|10048|48|98)\b/i.test(message);
+}
+
+/**
  * Starts Codex's ChatGPT sign-in for one Codex folder: `account/login/start` with type `chatgpt`
  * gives the sign-in page's URL; Codex listens for the browser's callback itself and stores the
  * sign-in in that folder. The overlay only opens the URL and waits for `account/login/completed`.
+ * When Codex can't open that callback's port, it asks for the sign-in with a one-time code instead
+ * (type `chatgptDeviceCode`: a page and a code the user enters there — Codex's own "Sign in with
+ * Device Code"); Codex then waits for OpenAI by itself and stores the sign-in the same way (D113).
+ * Rejects only after Codex has ended.
  */
 export async function startCodexLogin(bin: string, appVersion: string, options: StartOptions, timeoutMs = CODEX_LOGIN_TIMEOUT_MS): Promise<CodexLogin> {
   const server = new AppServer(bin, options);
@@ -264,8 +309,12 @@ export async function startCodexLogin(bin: string, appVersion: string, options: 
     if (finished) return;
     finished = true;
     clearTimeout(timer);
-    settle(result);
-    setTimeout(() => server.close(), 1500).unref?.(); // let Codex finish writing the sign-in
+    if (result.success) {
+      settle(result);
+      setTimeout(() => server.close(), 1500).unref?.(); // let Codex finish writing the sign-in
+    } else {
+      void server.endTreeAndWait().then(() => settle(result)); // nothing to keep: its folder may go next
+    }
   };
   const timer = setTimeout(() => cancel('timed out'), timeoutMs);
   const cancel = (why: string) => {
@@ -281,12 +330,29 @@ export async function startCodexLogin(bin: string, appVersion: string, options: 
   server.child.once('exit', () => finish({ success: false, error: 'Codex ended' }));
   try {
     await server.initialize(appVersion);
-    const started = (await server.request('account/login/start', { type: 'chatgpt' })) as { authUrl?: unknown; loginId?: unknown } | null;
-    if (typeof started?.authUrl !== 'string' || !/^https:\/\//.test(started.authUrl)) throw new CodexRpcError('Codex gave no sign-in page');
-    loginId = typeof started.loginId === 'string' ? started.loginId : null;
-    return { authUrl: started.authUrl, done, cancel: () => cancel('cancelled') };
+    let started: { authUrl?: unknown; verificationUrl?: unknown; userCode?: unknown; loginId?: unknown } | null;
+    let browserFailed: string | null = null;
+    try {
+      started = (await server.request('account/login/start', { type: 'chatgpt' })) as typeof started;
+    } catch (err) {
+      if (!isLoginServerError(err)) throw err;
+      browserFailed = (err as Error).message;
+      try {
+        started = (await server.request('account/login/start', { type: 'chatgptDeviceCode' })) as typeof started;
+      } catch (codeErr) {
+        // An older Codex without the code: report why the browser sign-in failed, the real cause.
+        throw new CodexRpcError(`${browserFailed} (no sign-in with a code either: ${(codeErr as Error).message})`);
+      }
+    }
+    const page = browserFailed ? started?.verificationUrl : started?.authUrl;
+    if (typeof page !== 'string' || !/^https:\/\//.test(page)) throw new CodexRpcError('Codex gave no sign-in page');
+    const userCode = browserFailed ? started?.userCode : null;
+    if (browserFailed && (typeof userCode !== 'string' || !/^[A-Za-z0-9-]{4,32}$/.test(userCode))) throw new CodexRpcError('Codex gave no sign-in code');
+    loginId = typeof started?.loginId === 'string' ? started.loginId : null;
+    return { authUrl: page, userCode: (userCode as string | null) ?? null, browserFailed, done, cancel: () => cancel('cancelled') };
   } catch (err) {
     finish({ success: false, error: err instanceof Error ? err.message : String(err) });
+    await done; // Codex has ended: a new account's folder can go
     throw err;
   }
 }
