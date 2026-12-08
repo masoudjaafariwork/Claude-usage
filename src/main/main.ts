@@ -56,7 +56,7 @@ import {
   isCodexOwnFolder,
   nextCodexFolder,
 } from './codex-accounts';
-import { codexEnv, isLoginServerError, readCodexUsage, startCodexLogin, type CodexLogin } from './codex-app-server';
+import { codexEnv, isCodexAccountCheckError, isLoginServerError, readCodexUsage, startCodexLogin, type CodexLogin } from './codex-app-server';
 import { CODEX_LOGIN_PORT, probePort, runFreePort } from './codex-port';
 import { CodexLogsSource, CodexSource, readCodexLogLimits } from './codex-source';
 import {
@@ -1502,9 +1502,14 @@ function start(): void {
   /**
    * Starts Codex's ChatGPT sign-in for an account key and opens its page (`opened` is called then);
    * resolves with the result, or null when it didn't start. A sign-in that ends without success
-   * (other than cancelled) says why.
+   * (other than cancelled) says why. `signedIn`: Codex has the sign-in — also when Codex stored it
+   * and only its account check with OpenAI failed afterwards (D117).
    */
-  async function runCodexLogin(key: string, tag: string, opened: () => void = () => {}): Promise<{ success: boolean; error: string | null } | null> {
+  async function runCodexLogin(
+    key: string,
+    tag: string,
+    opened: () => void = () => {},
+  ): Promise<{ success: boolean; signedIn: boolean; error: string | null } | null> {
     const bin = codexBinary(true);
     if (!bin) {
       void getCodex();
@@ -1555,6 +1560,27 @@ function start(): void {
     opened();
     const result = await login.done;
     codexLogins.delete(key);
+    // Codex stored the sign-in, then its check of the account with OpenAI failed (D117): the account
+    // is signed in all the same, and its card shows the limits once Codex gets through.
+    const dir = codexDirOf(key);
+    const checkFailed = !result.success && isCodexAccountCheckError(result.error) && dir !== null && existsSync(join(dir, CODEX_AUTH_FILE));
+    if (checkFailed) {
+      log.warn(`${tag} ChatGPT sign-in through Codex: signed in, but Codex's account check with OpenAI failed (${result.error}) — the account stays`);
+      void dialog.showMessageBox({
+        type: 'warning',
+        title: 'Claude Usage',
+        message: 'Signed in, but Codex can’t check the account',
+        detail:
+          `Codex says: ${result.error}\n\n` +
+          'The sign-in worked. Right after it, Codex asks ChatGPT’s servers about the account, and that request didn’t go through. ' +
+          'That happens between Codex and chatgpt.com: most often a VPN or proxy that your browser uses but Codex doesn’t, ' +
+          'an antivirus that inspects secure connections, or a passing problem at OpenAI.\n\n' +
+          'Claude Usage keeps the account and shows your limits as soon as Codex gets through. ' +
+          'If Codex itself (its app, or codex in a terminal) shows the same error, the connection needs fixing there.',
+        buttons: ['OK'],
+      });
+      return { ...result, signedIn: true };
+    }
     log.info(`${tag} ChatGPT sign-in through Codex: ${result.success ? 'signed in' : `not signed in (${result.error ?? 'no reason given'})`}`);
     if (!result.success && !/cancel/i.test(result.error ?? '')) {
       // With a code, a workspace that forbids it shows that only on ChatGPT's page; Codex just waits.
@@ -1565,7 +1591,7 @@ function start(): void {
         : '';
       void dialog.showMessageBox({ type: 'warning', title: 'Claude Usage', message: 'ChatGPT sign-in didn’t finish', detail: why + hint, buttons: ['OK'] });
     }
-    return result;
+    return { ...result, signedIn: result.success };
   }
 
   /** *Sign in* on a ChatGPT card (or its menu item); a card without an account signs in a new one (D104). */
@@ -1611,7 +1637,7 @@ function start(): void {
     try {
       const result = await runCodexLogin(codexKey(dir), '[new ChatGPT account]', () => waiting?.setNewAccountSignIn('codex'));
       waiting?.setNewAccountSignIn(null);
-      if (result?.success) {
+      if (result?.signedIn) {
         const key = resolveCodexAccount(dir);
         log.info(`[${codexLogName(key, process.platform)}] New ChatGPT account signed in`);
         showNewAccount(key, asked);

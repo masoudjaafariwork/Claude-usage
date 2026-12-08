@@ -530,6 +530,21 @@ Project guide for AI-assisted development: [CLAUDE.md](CLAUDE.md). Status and de
   workspace admin to enable device code authentication"* on ChatGPT's page). If the port stays
   closed, set Windows' default range in an administrator terminal —
   `netsh int ipv4 set dynamicport tcp start=49152 num=16384` — and restart.
+- **"Signed in, but Codex can't check the account"**, or a ChatGPT card saying *"workspace routing
+  discovery failed"*: the sign-in worked, but right after it (and before every reading) Codex asks
+  ChatGPT's servers about the account, and that request from Codex to chatgpt.com doesn't go
+  through. Codex's own app and terminal show the same error then. The usual causes:
+  - a VPN or proxy that your browser uses but Codex doesn't — switch the VPN to its whole-system
+    (TUN) mode, or set `HTTPS_PROXY` (e.g. `http://127.0.0.1:<port>` of your proxy) as a user
+    environment variable and restart Claude Usage (it passes it on to Codex). Codex can also follow
+    the system proxy settings: put `[features]` and `respect_system_proxy = true` (two lines) into
+    `config.toml` in the account's folder (`~/.codex-account-N`) — an experimental Codex option;
+  - an antivirus that inspects secure (HTTPS) connections — turn that off for Codex;
+  - a problem on OpenAI's side (*"Workspace routing is unavailable"*, HTTP 432) — it usually passes.
+
+  The overlay keeps the account and shows its limits as soon as Codex gets through; no new sign-in
+  is needed. (Up to 2.2.0 every attempt left a signed-in `~/.codex-account-N` behind: add one of
+  them with *Add Codex folder…* and delete the others.)
 - **"Couldn't check for updates"**: *No connection to GitHub* — check your connection, VPN or proxy
   (update checks use the system proxy settings too); *No update information on GitHub* — the latest
   release has no `latest*.yml`, or only pre-releases exist. The app tries again after an hour, or

@@ -241,6 +241,7 @@ export async function readCodexUsage(bin: string, appVersion: string, options: S
  * - signed out by Codex / sign-in no longer valid → sign in again;
  * - 429 → rate-limited (with the usual backoff);
  * - can't reach OpenAI → network error;
+ * - Codex's account check with OpenAI failed (isCodexAccountCheckError) → an error that says so;
  * - anything else → an error with Codex's own words.
  * Codex's messages aren't a stable interface, hence loose patterns; unknown text is shown as it is.
  */
@@ -258,7 +259,26 @@ export function classifyCodexError(err: unknown): Error {
   if (/error sending request|connect|dns|resolve|network|timed? ?out|offline|unreachable|ENOTFOUND|ECONN/i.test(message) && !/didn't answer/.test(message)) {
     return new SourceFailedError({ kind: 'network-error', message: `Can’t reach OpenAI (${short}).` }, 30);
   }
+  if (isCodexAccountCheckError(message)) {
+    return new SourceFailedError(
+      { kind: 'error', message: `Codex can’t check this account with ChatGPT (“${short}”). A VPN, proxy or antivirus may be in the way, or OpenAI has a problem.` },
+      60,
+    );
+  }
   return new SourceFailedError({ kind: 'error', message: `Codex: ${short}` }, 60);
+}
+
+/**
+ * Codex's check of a ChatGPT account with OpenAI went wrong: since about Codex 0.156, Codex asks
+ * ChatGPT's servers which workspace a sign-in belongs to ("workspace routing",
+ * `chatgpt.com/backend-api/wham/accounts/check`) right after the sign-in and before its requests —
+ * "workspace routing discovery failed", "… missing from routing discovery", "failed to load
+ * workspace requirements". After a sign-in Codex has stored it by then and reports the sign-in as
+ * failed all the same (D117). Its 401 and time-out are matched first as a sign-in that ended and
+ * as no connection.
+ */
+export function isCodexAccountCheckError(message: string | null): boolean {
+  return /workspace (routing|requirements|backend)|routing discovery/i.test(message ?? '');
 }
 
 /** A running browser sign-in through Codex. */

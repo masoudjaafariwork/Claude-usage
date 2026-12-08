@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import realAccount from './fixtures/codex-account-2026-11.json';
 import realLimits from './fixtures/codex-rate-limits-2026-11.json';
 import sessionLog from './fixtures/codex-session-log-2026-11.json';
-import { CodexRpcError, classifyCodexError, type CodexRead } from './codex-app-server';
+import { CodexRpcError, classifyCodexError, isCodexAccountCheckError, type CodexRead } from './codex-app-server';
 import { CODEX_LOGS_AUTO_MAX_AGE_MS, CodexLogsSource, CodexSource, lastLimitsRecord, sessionAccountId, type CodexLogRecord } from './codex-source';
 import { UsageHttpError } from './usage-errors';
 import { SourceFailedError, SourceUnavailableError } from './usage-source';
@@ -67,6 +67,30 @@ test('CodexSource: Codex’s own errors become the right card state', async () =
 
   const silent = await failWith(new CodexRpcError('Codex didn’t answer within 45 s'));
   assert.equal((silent as SourceFailedError).status.kind, 'error', 'a hung Codex is not "offline"');
+
+  // Codex's workspace routing check with OpenAI (D117): its own words, and what usually causes it.
+  const routing = await failWith(new CodexRpcError('workspace routing discovery failed', -32603));
+  assert.ok(routing instanceof SourceFailedError);
+  assert.equal(routing.status.kind, 'error');
+  assert.match(routing.status.message ?? '', /^Codex can’t check this account with ChatGPT \(“workspace routing discovery failed”\)\. A VPN, proxy or antivirus/);
+  const routingEnded = await failWith(new CodexRpcError('workspace routing discovery unauthorized (401)'));
+  assert.equal((routingEnded as SourceUnavailableError).status.kind, 'token-expired', 'its 401 is a sign-in that ended');
+  const routingSlow = await failWith(new CodexRpcError('workspace routing discovery timed out'));
+  assert.equal((routingSlow as SourceFailedError).status.kind, 'network-error', 'its time-out is no connection');
+});
+
+test('isCodexAccountCheckError: Codex’s workspace routing errors, nothing else', () => {
+  for (const message of [
+    'workspace routing discovery failed',
+    'selected workspace missing from routing discovery',
+    'failed to load workspace requirements: request failed',
+    'account/read failed: workspace routing discovery failed (code -32603)',
+  ]) {
+    assert.ok(isCodexAccountCheckError(message), message);
+  }
+  for (const message of [null, '', 'cancelled', 'timed out', 'Codex ended', 'Sign in to a government workspace to use the configured government backend.']) {
+    assert.ok(!isCodexAccountCheckError(message), String(message));
+  }
 });
 
 test('classifyCodexError keeps errors that already know what they mean', () => {
