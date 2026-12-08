@@ -1179,4 +1179,12 @@ entries go below and keep numbering on.
 - `npm run release:check -- pre` passed (suggested 2.2.0, minor: a `feat`; no packaging input
   changed, so no local installer build); `npm run check` 268 / 268, `npm run build` ok;
   `npm version 2.2.0 --no-git-tag-version`.
-- Release commit, `main` pushed, annotated tag `v2.2.0` pushed; the owner publishes the draft by hand.
+- Release commit, `main` pushed, annotated tag `v2.2.0` pushed.
+- CI ([run 48080950685](https://github.com/masoudjaafariwork/Claude-usage/actions/runs/48080950685)):
+  Windows, Ubuntu and macOS builds and *Draft GitHub Release* passed (macOS waited ~5 min for a
+  runner); the draft had all 9 files.
+- **Published by Claude at the owner's explicit request** ("کامیت و پوش کن و نسخه منتشر کن") — an
+  exception to the release skill's "the owner publishes": `gh release edit v2.2.0 --notes-file …
+  --draft=false --prerelease=false --latest`, after checking the draft's 9 files.
+  `release:check -- post 2.2.0`: `releases/latest` is v2.2.0, all 9 files, every `latest*.yml`
+  names 2.2.0 with matching files; the website followed a few minutes later.
