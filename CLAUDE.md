@@ -103,6 +103,7 @@ src/
     codex-app-server.ts  The user's Codex over stdio JSON-RPC: limits read, ChatGPT sign-in, error classes [pure]
     codex-usage.ts       Codex rate limits / session-log records → UsageSnapshot (tolerant; buckets, banked resets) [pure]
     codex-source.ts      CodexSource (app server) and CodexLogsSource (session logs), the log reader [pure]
+    codex-port.ts        Port 1455 of Codex's browser sign-in: probe, and freeing it from Windows' reserved ranges (elevated, on the user's click; D115) [pure]
     usage-service.ts     Source selection (Auto/single, per window's provider), polling, backoff, status, emits 'change' [pure]
     notifications-core.ts  75/90/100 % + reset notices: once per limit/threshold/window (D35)   [pure]
     notifications.ts     Shows them (Electron Notification), records in notifications.json

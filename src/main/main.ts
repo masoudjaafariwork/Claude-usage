@@ -57,6 +57,7 @@ import {
   nextCodexFolder,
 } from './codex-accounts';
 import { codexEnv, isLoginServerError, readCodexUsage, startCodexLogin, type CodexLogin } from './codex-app-server';
+import { CODEX_LOGIN_PORT, probePort, runFreePort } from './codex-port';
 import { CodexLogsSource, CodexSource, readCodexLogLimits } from './codex-source';
 import {
   accountLogName,
@@ -1430,7 +1431,10 @@ function start(): void {
       detail:
         'Codex’s usual browser sign-in can’t use its port (1455) on this computer, so Codex signs in with a code instead.\n\n' +
         `1. Sign in on ChatGPT’s page.\n2. Enter this code there:\n\n        ${login.userCode}\n\n` +
-        'The code works for 15 minutes. Enter it only for a sign-in you started here.',
+        'The code works for 15 minutes. Enter it only for a sign-in you started here.' +
+        (process.platform === 'win32'
+          ? '\n\nIf ChatGPT’s page says your workspace doesn’t allow sign-in with a code, cancel here and sign in again: Claude Usage then offers to free the port.'
+          : ''),
       buttons: ['Copy code and open page', 'Cancel sign-in'],
       defaultId: 0,
       cancelId: 1,
@@ -1449,8 +1453,56 @@ function start(): void {
   }
 
   /**
+   * Windows, before a ChatGPT sign-in (D115): when Windows keeps port 1455 reserved (Hyper-V, WSL,
+   * Docker), Codex's browser sign-in can't start. The user chooses: free the port for good (Windows
+   * asks for administrator rights; codex-port.ts), a one-time code instead, or nothing. Resolves
+   * false when the sign-in shouldn't go on.
+   */
+  async function prepareCodexPort(tag: string): Promise<boolean> {
+    if (process.platform !== 'win32' || (await probePort(CODEX_LOGIN_PORT)) !== 'reserved') return true;
+    log.info(`${tag} ChatGPT sign-in: Windows keeps port ${CODEX_LOGIN_PORT} reserved`);
+    const { response } = await dialog.showMessageBox({
+      type: 'question',
+      title: 'Claude Usage',
+      message: 'Windows keeps ChatGPT’s sign-in port closed',
+      detail:
+        `Codex signs in to ChatGPT through port ${CODEX_LOGIN_PORT} on this computer, and Windows has reserved it for Hyper-V, WSL or Docker.\n\n` +
+        'Claude Usage can keep this one port free for good: Windows asks for administrator permission, and WSL and Docker networking pause for a few seconds. Nothing else changes, and no restart is needed.\n\n' +
+        'Or sign in with a one-time code instead (some ChatGPT workspaces don’t allow that).',
+      buttons: ['Free the port', 'Use a one-time code', 'Cancel'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true,
+    });
+    if (response === 2) return false;
+    if (response === 1) return true; // Codex falls back to the code by itself
+    const run = await runFreePort(process.env.SystemRoot || 'C:\\Windows');
+    const now = await probePort(CODEX_LOGIN_PORT);
+    log.info(`${tag} Freeing port ${CODEX_LOGIN_PORT}: ${run}, the port is now ${now}`);
+    if (now === 'free' || now === 'in-use') return true; // in use = a sign-in Codex still runs; it ends that one itself
+    if (run === 'declined') return false; // the user said no to Windows' prompt
+    const again = await dialog.showMessageBox({
+      type: 'warning',
+      title: 'Claude Usage',
+      message: 'The port is still closed',
+      detail:
+        `Windows still keeps port ${CODEX_LOGIN_PORT} reserved. To free it by hand, run this in PowerShell as administrator and restart the computer:\n\n` +
+        '    netsh int ipv4 set dynamicport tcp start=49152 num=16384\n\nOr sign in with a one-time code now.',
+      buttons: ['Use a one-time code', 'Cancel'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+    return again.response === 0;
+  }
+
+  /** Account keys whose sign-in is being prepared (the port question is open). */
+  const codexPreparing = new Set<string>();
+
+  /**
    * Starts Codex's ChatGPT sign-in for an account key and opens its page (`opened` is called then);
-   * resolves with the result, or null when it didn't start.
+   * resolves with the result, or null when it didn't start. A sign-in that ends without success
+   * (other than cancelled) says why.
    */
   async function runCodexLogin(key: string, tag: string, opened: () => void = () => {}): Promise<{ success: boolean; error: string | null } | null> {
     const bin = codexBinary(true);
@@ -1463,6 +1515,15 @@ function start(): void {
       reopenCodexLogin(key, running);
       return null;
     }
+    if (codexPreparing.has(key)) return null;
+    codexPreparing.add(key);
+    let goOn: boolean;
+    try {
+      goOn = await prepareCodexPort(tag);
+    } finally {
+      codexPreparing.delete(key);
+    }
+    if (!goOn) return null;
     mkdirSync(codexRunsDir, { recursive: true });
     let login: CodexLogin;
     try {
@@ -1495,6 +1556,15 @@ function start(): void {
     const result = await login.done;
     codexLogins.delete(key);
     log.info(`${tag} ChatGPT sign-in through Codex: ${result.success ? 'signed in' : `not signed in (${result.error ?? 'no reason given'})`}`);
+    if (!result.success && !/cancel/i.test(result.error ?? '')) {
+      // With a code, a workspace that forbids it shows that only on ChatGPT's page; Codex just waits.
+      const why = result.error === 'timed out' ? 'The sign-in wasn’t finished within 15 minutes.' : `Codex says: ${result.error ?? 'no reason given'}`;
+      const hint = login.userCode
+        ? '\n\nIf ChatGPT’s page said your workspace doesn’t allow sign-in with a code, sign in again' +
+          (process.platform === 'win32' ? ' and choose “Free the port”.' : ' once port 1455 is free on this computer.')
+        : '';
+      void dialog.showMessageBox({ type: 'warning', title: 'Claude Usage', message: 'ChatGPT sign-in didn’t finish', detail: why + hint, buttons: ['OK'] });
+    }
     return result;
   }
 
@@ -1506,11 +1576,8 @@ function start(): void {
     if (!isCodexKey(key)) return;
     const target = () => overlays.find((o) => o.account === key);
     // The card says "finish signing in in your browser" while Codex waits for it.
-    const result = await runCodexLogin(key, `[${overlay.logName}]`, () => target()?.setCodexSigningIn(true));
+    await runCodexLogin(key, `[${overlay.logName}]`, () => target()?.setCodexSigningIn(true));
     target()?.setCodexSigningIn(false);
-    if (result && !result.success && result.error && !/cancel/i.test(result.error)) {
-      void dialog.showMessageBox({ type: 'warning', title: 'Claude Usage', message: 'ChatGPT sign-in didn’t finish', detail: `Codex says: ${result.error}`, buttons: ['OK'] });
-    }
   }
 
   /** The new ChatGPT account of *Add account (sign in)…* while its sign-in runs (one at a time). */
