@@ -1169,6 +1169,8 @@ entries go below and keep numbering on.
   auto-mode check; run at the owner's explicit request: `reserved` → `done` in 4124 ms → `free`,
   winnat running, 1455 listenable.
 - Commit `3def605` pushed.
+- The owner then added the ChatGPT account with the installed 2.1.2 (2026-12-08): with 1455 free,
+  Codex's usual browser sign-in started and finished — confirmed by the owner.
 
 ### 2026-12-08 — Session 56: release 2.2.0
 
