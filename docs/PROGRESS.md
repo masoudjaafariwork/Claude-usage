@@ -1235,3 +1235,7 @@ entries go below and keep numbering on.
   changed, so no local installer build); `npm run check` 269 / 269, `npm run build` ok;
   `npm version 2.2.1 --no-git-tag-version`.
 - Release commit, `main` pushed, annotated tag `v2.2.1` pushed.
+- CI ([run 48096143601](https://github.com/masoudjaafariwork/Claude-usage/actions/runs/48096143601)):
+  Windows, Ubuntu and macOS builds and *Draft GitHub Release* passed; the draft had all 9 files.
+  Publishing from here was refused by Claude Code's auto-mode check, so the owner publishes it by
+  hand (the release skill's usual way).
