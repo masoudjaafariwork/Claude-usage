@@ -7,6 +7,7 @@
 //   --tray-card            with --screenshot: save the tray card (D108) instead of the overlay windows
 //   --compact / --expanded override the view mode for this run
 //   --theme=<system|dark|light>, --scale=<0.9|1|1.15|1.3|1.5> override theme and size (screenshots)
+//   --group=<vertical|horizontal>  mock runs: every company's windows packed into a group (Phase 14)
 //   --keep-occlusion       Windows: leave Chromium's window occlusion tracker on (to test the
 //                          blank-overlay watchdog, D60)
 // User options:
@@ -27,6 +28,7 @@ import {
   powerMonitor,
   screen,
   shell,
+  type Display,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   type Menu,
@@ -38,7 +40,7 @@ import { writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { claudeCodeAction, codexAction, type ClaudeCodeAction } from '../shared/format';
-import type { AccountInfo } from '../shared/types';
+import type { AccountInfo, GroupLayout } from '../shared/types';
 import {
   CODEX_AUTH_FILE,
   CODEX_SETUP_URL,
@@ -100,7 +102,9 @@ import { AttemptBudget, describeProcessGone, isCleanExit, relaunchOptions } from
 import { RotatingLog, describeError } from './log';
 import { createLoginItem } from './login-item';
 import { reconcileLoginItem } from './login-item-core';
-import { buildMenu, type MenuActions } from './menu';
+import { GROUP_LAYOUTS, GROUP_PROVIDERS, NO_GROUPS } from './group-core';
+import { Groups } from './groups';
+import { buildGroupMenu, buildMenu, type MenuActions } from './menu';
 import { MOCK_SCENARIOS, createMockSource, isMockScenario, type MockScenario, type MockSetup } from './mock';
 import { Notifier } from './notifications';
 import { Overlay, type OverlayHost, type OverlaySetup } from './overlay';
@@ -129,12 +133,15 @@ interface CliOptions {
   keepOcclusion: boolean;
   /** Screenshot runs: capture the tray card (D108) instead of the overlay windows. */
   trayCard: boolean;
+  /** Mock runs: every company's windows packed into a group (Phase 14). */
+  group: GroupLayout | null;
 }
 
 function parseArgs(argv: string[]): CliOptions {
-  const options: CliOptions = { mock: null, screenshot: null, compact: null, theme: null, scale: null, keepOcclusion: false, trayCard: false };
+  const options: CliOptions = { mock: null, screenshot: null, compact: null, theme: null, scale: null, keepOcclusion: false, trayCard: false, group: null };
   for (const arg of argv) {
     if (arg === '--mock') options.mock = 'normal';
+    else if (arg.startsWith('--group=')) options.group = GROUP_LAYOUTS.find((layout) => layout === arg.slice('--group='.length)) ?? null;
     else if (arg === '--keep-occlusion') options.keepOcclusion = true;
     else if (arg === '--tray-card') options.trayCard = true;
     else if (arg.startsWith('--mock=')) {
@@ -276,6 +283,10 @@ function start(): void {
       source: mock.mode,
       codexSource: mock.codexMode,
       locked: mock.locked,
+      // Groups only with --group (a group made in an earlier mock run doesn't carry over either).
+      groups: cli.group
+        ? { claude: { layout: cli.group, position: null, order: [] }, codex: { layout: cli.group, position: null, order: [] } }
+        : { ...NO_GROUPS },
       claudeCodeDirs: folders.filter((folder) => !isCodexKey(folder.dir)).map((folder) => folder.dir),
       codexHomes: folders.flatMap((folder) => {
         const dir = isCodexKey(folder.dir) ? codexDirOf(folder.dir) : null;
@@ -372,7 +383,10 @@ function start(): void {
     accountFile,
     accountInfo: (account) => accountInfo(account === null ? null : (accounts.get(account) ?? null)),
     notificationLabel: (account) => (overlays.length > 1 ? shortLabel(account) : null),
-    otherBounds: (overlay) => overlays.filter((o) => o !== overlay && !o.win.isDestroyed()).map((o) => o.win.getBounds()),
+    otherBounds: (overlay) => [
+      ...overlays.filter((o) => o !== overlay && !o.win.isDestroyed()).map((o) => o.win.getBounds()),
+      ...groups.windows().map((win) => win.getBounds()), // a group's frame is a little wider than its windows
+    ],
     canClose: () => overlays.length > 1,
     updateReady: () => (mockUpdate ?? updater.menuItem).prominent,
     unlockShortcut: () => (shortcuts.lock.registered ? shortcutLabel(shortcuts.lock.accelerator, process.platform) : null),
@@ -391,6 +405,8 @@ function start(): void {
       updateTray();
       if (cli.screenshot) captureOnce(cli.screenshot);
     },
+    fitted: (overlay) => groups.fitted(overlay),
+    dropped: (overlay) => groups.dropped(overlay),
     blankAfterRebuild: () => {
       if (!relaunchBudget.take()) {
         log.error('Still blank after a rebuild; not restarting again within 30 min (menu → Restart Claude Usage)');
@@ -400,6 +416,20 @@ function start(): void {
       relaunchApp();
     },
   };
+
+  // Groups (Phase 14): every window of one company packed into one frame that moves as one.
+  const groups = new Groups({
+    settings,
+    log,
+    screenshot: Boolean(cli.screenshot),
+    desktops,
+    overlays: () => overlays,
+    showMenu: (provider, win) => {
+      const layout = settings.get().groups[provider]?.layout;
+      if (layout) buildGroupMenu(layout, (next) => actions.setGroup(provider, next)).popup({ window: win });
+    },
+    isQuitting: () => quitting,
+  });
 
   /** The sources and starting data of a window's account (mock runs: the scenario's). */
   function setupFor(account: string | null, show: boolean): OverlaySetup {
@@ -503,6 +533,16 @@ function start(): void {
       settings.update({ locked: on });
       for (const overlay of overlays) overlay.applyLocked(on);
       log.info(on ? 'Locked (click-through)' : 'Unlocked');
+      showAll();
+      broadcast();
+    },
+    setGroup: (provider, layout) => {
+      const current = settings.get().groups;
+      const before = current[provider];
+      if ((before?.layout ?? null) === layout) return;
+      // A new group goes around its first window, where that one is; ungrouping leaves every window where it is.
+      settings.update({ groups: { ...current, [provider]: layout === null ? null : { position: null, order: [], ...before, layout } } });
+      log.info(`Group ${provider === 'codex' ? 'ChatGPT' : 'Claude'} windows → ${layout ?? 'off'}`);
       showAll();
       broadcast();
     },
@@ -727,6 +767,11 @@ function start(): void {
         notificationsSupported: notices.supported,
         update: mockUpdate ?? updater.menuItem,
         desktops: { title: desktopMenuTitle(process.platform), picker: desktopSupport === 'list', groups: desktopGroups },
+        groups: GROUP_PROVIDERS.filter((provider) => overlays.some((o) => o.account !== null && o.provider === provider)).map((provider) => ({
+          provider,
+          name: provider === 'codex' ? 'ChatGPT' : 'Claude',
+          layout: current.groups[provider]?.layout ?? null,
+        })),
       },
       {
         ...actions,
@@ -750,13 +795,11 @@ function start(): void {
         addCodexAccountBySignIn: () => void addCodexAccountBySignIn(target),
         moveToDisplay: (displayId) => {
           const display = screen.getAllDisplays().find((d) => d.id === displayId);
-          if (display && target) target.moveToDisplay(display);
-          else if (display) arrangeOnDisplay(overlays.map((o) => o.win), display);
+          if (display) placeOn(display, target);
           showAll();
         },
         resetPosition: () => {
-          if (target) target.resetPosition();
-          else arrangeOnDisplay(overlays.map((o) => o.win), screen.getPrimaryDisplay());
+          placeOn(screen.getPrimaryDisplay(), target);
           showAll();
         },
         setDesktops: (group, set) => {
@@ -766,6 +809,22 @@ function start(): void {
         openDesktopPicker: () => picker.open(target ? windowKey(target) : null),
       },
     );
+  }
+
+  /**
+   * *Move to display* / *Reset position*: a window goes to the top of `display` — a grouped one with its
+   * whole group (Phase 14); without a window (the tray menu of several) all of them, each group as one.
+   */
+  function placeOn(display: Display, target: Overlay | null): void {
+    if (target?.grouped) {
+      const inGroup = new Set(groups.members(target.provider));
+      groups.moveToDisplay(target.provider, display, overlays.filter((o) => !inGroup.has(o)).map((o) => o.win.getBounds()));
+    } else if (target) {
+      target.moveToDisplay(display);
+    } else {
+      arrangeOnDisplay([...groups.windows(), ...overlays.filter((o) => !o.grouped).map((o) => o.win)], display);
+      groups.sync(); // every group's windows follow their frame
+    }
   }
 
   /** The tray menu: the window's own while there is one, else the menu of all windows (D108). */
@@ -803,6 +862,15 @@ function start(): void {
   });
 
   function updateTray(): void {
+    // A group has one set of virtual desktops, its first window's: a window that joined, or was moved
+    // alone, follows (Phase 14). Then the frames follow the windows and the settings.
+    for (const provider of GROUP_PROVIDERS) {
+      const [first, ...rest] = groups.members(provider);
+      for (const member of rest) {
+        if (first && JSON.stringify(member.view.desktops) !== JSON.stringify(first.view.desktops)) member.setDesktops(first.view.desktops);
+      }
+    }
+    groups.sync();
     watchDesktops();
     // A ChatGPT account is known from what Codex says when its window polls (no file to read, Phase 12).
     for (const o of overlays) {
@@ -816,7 +884,8 @@ function start(): void {
   }
   /** Menu → *Show on desktop* (macOS / Linux) or a checkbox of the desktop picker (Windows): the window goes to its new desktops. */
   function setDesktops(overlay: Overlay, set: DesktopSet): void {
-    overlay.setDesktops(set);
+    // A grouped window takes its whole group along (Phase 14).
+    for (const member of overlay.grouped ? groups.members(overlay.provider) : [overlay]) member.setDesktops(set);
     showAll(); // a hidden window goes straight to its desktops
     updateTray();
   }
@@ -850,6 +919,7 @@ function start(): void {
   function watchDesktops(): void {
     desktops.watch(overlays.some((o) => o.onSeveralDesktops), () => {
       for (const overlay of overlays) overlay.followDesktop();
+      groups.followDesktop();
       updateTray(); // the desktop list may have changed too
       picker.refresh();
     });
@@ -1735,7 +1805,8 @@ function start(): void {
   const onDisplaysChanged = (what: string) => () => {
     if (displaysLogTimer) clearTimeout(displaysLogTimer);
     displaysLogTimer = setTimeout(() => log.info(`Displays changed (${what}): ${screen.getAllDisplays().length} display(s)`), 1000);
-    for (const overlay of overlays) overlay.ensureOnScreen();
+    for (const overlay of overlays) if (!overlay.grouped) overlay.ensureOnScreen();
+    groups.ensureOnScreen();
     updateTray();
   };
   screen.on('display-added', onDisplaysChanged('added'));
@@ -1753,6 +1824,7 @@ function start(): void {
       return;
     }
     setTimeout(() => {
+      if (!cli.screenshot) groups.recreate(); // first, so the rebuilt windows come above the new frames
       for (const overlay of overlays) overlay.recreateWindow('the GPU process died');
     }, 1000);
   });
@@ -1831,6 +1903,7 @@ function start(): void {
     stopWatchingDesktop();
     for (const login of codexLogins.values()) login.cancel(); // Codex's sign-in waits no longer
     picker.close();
+    groups.dispose();
     for (const overlay of overlays) {
       overlay.syncDesktop(); // moved in Task View meanwhile: it comes back there
       overlay.stop();
@@ -1853,7 +1926,17 @@ function start(): void {
       trayCard.hover(tray.bounds(), 0);
       void captureAndQuit(() => (trayCard.window ? [trayCard.window] : []), file);
     } else {
-      void captureAndQuit(() => overlays.map((o) => o.win), file);
+      // A group (--group) is one picture: its frame with its windows on it.
+      void captureAndQuit(
+        () => [
+          ...GROUP_PROVIDERS.flatMap((provider) => {
+            const frame = groups.frame(provider);
+            return frame ? [{ frame, members: groups.members(provider).map((o) => o.win) }] : [];
+          }),
+          ...overlays.filter((o) => !o.grouped).map((o) => o.win),
+        ],
+        file,
+      );
     }
   }
 
@@ -1891,13 +1974,45 @@ async function showAbout(): Promise<void> {
   });
 }
 
-/** Saves every window to a PNG: the first to `file`, the others to `<file>-2.png`, `<file>-3.png` … */
-async function captureAndQuit(windows: () => BrowserWindow[], file: string): Promise<void> {
+/** A group in a screenshot run (Phase 14): its frame window and the windows packed on it. */
+interface GroupShot {
+  frame: BrowserWindow;
+  members: BrowserWindow[];
+}
+
+/**
+ * One picture of a group: the frame and its windows are captured one by one and laid over each other
+ * where they are on the screen, in a hidden page of the frame's size (screenshot runs only).
+ */
+async function captureGroup({ frame, members }: GroupShot): Promise<Electron.NativeImage> {
+  const origin = frame.getBounds();
+  const layers = [frame, ...members];
+  const shots = await Promise.all(layers.map((win) => win.webContents.capturePage()));
+  const images = layers.map((win, i) => {
+    const b = win.getBounds();
+    return `<img style="position:absolute;left:${b.x - origin.x}px;top:${b.y - origin.y}px;width:${b.width}px;height:${b.height}px" src="${shots[i]?.toDataURL() ?? ''}">`;
+  });
+  const page = join(tmpdir(), `claude-usage-group-${process.pid}.html`);
+  await writeFile(page, `<!doctype html><body style="margin:0;background:transparent;overflow:hidden">${images.join('')}</body>`);
+  const win = new BrowserWindow({ ...origin, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, skipTaskbar: true });
+  try {
+    await win.loadFile(page);
+    win.showInactive();
+    await new Promise((r) => setTimeout(r, 400));
+    return await win.webContents.capturePage();
+  } finally {
+    win.destroy();
+    rmSync(page, { force: true });
+  }
+}
+
+/** Saves every window (a group as one picture) to a PNG: the first to `file`, the others to `<file>-2.png`, `<file>-3.png` … */
+async function captureAndQuit(windows: () => Array<BrowserWindow | GroupShot>, file: string): Promise<void> {
   await new Promise((r) => setTimeout(r, 1500)); // let data arrive and animations settle
   for (const [i, win] of windows().entries()) {
     const target = i === 0 ? file : file.replace(/(\.png)?$/i, `-${i + 1}.png`);
     try {
-      const image = await win.webContents.capturePage();
+      const image = 'frame' in win ? await captureGroup(win) : await win.webContents.capturePage();
       await writeFile(target, image.toPNG());
       console.log(`Screenshot saved to ${target}`);
     } catch (err) {

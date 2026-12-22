@@ -319,6 +319,33 @@ export interface TrayCardApi {
   resize(width: number, height: number): void;
 }
 
+/** How a group packs its windows (Phase 14): one under another, or side by side. */
+export type GroupLayout = 'vertical' | 'horizontal';
+
+/**
+ * A group's frame (Phase 14): the window behind every overlay window of one company, with a
+ * background of its own and a header strip to drag the whole group by.
+ */
+export interface GroupFrameState {
+  provider: Provider;
+  /** How many windows are packed in it. */
+  count: number;
+  layout: GroupLayout;
+  /** Menu → Opacity, as for the cards. */
+  opacity: number;
+  /** Click-through: nothing on the frame can be clicked. */
+  locked: boolean;
+}
+
+/** API exposed to a group frame's page by its preload script as `window.groupFrame`. */
+export interface GroupFrameApi {
+  onState(listener: (state: GroupFrameState) => void): () => void;
+  /** The cursor entered or left a see-through frame (D57). */
+  onHover(listener: (hovered: boolean) => void): () => void;
+  /** Opens the group's menu (layout, ungroup). */
+  showMenu(): void;
+}
+
 /** API exposed to the desktop picker's page by its preload script as `window.picker`. */
 export interface DesktopPickerApi {
   onState(listener: (state: DesktopPickerState) => void): () => void;

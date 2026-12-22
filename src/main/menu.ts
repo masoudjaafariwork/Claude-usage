@@ -1,7 +1,7 @@
 // The context menu, shared by the tray icon, the overlay's ⋯ button and right-click.
 import { Menu, app, nativeImage, screen, type MenuItemConstructorOptions, type NativeImage } from 'electron';
 import type { ClaudeCodeAction, CodexAction } from '../shared/format';
-import type { ClaudeSourceMode, CodexSourceMode } from '../shared/types';
+import type { ClaudeSourceMode, CodexSourceMode, GroupLayout, Provider } from '../shared/types';
 import type { AccountMenuEntry } from './claude-accounts';
 import type { CodexMenuEntry } from './codex-accounts';
 import { NOTIFY_THRESHOLDS } from './notifications-core';
@@ -69,6 +69,11 @@ export interface MenuActions {
    * window of *Show on desktop* (MenuContext.desktops.groups).
    */
   setDesktops(group: number, set: DesktopSet): void;
+  /**
+   * Pack every window of one company into a group (Phase 14) — one under another or side by side —
+   * or place them freely again (null).
+   */
+  setGroup(provider: Provider, layout: GroupLayout | null): void;
   /** Windows: open the desktop picker (a grid of checkboxes that stays open while the user ticks, Phase 11). */
   openDesktopPicker(): void;
   setLaunchAtLogin(on: boolean): void;
@@ -164,6 +169,35 @@ export interface MenuContext {
    * labelled with its account, so every window can be set from any desktop.
    */
   desktops: { title: string; picker: boolean; groups: ReadonlyArray<{ label: string | null; entries: readonly DesktopMenuEntry[] }> };
+  /**
+   * Groups (Phase 14): the companies that have a window open, each with how its windows are packed
+   * now (null = placed freely).
+   */
+  groups: ReadonlyArray<{ provider: Provider; name: string; layout: GroupLayout | null }>;
+}
+
+const GROUP_LAYOUT_ITEMS: ReadonlyArray<{ layout: GroupLayout; label: string }> = [
+  { layout: 'vertical', label: 'Stacked, one under another' },
+  { layout: 'horizontal', label: 'Side by side' },
+];
+
+/** The choices of *Group … windows* (also the group frame's own menu): off, stacked, side by side. */
+function groupItems(layout: GroupLayout | null, offLabel: string, pick: (layout: GroupLayout | null) => void): MenuItemConstructorOptions[] {
+  return [
+    ...GROUP_LAYOUT_ITEMS.map((item): MenuItemConstructorOptions => ({
+      label: item.label,
+      type: 'radio',
+      checked: layout === item.layout,
+      click: () => pick(item.layout),
+    })),
+    { type: 'separator' },
+    { label: offLabel, type: 'radio', checked: layout === null, click: () => pick(null) },
+  ];
+}
+
+/** The menu of a group's frame (its ⋯ button, a right-click on it): how it is packed, and ungroup. */
+export function buildGroupMenu(layout: GroupLayout, pick: (layout: GroupLayout | null) => void): Menu {
+  return Menu.buildFromTemplate(groupItems(layout, 'Ungroup (place each window freely)', pick));
 }
 
 /** Menu items of *Show on desktop* entries; `pick` gets the window's desktops after a click. */
@@ -419,6 +453,11 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
     context.desktops.picker
       ? { label: 'Show on desktops…', click: () => actions.openDesktopPicker() }
       : { label: context.desktops.title, submenu: desktopItems(context.desktops.groups, actions) },
+    // Groups (Phase 14): all windows of one company in one frame that moves as one.
+    ...context.groups.map(({ provider, name, layout }): MenuItemConstructorOptions => ({
+      label: `Group ${name} windows`,
+      submenu: groupItems(layout, 'Off — place each window freely', (next) => actions.setGroup(provider, next)),
+    })),
   ];
 
   if (displays.length > 1) {

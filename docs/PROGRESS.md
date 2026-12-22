@@ -18,13 +18,26 @@ Living record of where the project stands. Update it at the end of every session
 | [10 — Show the overlay on one virtual desktop](archive/phases/phase-10-virtual-desktops.md) | ✅ Done (2026-09-30) — released as 1.5.0; owner's manual tests pending (real tray click on another desktop, Task View drag, removed desktop) |
 | [11 — Several desktops per window, and a desktop picker](archive/phases/phase-11-desktop-sets.md) | ✅ Done (2026-09-30) — released as 1.6.0; tray-opened picker, restart and Task View drag with a set: owner's manual tests |
 | [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); fix D113 (sign-in with a one-time code) in 2.1.2, D115 (free port 1455) in 2.2.0, D117 (a sign-in Codex couldn't check is kept) in 2.2.1; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
+| [13 — Claude usage through Claude Code's own `/usage`](phases/phase-13-usage-through-claude-code.md) | Planned |
+| [14 — Groups: every window of one company in one frame](archive/phases/phase-14-groups.md) | ✅ Done (2026-12-22) — not released yet; real dragging (the frame, a window inside it), a restart with a group, virtual desktops with a group, macOS / Linux: owner's manual tests |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
 [`archive/phases/`](archive/phases/) (D88). Index and general prompts: [`BACKLOG.md`](BACKLOG.md).
 
-## What works today (Phases 1–12)
+## What works today (Phases 1–12, 14)
 
+- **Groups (Phase 14):** menu → *Group Claude windows* / *Group ChatGPT windows* → *Stacked, one
+  under another* or *Side by side* packs every window of that company into one frame — a window of
+  the app's own behind the cards, with a tinted background and a header ("Claude · 2 accounts", ⋯).
+  The cards sit in it at fixed slots, 8 px apart (× Size). Dragging the frame moves all of them;
+  a card dragged inside its group goes into the slot it is dropped at and can't leave the group; a
+  card that changes size re-packs it. New windows of the company join, closed ones leave. The
+  frame's menu (⋯, right-click) switches the layout and has *Ungroup*; *Off — place each window
+  freely* leaves every window where it is, free as before. Lock, always on top, Size, Opacity (with
+  opaque on hover), show / hide, *Move to display*, *Reset position* and virtual desktops (one set
+  per group) apply to the frame with its windows. Mock runs: `--group=<vertical|horizontal>`;
+  screenshots show a group as one picture (D119–D121).
 - **Accounts of the app's own, no default account (D104):** every account is a folder the app
   signs in (or one the user adds): Claude Code's `~/.claude` and Codex's `~/.codex` — the computer's
   own sign-in, used by terminals and editors — are never read, never listed and refused in *Add
@@ -78,7 +91,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 - Stale data handling: last snapshot cached to disk and shown (desaturated, with banner) on startup,
   offline, rate-limited or expired sign-in.
 - Dev tooling: mock scenarios, screenshot mode (plus light-theme and 90 % / 150 % variants),
-  `--theme=` / `--scale=` flags, README images from `npm run screenshot:readme` (D43), 257 unit tests.
+  `--theme=` / `--scale=` flags, README images from `npm run screenshot:readme` (D43), 276 unit tests.
 - **Data sources (Phase 3):** menu → *Source*: *Auto* (Claude Code; when its sign-in is missing,
   expired or rejected, the newest Claude Desktop sample ≤ 20 min old), *Claude Code only*,
   *Claude Desktop only*. Claude Desktop's `plan-usage-history.json` is read-only, needs no sign-in
@@ -308,6 +321,9 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D117 | **A ChatGPT sign-in Codex stored but couldn't check is kept, and the check's failure is explained.** When `account/login/completed` says `success: false` with a workspace-routing error (`isCodexAccountCheckError`: "workspace routing / requirements / backend", "routing discovery") and the account's folder holds `auth.json`, `runCodexLogin` counts it as signed in (`signedIn`): *Add account (sign in)…* / *Sign in to ChatGPT* add the account and show it like any new one, and a dialog says "Signed in, but Codex can't check the account" — the sign-in worked, the request from Codex to chatgpt.com didn't, most often a VPN or proxy only the browser uses, HTTPS-inspecting antivirus or OpenAI; the card shows the numbers once Codex gets through. A poll that fails the same way (`classifyCodexError`) is an `error` "Codex can't check this account with ChatGPT ("…"). A VPN, proxy or antivirus may be in the way, or OpenAI has a problem." (retry after 60 s, the usual back-off); the routing 401 stays a sign-in that ended, its time-out stays no connection | Owner (2026-12-08), on a second computer with a fresh 2.2.0: every *Sign in to ChatGPT* ended "ChatGPT sign-in didn't finish — Codex says: workspace routing discovery failed", each left a `~/.codex-account-N`, and adding those folders by hand showed the same error in the card. Codex's source: the sign-in is stored before Codex checks the account, and the failure is a request from Codex to `chatgpt.com/backend-api/wham/accounts/check` that isn't a 401 — not a sign-in problem; Codex itself keeps the sign-in (`codex login status`: logged in). The app passes proxy variables on (`codexEnv`), so the cause isn't the app. Keeping what Codex keeps matches the computer's real state, stops a new folder per attempt and needs no second sign-in once the connection works; the app can't fix the connection (hard rule 9: no own request to chatgpt.com) |
 | D118 | **Version 2.2.1** for D117: a ChatGPT sign-in that Codex stored but couldn't check with chatgpt.com ("workspace routing discovery failed") is kept and explained, instead of leaving a signed-in folder behind on every try | Semantic Versioning: bug fixes are a patch version (as D73 / D98 / D112 / D114). Settings of 2.2.0 are read unchanged (no new or removed setting); going back to 2.2.0 brings back the folder left per try and Codex's bare message. No packaging input changed, so no local installer build (as D100 / D112 / D116) |
 | D114 | **Version 2.1.2** for D113: adding a ChatGPT account works when Windows has reserved Codex's sign-in port (a one-time code instead), and a failed sign-in no longer leaves an empty folder behind | Semantic Versioning: bug fixes are a patch version (as D73 / D98 / D112). Settings of 2.1.1 are read unchanged (no new or removed setting); going back to 2.1.1 brings back the failing ChatGPT sign-in on such computers. No packaging input changed, so no local installer build (as D100 / D112) |
+| D119 | **A group is a frame window behind the cards; the cards stay the windows they are (Phase 14).** `settings.groups` holds, per company (`claude`, `codex`), `null` (windows placed freely, as before) or `{ layout: 'vertical' \| 'horizontal', position, order }`. While a company is grouped and has a window with an account, `Groups` (groups.ts) keeps one more transparent, frameless window — the frame: background, header strip, the whole of it a drag region — sized around the company's cards (`groupPlan`, group-core.ts: header 28, padding 8, gap 8 CSS px × Size) and puts every card into its slot. The frame's `move` event re-places the cards, so dragging the frame moves the group; a card's fit (`host.fitted`) re-packs it; the frame keeps the edge nearest the screen border when its size changes (`resizedBounds`, as a card does), and its top-left corner until every card has its real size. The cards are raised above their frame without focus (`moveTop`) whenever the frame is shown, focused or made topmost and whenever the set of shown cards changes. `groups.sync()` runs with every tray update, so the frames follow every change of windows and settings; lock, always on top, Size, Opacity / hover and the virtual desktops are applied to the frame like to a card. Ungrouping destroys the frame and leaves the cards where they are | Owner (2026-12-22): all accounts of one company packed in one frame with its own background, moved as one, next to today's free placement. One window drawing several accounts would have meant a second renderer and a second life cycle for everything a window has per account (service, menu, close button, rebuild, watchdog, virtual desktops); a frame behind unchanged windows adds the feature without touching them, and ungrouping is just removing it. Parent / child windows would give the stacking order for free, but on Windows an owned window has no taskbar button and follows its owner's virtual desktop — what Phase 10 builds per-window desktops on. Snapping windows into a container that moves as one is how docking layouts and widget stacks commonly work |
+| D120 | **One group per company; a grouped window moves only between the group's slots.** A group always holds every window of its company (a window without an account is in none); a new account's window joins, a closed one leaves. Order: `groups[provider].order` (account keys), unknown windows last. A card dragged by the user and dropped (`moved` on Windows; on macOS / Linux, where no event says a drag ended, the 400 ms position-save debounce) goes to the index given by its centre along the packing direction among the other slots' centres (`dropIndex`) — wherever it was dropped, also far outside the frame — and all cards snap into their slots; the others move at the drop, not during the drag. A group has one set of virtual desktops, its first window's: `setDesktops` on a grouped window applies to all, and every tray update aligns a window that joined. *Move to display* / *Reset position* move a grouped window's whole group, and the tray menu's version treats each frame as one window. The menus offer *Group Claude windows* / *Group ChatGPT windows* for the companies that have a window: Stacked / Side by side / Off; the frame's own menu the same with *Ungroup* | Owner's words: "inside its own group it can be moved, but to fixed, tidy places at a fixed distance". A rule per company needs no group management UI (which windows, which group) — the app decides the details — and matches the request ("all AI accounts of one company"). A dragged window that could leave the group would need a rule for where a group ends; "it always stays" is predictable, and leaving is one click (*Ungroup*). A group on several desktop sets would leave holes in the frame on some desktops |
+| D121 | **A grouped card is placed with `setBounds` at its fitted size, never `setPosition`.** `Overlay.size` is the window's wanted size (content size × Size, `fittedSize`); `Overlay.moveTo(x, y)` sets position and that size together and does nothing when the position is right and the size within a pixel. The group's plan uses `Overlay.size`, not `getBounds()`; a frame whose size differs from the plan by one pixel counts as fitting | Measured on a 125 % display (2026-12-22): after three programmatic moves a 404-DIP-high card was 408 high. `setPosition` reads the size in rounded DIPs and writes the enclosing physical rectangle of it at the new (fractional) origin, which grows by a pixel when the origin doesn't fall on a physical pixel — and the next call reads the grown size. Nothing refits a window whose content didn't change, so the growth stayed and added up; a frame anchored to its right or bottom edge would have crept sideways the same way |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -760,6 +776,19 @@ Kept for the record in case Anthropic ever offers an official way.
     settings, both sign-in buttons through to the browser and the account landing in the same
     window, removing the last account, the *This is Claude Code's own folder* dialog. Mock
     screenshots and unit tests only (session 45).
+- **Groups (Phase 14):**
+  - While a card is dragged inside its group the other cards stay put; they move when it is dropped.
+  - macOS and Linux don't report the end of a drag: a dragged card snaps into its slot 400 ms after
+    it last moved (a pause in mid-drag snaps it too). Not tested there.
+  - Cards of different widths (a compact pill in a stacked group of expanded cards) are aligned
+    left; cards of different heights side by side are aligned at the top.
+  - With Opacity below 100 % the frame's background shows through the cards, so a grouped card
+    looks a little darker than a free one.
+  - A grouped window moved alone to another desktop in Task View is brought back to its group's
+    desktops (its first window's) at the next tray update.
+  - Not tested with a real mouse yet (owner's manual tests): dragging the frame and a card, a
+    restart with a saved group, the real app with real accounts, virtual desktops with a group.
+    Mock runs driven through the inspector, screenshots and unit tests only (session 59).
 
 ## Session log
 
@@ -1239,3 +1268,28 @@ entries go below and keep numbering on.
   Windows, Ubuntu and macOS builds and *Draft GitHub Release* passed; the draft had all 9 files.
   Publishing from here was refused by Claude Code's auto-mode check, so the owner publishes it by
   hand (the release skill's usual way).
+
+### 2026-12-22 — Session 59: Phase 14 — groups (every window of one company in one frame)
+
+- Owner: all accounts of one company packed into one group — under each other or horizontal — that
+  moves as one, in a frame with its own background; a widget moves inside its group only to fixed
+  places; today's free placement stays. Planned and built in this session (plan written straight
+  into [`archive/phases/phase-14-groups.md`](archive/phases/phase-14-groups.md)); D119–D121.
+- New: `group-core.ts` (plan, drop index, order, settings; 7 tests), `groups.ts` (the frame windows
+  and their sync with windows and settings), `group-preload.ts`, `group.html` / `group.css` /
+  `group.ts`; `settings.groups`; `Overlay.grouped` / `size` / `moveTo()` and the host hooks
+  `fitted` / `dropped`; menu *Group Claude windows* / *Group ChatGPT windows* and the frame's own
+  menu (`buildGroupMenu`); `placeOn()` in main.ts for *Move to display* / *Reset position*.
+- Dev: `--group=<vertical|horizontal>` for mock runs (mock runs without it never start grouped);
+  a screenshot run renders a group as one picture (`captureGroup`: the frame's and the cards'
+  captures laid over each other in a hidden page); `group-stacked`, `group-side-by-side`,
+  `group-light` in `npm run screenshot`; README image `overlay-group.png`.
+- Tested in mock runs through the main process's inspector (`--inspect`, a scratch script):
+  moving the frame, raising and focusing it, a drop past the other card, *Side by side* and
+  *Ungroup* from the frame's menu, with screen grabs of the real windows. Three bugs found there:
+  a new group's frame went above the screen's top edge (now kept on its display), a card shown
+  after the frame stayed under it (cards are raised whenever the set of shown ones changes), and
+  cards grew a pixel per programmatic move on the 125 % display (D121).
+- README (feature, *Groups* section, image), website (a *Groups* feature card; `site:shot` reviewed),
+  CLAUDE.md (architecture, flags), Electron book. `npm run check`: 276 / 276.
+- Not released. Owner's manual tests: see the phase file's checklist.

@@ -1,0 +1,75 @@
+/* A group's frame (Phase 14): the background behind every overlay window of one company, and the
+   header strip the whole group is dragged by. Loaded after styles.css, whose variables (dark / light
+   theme, the company's accent) and #app opacity rules (Opacity, opaque on hover) it uses. The window is
+   exactly the frame; main sizes it around the cards (group-core.ts → GROUP_METRICS: header 28 px,
+   padding 8 px — keep the header's height and the corner radius, card radius + padding, in step). */
+
+:root {
+  --group-top: rgba(58, 54, 51, 0.72);
+  --group-bottom: rgba(30, 28, 27, 0.72);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --group-top: rgba(226, 220, 213, 0.8);
+    --group-bottom: rgba(208, 201, 193, 0.8);
+  }
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+}
+
+#app.group-frame {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  border-radius: 26px;
+  background:
+    radial-gradient(320px 150px at 0% 0%, rgba(var(--brand-rgb), 0.3), transparent 72%),
+    linear-gradient(165deg, var(--group-top), var(--group-bottom));
+  border: 1px solid rgba(var(--brand-rgb), 0.34);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+  -webkit-app-region: drag;
+}
+
+.g-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 1px 6px 0 14px;
+}
+
+.g-mark {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--brand-text);
+}
+
+.g-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.g-count {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.g-head .icon-btn {
+  width: 22px;
+  height: 20px;
+  color: var(--muted);
+}

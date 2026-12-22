@@ -5,6 +5,7 @@ import { dirname } from 'node:path';
 import type { ClaudeSourceMode, CodexSourceMode } from '../shared/types';
 import { MAX_FOLDERS } from './claude-accounts';
 import { MAX_CODEX_HOMES, codexDirOf, codexKey, isCodexKey } from './codex-accounts';
+import { NO_GROUPS, sanitizeGroups, type GroupsSettings } from './group-core';
 import { NOTIFY_THRESHOLDS } from './notifications-core';
 import { DEFAULT_SHORTCUTS, isValidShortcut } from './shortcuts-core';
 import { sanitizeDesktopSet, type DesktopSet } from './virtual-desktops-core';
@@ -34,6 +35,11 @@ export interface Settings {
    * window, which the tray menu and --claude-config-dir switch. Always at least one.
    */
   windows: WindowSettings[];
+  /**
+   * Groups (Phase 14): per company, every window of it packed into one frame (stacked or side by
+   * side) that moves as one; null = its windows are placed freely, each on its own.
+   */
+  groups: GroupsSettings;
   /** Weekly meter ids (e.g. "weekly_all", "weekly_scoped:fable") hidden from the compact pill. */
   compactHidden: string[];
   /** Show whose usage it is (the account's e-mail) in both views. */
@@ -84,6 +90,7 @@ export const DEFAULT_WINDOW: Readonly<WindowSettings> = { account: null, positio
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   windows: [{ ...DEFAULT_WINDOW }],
+  groups: { ...NO_GROUPS },
   compactHidden: [],
   showAccount: true,
   alwaysOnTop: true,
@@ -187,6 +194,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   const codexHomes = sanitizeStringList(r.codexHomes, 1024, MAX_CODEX_HOMES).filter((dir) => !isCodexKey(dir));
   return {
     windows: sanitizeWindows(r, claudeCodeDirs, codexHomes),
+    groups: sanitizeGroups(r.groups),
     compactHidden: sanitizeStringList(r.compactHidden),
     showAccount: typeof r.showAccount === 'boolean' ? r.showAccount : DEFAULT_SETTINGS.showAccount,
     alwaysOnTop: typeof r.alwaysOnTop === 'boolean' ? r.alwaysOnTop : DEFAULT_SETTINGS.alwaysOnTop,

@@ -27,7 +27,7 @@ import { AUTO_ORDER, CODEX_AUTO_ORDER, UsageService } from './usage-service';
 import type { UsageSource } from './usage-source';
 import type { VirtualDesktops } from './virtual-desktops';
 import { desktopLogName, type DesktopSet } from './virtual-desktops-core';
-import { applyAlwaysOnTop, applyLocked, createOverlayWindow, ensureOnScreen, fitToContent, moveToDisplay, resetPosition } from './window';
+import { applyAlwaysOnTop, applyLocked, createOverlayWindow, ensureOnScreen, fitToContent, fittedSize, moveToDisplay, resetPosition } from './window';
 
 /** What a window needs from the rest of the app (main.ts). */
 export interface OverlayHost {
@@ -80,6 +80,10 @@ export interface OverlayHost {
   renewSignIn(overlay: Overlay, started: () => void): Promise<RenewalResult | null>;
   /** The renderer's first size report fitted (and showed) the window. */
   shownFirstTime(overlay: Overlay): void;
+  /** A grouped window (Phase 14) was fitted to its content: its group's frame and slots follow. */
+  fitted(overlay: Overlay): void;
+  /** The user dropped a grouped window after dragging it: it snaps into the slot it was dropped at. */
+  dropped(overlay: Overlay): void;
   /** The blank-overlay watchdog saw a rebuilt window go blank again: restart the app (D60). */
   blankAfterRebuild(): void;
 }
@@ -116,6 +120,11 @@ export class Overlay {
   readonly service: UsageService;
   /** `let`-like: rebuilt in place after the GPU process dies or the page went blank (recreateWindow). */
   win: BrowserWindow;
+  /**
+   * Packed into its company's group (Phase 14; groups.ts sets it): the group's frame decides where the
+   * window is — it only resizes itself, and a drag ends in one of the group's slots.
+   */
+  grouped = false;
 
   private readonly host: OverlayHost;
   private restoredPosition: boolean;
@@ -240,6 +249,39 @@ export class Overlay {
     const current = this.host.settings.get();
     if (this.account === null) return 'auto';
     return this.provider === 'codex' ? current.codexSource : current.source;
+  }
+
+  /** The renderer's first size report has come: the window has its real size. */
+  get fitted(): boolean {
+    return this.shown;
+  }
+
+  /** The size the window should have (DIPs): its content at the Size setting — what it has, until the renderer has reported. */
+  get size(): { width: number; height: number } {
+    if (!this.contentSize) {
+      const { width, height } = this.win.getBounds();
+      return { width, height };
+    }
+    const { scale } = this.host.settings.get();
+    return fittedSize(this.contentSize.width * scale, this.contentSize.height * scale);
+  }
+
+  /**
+   * Puts a grouped window into its slot (Phase 14), at its fitted size. Not `setPosition`: on a display
+   * scaled 125 % or 150 % that reads the size back in rounded DIPs and writes it again, and the window
+   * grows by a pixel with every move. A pixel of rounding against the wanted size is left alone.
+   */
+  moveTo(x: number, y: number): void {
+    if (this.win.isDestroyed()) return;
+    const { width, height } = this.size;
+    const now = this.win.getBounds();
+    if (now.x === x && now.y === y && Math.abs(now.width - width) <= 1 && Math.abs(now.height - height) <= 1) return;
+    this.win.setBounds({ x, y, width, height });
+  }
+
+  /** The user is dragging the window right now (Windows; elsewhere it can't be told). */
+  get isDragging(): boolean {
+    return this.dragging;
   }
 
   /** This window's own settings: position and view. */
@@ -593,7 +635,7 @@ export class Overlay {
       this.showWhenFitted = true; // the first fit shows it
       return;
     }
-    ensureOnScreen(this.win, this.host.otherBounds(this));
+    if (!this.grouped) ensureOnScreen(this.win, this.host.otherBounds(this)); // a group brings its windows back itself
     this.win.showInactive();
     this.placeOnDesktop(); // a hidden window has lost its desktop (Windows)
     applyAlwaysOnTop(this.win, this.host.settings.get().alwaysOnTop); // a fresh HWND_TOPMOST: above windows that came later
@@ -738,7 +780,9 @@ export class Overlay {
   private fit(keepNearestEdge: boolean): void {
     if (!this.contentSize || this.dragging) return;
     const { scale } = this.host.settings.get();
-    fitToContent(this.win, this.contentSize.width * scale, this.contentSize.height * scale, keepNearestEdge);
+    // In a group the window only changes its size: where it goes is the group's layout (Phase 14).
+    fitToContent(this.win, this.contentSize.width * scale, this.contentSize.height * scale, keepNearestEdge && !this.grouped);
+    if (this.grouped) this.host.fitted(this);
   }
 
   private showFirstTime(): void {
@@ -791,6 +835,9 @@ export class Overlay {
     });
     win.on('moved', () => {
       this.dragging = false;
+      // The end of a drag (Windows; on macOS this fires at every step, see below): a grouped window
+      // goes into the slot it was dropped at — before the fit, whose layout would put it back.
+      if (process.platform === 'win32') host.dropped(this);
       this.fit(true);
     });
     win.on('move', () => {
@@ -799,6 +846,9 @@ export class Overlay {
         if (win.isDestroyed() || this.disposed) return;
         const [x, y] = win.getPosition();
         if (x !== undefined && y !== undefined) this.updateView({ position: { x, y } });
+        // macOS and Linux don't say when a drag ends: a window that has stood still for a moment
+        // counts as dropped (a grouped one then snaps into its slot, Phase 14).
+        if (process.platform !== 'win32') host.dropped(this);
       }, 400);
     });
 

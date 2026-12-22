@@ -74,6 +74,7 @@ Mock scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `r
 `many-accounts` (six windows: the tray card's list scrolls; default screenshot runs render only its tray card)
 (defined in `src/main/mock.ts`). Mock runs never start Claude Code or Codex (sign-in, install, renewal only log).
 Extra flags: `--compact`, `--expanded`, `--theme=<system|dark|light>`, `--scale=<0.9|1|1.15|1.3|1.5>`,
+`--group=<vertical|horizontal>` (mock runs: every company's windows packed into a group, Phase 14; a screenshot shows a group as one picture),
 `--screenshot=<file>` (render, save PNG, quit; more windows → `<file>-2.png` …), `--tray-card` (with `--screenshot`: the tray card instead), `--keep-occlusion` (Windows: leave Chromium's window
 occlusion tracker on, to test the blank-overlay watchdog, D60). Mock runs use a separate userData dir and keep
 notification records and usage history in memory; screenshot runs never notify or grab shortcuts.
@@ -118,6 +119,8 @@ src/
     login-item-core.ts   Reconcile setting ↔ OS, Task Manager flag parsing, Linux .desktop entry  [pure]
     snapshot-cache.ts    last-usage.json — last good snapshot, shown as stale on startup
     window.ts            Frameless transparent always-on-top window, fit-to-content, multi-monitor, lock
+    groups.ts            Groups (Phase 14): a frame window behind every card of one company; keeps the cards in their slots and above the frame
+    group-core.ts        A group's settings, the frame's size and slots (stacked / side by side), where a dropped card goes [pure]
     window-core.ts       Where a resized window goes (edge anchoring, stays on its display); free spot for a new one; a popup at the cursor [pure]
     virtual-desktops-core.ts  Desktop list from the registry values, GUID bytes, saved set ↔ list, target desktop, adoption, checkbox menu entries (Phases 10, 11) [pure]
     virtual-desktops.ts  Windows: koffi → registry (read-only, plus a change watch) + IVirtualDesktopManager + user32 foreground; macOS / Linux: setVisibleOnAllWorkspaces
@@ -129,11 +132,13 @@ src/
     mock.ts              Fake data sources for dev and screenshots                                [pure]
     fixtures/            Real API responses used by tests
   preload/preload.ts     contextBridge → window.overlay (OverlayApi); picker-preload.ts → window.picker (DesktopPickerApi);
-                         tray-card-preload.ts → window.trayCard (TrayCardApi)
+                         tray-card-preload.ts → window.trayCard (TrayCardApi); group-preload.ts → window.groupFrame (GroupFrameApi)
   renderer/              Sandboxed UI: index.html, styles.css (dark + light theme vars), renderer.ts (DOM),
                          marks.ts (Claude's and OpenAI's marks before an e-mail, D97);
                          picker.html / picker.css / picker.ts — the desktop picker's page;
-                         tray-card.html / tray-card.css / tray-card.ts — the tray card's page (uses styles.css)
+                         tray-card.html / tray-card.css / tray-card.ts — the tray card's page (uses styles.css);
+                         group.html / group.css / group.ts — a group frame's page (uses styles.css; header height and
+                         padding = GROUP_METRICS in group-core.ts)
 scripts/                 build.mjs, test.mjs, start.mjs, screenshots.mjs, social-preview.mjs, make-icon.mjs,
                          site.mjs (website: build with release data, serve, images, captures),
                          release-check.mjs (release checks before tagging / CI / after publishing)
@@ -171,6 +176,10 @@ into it). Switching a window moves its credentials watch, cached snapshot, pace 
 notification records to that account (`userData/accounts/<key>/`) and discards a request still
 running for the old one. Look, lock, source, interval and notifications settings are global. Claude
 Desktop's samples count only for the shown account's org (D51).
+Groups (Phase 14, D119–D121): `settings.groups[provider]` (null = free placement) makes `Groups`
+keep a frame window behind that company's cards; `groups.sync()` runs in every `updateTray()`. A
+grouped `Overlay` (`grouped`) only resizes itself — `host.fitted` → the group's layout places it —
+and the end of its drag goes to `host.dropped` (the slot it was dropped at).
 A ChatGPT window (Phase 12, D89–D95) has an account key `codex:<CODEX_HOME>`; its
 service asks `codex` (the user's Codex binary, run hidden: `codex app-server` → `initialize` →
 `account/read` → `account/rateLimits/read`, then stdin closed) and falls back to `codex-logs` (the
@@ -299,6 +308,14 @@ the user's browser → `account/login/completed`.
   on another desktop. Windows knows only "one desktop" or "all": a window on several desktops (Phase
   11, D85) follows the user — a registry watch (`RegNotifyChangeKeyValue`, waited for with a koffi
   `.async` call) runs while such a window exists and moves it on every switch into its set.
+- Groups (Phase 14): never `setPosition` a window in a loop or on every layout — on a 125 % / 150 %
+  display the window grows by a pixel per call (D121); use `Overlay.moveTo()` / `setBounds` with the
+  wanted size, and treat a one-pixel size difference as rounding. Topmost windows keep the stacking
+  order they were last raised in: a card shown after its group's frame was created can lie under
+  it — `Groups.raise()` (`moveTop()`, only for shown windows: it also shows a hidden one). To test
+  main-process behaviour without a mouse, start a mock run with `--inspect=<port>` before the app
+  path and evaluate in the main process (`process.mainModule.require('electron')`); a window's
+  `emit('moved')` / `emit('focus')` runs the real handlers.
 - Native menus close on every click (Win32; Electron can't keep them open). Anything the user ticks
   several times in a row belongs in a window of its own, like the desktop picker (D86) — not in a
   menu, and not in a menu that reopens itself (the owner rejected that). The portable exe doesn't pass its stderr on: read a test run's inspector URL

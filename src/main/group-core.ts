@@ -1,0 +1,115 @@
+// Groups (Phase 14): every overlay window of one company — all Claude accounts, or all ChatGPT
+// accounts — packed into one frame, stacked or side by side at fixed gaps. The frame is a window of its
+// own behind the cards (groups.ts); this module is the math and the settings, without Electron.
+import type { GroupLayout, Provider } from '../shared/types';
+import type { Rect } from './window-core';
+
+/** One company's group: how its windows are packed, where the frame is, and the order of its windows. */
+export interface GroupSettings {
+  layout: GroupLayout;
+  /** The frame's top-left corner in screen DIPs; null = around its first window, where that one is. */
+  position: { x: number; y: number } | null;
+  /** Account keys in the order they are packed; windows it doesn't name come last. */
+  order: string[];
+}
+
+/** A group per company, or null while its windows are placed freely. */
+export type GroupsSettings = Record<Provider, GroupSettings | null>;
+
+export const GROUP_PROVIDERS: readonly Provider[] = ['claude', 'codex'];
+export const GROUP_LAYOUTS: readonly GroupLayout[] = ['vertical', 'horizontal'];
+export const NO_GROUPS: Readonly<GroupsSettings> = { claude: null, codex: null };
+
+/**
+ * The frame around the cards, in CSS pixels (× the Size setting = DIPs): the header strip with the
+ * company's name, the padding around the cards and the gap between them. group.css draws the header
+ * and the corner radius to match.
+ */
+export const GROUP_METRICS = { header: 28, padding: 8, gap: 8, minWidth: 150 } as const;
+
+const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function sanitizeGroup(v: unknown): GroupSettings | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const g = v as Record<string, unknown>;
+  if (!GROUP_LAYOUTS.includes(g.layout as GroupLayout)) return null;
+  const pos = g.position as Record<string, unknown> | null | undefined;
+  const order = Array.isArray(g.order) ? g.order.filter((key): key is string => typeof key === 'string' && key.length > 0 && key.length <= 1100) : [];
+  return {
+    layout: g.layout as GroupLayout,
+    position: pos && isFiniteNumber(pos.x) && isFiniteNumber(pos.y) ? { x: Math.round(pos.x), y: Math.round(pos.y) } : null,
+    order: [...new Set(order)].slice(0, 50),
+  };
+}
+
+export function sanitizeGroups(v: unknown): GroupsSettings {
+  const r = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
+  return { claude: sanitizeGroup(r.claude), codex: sanitizeGroup(r.codex) };
+}
+
+/** `keys` in the group's order; the ones `order` doesn't name keep their own order, at the end. */
+export function orderedKeys(keys: readonly string[], order: readonly string[]): string[] {
+  const rank = (key: string) => {
+    const index = order.indexOf(key);
+    return index < 0 ? order.length + keys.indexOf(key) : index;
+  };
+  return [...keys].sort((a, b) => rank(a) - rank(b));
+}
+
+/** `keys` with the one at `from` moved to position `to`. */
+export function movedKey(keys: readonly string[], from: number, to: number): string[] {
+  const next = [...keys];
+  const [key] = next.splice(from, 1);
+  if (key === undefined) return next;
+  next.splice(Math.max(0, Math.min(next.length, to)), 0, key);
+  return next;
+}
+
+export interface GroupPlan {
+  /** The frame's size (DIPs). */
+  width: number;
+  height: number;
+  /** Where each window goes, relative to the frame's top-left corner, in the order given. */
+  slots: Rect[];
+}
+
+/**
+ * Packs windows of `sizes` (DIPs, in the group's order) into a frame: one under another
+ * ('vertical') or side by side ('horizontal'), below the header, `gap` apart, `padding` from the
+ * frame's edge. `scale` is the Size setting.
+ */
+export function groupPlan(layout: GroupLayout, sizes: ReadonlyArray<{ width: number; height: number }>, scale: number): GroupPlan {
+  const header = Math.round(GROUP_METRICS.header * scale);
+  const padding = Math.round(GROUP_METRICS.padding * scale);
+  const gap = Math.round(GROUP_METRICS.gap * scale);
+  const slots: Rect[] = [];
+  let x = padding;
+  let y = header;
+  let across = 0;
+  for (const { width, height } of sizes) {
+    slots.push({ x, y, width, height });
+    if (layout === 'vertical') {
+      y += height + gap;
+      across = Math.max(across, width);
+    } else {
+      x += width + gap;
+      across = Math.max(across, height);
+    }
+  }
+  const some = sizes.length > 0;
+  const minWidth = Math.round(GROUP_METRICS.minWidth * scale);
+  return layout === 'vertical'
+    ? { width: Math.max(minWidth, across + 2 * padding), height: (some ? y - gap : header) + padding, slots }
+    : { width: Math.max(minWidth, (some ? x - gap : padding) + padding), height: header + across + padding, slots };
+}
+
+/**
+ * Where a window dropped at `dropped` goes in the group's order: the user dragged the window at index
+ * `from` out of its slot, and its centre along the packing direction decides between which of the
+ * others it lands — however far outside the frame it was dropped, it stays in the group.
+ */
+export function dropIndex(layout: GroupLayout, slots: readonly Rect[], from: number, dropped: Rect): number {
+  const centre = (r: Rect) => (layout === 'vertical' ? r.y + r.height / 2 : r.x + r.width / 2);
+  const at = centre(dropped);
+  return slots.filter((slot, i) => i !== from && centre(slot) < at).length;
+}

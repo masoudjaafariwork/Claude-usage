@@ -17,7 +17,7 @@ function intersect(a: Rectangle, b: Rectangle): { width: number; height: number 
 }
 
 /** True when enough of the window's top strip is on some display to grab and drag it. */
-function isReachable(bounds: Rectangle): boolean {
+export function isReachable(bounds: Rectangle): boolean {
   const topStrip = { x: bounds.x, y: bounds.y, width: bounds.width, height: 36 };
   return screen.getAllDisplays().some((d) => {
     const overlap = intersect(topStrip, d.workArea);
@@ -118,6 +118,15 @@ export function applyLocked(win: BrowserWindow, locked: boolean): void {
   else win.setIgnoreMouseEvents(false);
 }
 
+/** The window size (whole DIPs) for content of this size (CSS size × zoom factor). */
+export function fittedSize(contentWidth: number, contentHeight: number): { width: number; height: number } {
+  // Round up once; the tolerance keeps float noise (312.00003) from adding a whole empty DIP.
+  return {
+    width: Math.min(800, Math.max(80, Math.ceil(contentWidth - 0.01))),
+    height: Math.min(1200, Math.max(40, Math.ceil(contentHeight - 0.01))),
+  };
+}
+
 /**
  * Resizes the window to the renderer's content (in DIPs: CSS size × zoom factor). With `keepNearestEdge` the edge nearest to the screen
  * border stays put, so an overlay parked in a right/bottom corner grows and shrinks away from that
@@ -125,9 +134,7 @@ export function applyLocked(win: BrowserWindow, locked: boolean): void {
  * which was saved at the real size (anchoring there would shift the overlay on every start).
  */
 export function fitToContent(win: BrowserWindow, contentWidth: number, contentHeight: number, keepNearestEdge = true): void {
-  // Round up once; the tolerance keeps float noise (312.00003) from adding a whole empty DIP.
-  const width = Math.min(800, Math.max(80, Math.ceil(contentWidth - 0.01)));
-  const height = Math.min(1200, Math.max(40, Math.ceil(contentHeight - 0.01)));
+  const { width, height } = fittedSize(contentWidth, contentHeight);
   const current = win.getBounds();
   if (current.width === width && current.height === height) return;
 
