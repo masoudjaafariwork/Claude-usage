@@ -761,6 +761,44 @@ h3 {
 .dot-warn { background: var(--warn); }
 .dot-crit { background: var(--crit); }
 
+/* Groups: the two layouts next to each other, at the overlay's real size where there is room. */
+.group-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px;
+  align-items: center;
+  justify-content: center;
+}
+
+.group-shot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  margin: 0;
+}
+
+.group-shot img {
+  display: block;
+  filter: var(--shot-shadow);
+}
+
+.group-shot figcaption {
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.group-shot figcaption b {
+  color: var(--text);
+}
+
+.parts-row {
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 24px 32px;
+  margin-top: 56px;
+}
+
 /* Features */
 .features {
   display: grid;

@@ -1998,6 +1998,7 @@ async function captureGroup({ frame, members }: GroupShot): Promise<Electron.Nat
   const page = join(tmpdir(), `claude-usage-group-${process.pid}.html`);
   await writeFile(page, `<!doctype html><body style="margin:0;background:transparent;overflow:hidden">${images.join('')}</body>`);
   const win = new BrowserWindow({ ...origin, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, skipTaskbar: true });
+  win.setBounds(origin); // Windows cuts a new window to its display's size (a group at 2× can be wider), not a resized one
   try {
     await win.loadFile(page);
     win.showInactive();

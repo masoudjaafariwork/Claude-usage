@@ -1344,4 +1344,9 @@ entries go below and keep numbering on.
 - Still the owner's manual tests: dragging a card with the real mouse, the default's first start on
   real settings, a restart with a group, virtual desktops with a group, macOS / Linux.
 - CI for `v2.3.0` (run 51314284246): Windows, Ubuntu and macOS builds and *Draft GitHub Release*
-  passed. Not published yet.
+  passed. The owner published it on 2026-12-23; `release:check -- post 2.3.0` passed (9 files,
+  `latest*.yml`, website links).
+- Owner: the site didn't explain this important feature; every new feature needs an explanation and a
+  picture there. Added a *Groups* section with two renders (`group-side-by-side.png`,
+  `group-stacked.png`; `group` in `SITE_IMAGES`, `site:images -- <file>` renders single images), the
+  several-accounts FAQ answer mentions it; the rule is now in CLAUDE.md (Finish) and the release skill.

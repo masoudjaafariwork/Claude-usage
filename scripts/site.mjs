@@ -86,6 +86,9 @@ const SITE_IMAGES = [
   { file: 'pill-locked.png', scenario: 'locked', view: 'compact', theme: 'dark' },
   { file: 'card-chatgpt.png', scenario: 'chatgpt', view: 'expanded', theme: 'dark' },
   { file: 'pill-claude-chatgpt.png', scenario: 'claude-and-chatgpt', view: 'compact', theme: 'dark' },
+  // Groups (Phase 14): one picture per group, the frame with its windows on it.
+  { file: 'group-side-by-side.png', scenario: 'several-accounts', view: 'expanded', theme: 'dark', group: 'horizontal' },
+  { file: 'group-stacked.png', scenario: 'several-accounts', view: 'compact', theme: 'dark', group: 'vertical' },
 ];
 
 /** App icon sizes (scripts/make-icon.mjs): favicon, touch icon, and 2× logos for the page. */
@@ -130,7 +133,7 @@ if (process.versions.electron) {
 async function main(args) {
   const mode = args[0]?.startsWith('--') ? args[0] : '--build';
   if (!['--build', '--serve', '--images', '--shot'].includes(mode)) throw new Error(`Unknown option ${mode}`);
-  if (mode === '--images') return renderImages();
+  if (mode === '--images') return renderImages(args.slice(1));
 
   const values = await templateValues();
   build(values);
@@ -318,7 +321,10 @@ function startServer(port) {
 // ---------------------------------------------------------------------------------------------------------------
 // Images (overlay renders + icons)
 
-function renderImages() {
+/** `only`: file names to render (`--images group-stacked.png …`); none = every image and icon. */
+function renderImages(only) {
+  const unknown = only.filter((name) => !SITE_IMAGES.some(({ file }) => file === name));
+  if (unknown.length > 0) throw new Error(`Not in SITE_IMAGES: ${unknown.join(', ')}`);
   const bundle = spawnSync(process.execPath, [join(root, 'scripts/build.mjs')], { stdio: 'inherit' });
   if (bundle.status !== 0) process.exit(bundle.status ?? 1);
 
@@ -328,10 +334,12 @@ function renderImages() {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
 
-  for (const { file, scenario, view, theme, scale = 1 } of SITE_IMAGES) {
+  for (const { file, scenario, view, theme, scale = 1, group } of SITE_IMAGES) {
+    if (only.length > 0 && !only.includes(file)) continue;
     const target = join(imagesDir, file);
     rmSync(target, { force: true });
     const args = [root, `--mock=${scenario}`, `--${view}`, `--theme=${theme}`, `--scale=${scale}`];
+    if (group) args.push(`--group=${group}`);
     args.push('--force-device-scale-factor=2', `--screenshot=${target}`);
     const run = spawnSync(electronPath, args, { stdio: 'inherit', env, timeout: 30_000 });
     if (run.status !== 0 || !existsSync(target)) {
@@ -340,7 +348,7 @@ function renderImages() {
       process.exitCode = 1;
     }
   }
-  for (const { file, size } of ICONS) {
+  for (const { file, size } of only.length > 0 ? [] : ICONS) {
     const run = spawnSync(process.execPath, [join(root, 'scripts/make-icon.mjs'), join(imagesDir, file), String(size)], {
       stdio: 'inherit',
     });

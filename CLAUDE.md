@@ -24,8 +24,10 @@ the user's own Codex.
    `docs/images/social-preview.png` and tell the owner to upload it again (D58). **Website:** the
    site (`site/`) shows overlay renders too (`SITE_IMAGES` in `scripts/site.mjs`) — when they change,
    run `npm run site:images`, then `npm run site:shot` and look at the captures; a new or changed
-   feature also gets its line on the site (`site/index.html`), which must stay as true as the README
-   (D76). Then update `docs/PROGRESS.md` (status, session-log entry, new decisions as D-numbers,
+   feature is also shown on the site (`site/index.html`), which must stay as true as the README (D76):
+   **every new user-visible feature gets an explanation *and* a picture of it there** (an overlay
+   render added to `SITE_IMAGES`; a big feature a section of its own, like *Groups*), in the same
+   session it is built — a line in the feature list alone is not enough (owner, 2026-12-23). Then update `docs/PROGRESS.md` (status, session-log entry, new decisions as D-numbers,
    known issues), the phase file (tick Scope items, set Status, fill in **Result**; a phase that is
    now done: `git mv` its plan to `docs/archive/phases/` and point the PROGRESS / BACKLOG links
    there, D88) and the phase table in `docs/BACKLOG.md`, and update the **Electron book** (next section). Commit only when the
@@ -56,7 +58,7 @@ The book is local only: do **not** publish or republish it to claude.ai (owner's
 | `npm run social-preview` | Render the 1280×640 GitHub social preview to `docs/images/social-preview.png` (committed; uploaded by hand in the repo's Settings) |
 | `npm run site` | Build the website into `_site/` and serve it at `http://localhost:4173/Claude-usage/` (rebuilds on changes in `site/`) |
 | `npm run site:build` | Only build `_site/` (what `.github/workflows/pages.yml` deploys to GitHub Pages) |
-| `npm run site:images` | Re-render the site's overlay images (2× density) and icons into `site/images/` (committed) |
+| `npm run site:images [-- <file.png>…]` | Re-render the site's overlay images (2× density) and icons into `site/images/` (committed); with names only those images |
 | `npm run site:shot -- [outDir]` | Capture the built site at 1280 / 390 px dark and light, plus 1024 px dark (default `./screenshots/site-*.png`); fails on console errors or 4xx |
 | `npm run check` | Typecheck (main + renderer configs) and unit tests |
 | `npm run build` / `npm run watch` | esbuild bundle to `dist/` |
