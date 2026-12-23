@@ -1343,3 +1343,5 @@ entries go below and keep numbering on.
   publishes the draft by hand.
 - Still the owner's manual tests: dragging a card with the real mouse, the default's first start on
   real settings, a restart with a group, virtual desktops with a group, macOS / Linux.
+- CI for `v2.3.0` (run 51314284246): Windows, Ubuntu and macOS builds and *Draft GitHub Release*
+  passed. Not published yet.
