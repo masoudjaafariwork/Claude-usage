@@ -13,7 +13,7 @@ the user's own Codex.
    in `docs/phases/phase-N-*.md` (finished phases and older session logs: `docs/archive/`, D88).
    Don't re-decide what is recorded there without telling the user why.
 2. **Language:** talk to the user in **Persian (Farsi)**. Code, comments, commit messages and
-   everything in `docs/` stay in English. (Only exception: the Electron book below is Persian.)
+   everything in `docs/` stay in English. (Exceptions: the Electron book below and the website's Persian page, `scripts/site-fa.mjs`.)
 3. **Finish:** run `npm run check`; for UI changes also run `npm run screenshot` and *look* at the
    PNGs. **README images:** if the change alters anything the README screenshots show (card,
    compact pill, banners, colours, fonts, spacing, mock data of their scenarios — see
@@ -27,7 +27,8 @@ the user's own Codex.
    feature is also shown on the site (`site/index.html`), which must stay as true as the README (D76):
    **every new user-visible feature gets an explanation *and* a picture of it there** (an overlay
    render added to `SITE_IMAGES`; a big feature a section of its own, like *Groups*), in the same
-   session it is built — a line in the feature list alone is not enough (owner, 2026-12-23). Then update `docs/PROGRESS.md` (status, session-log entry, new decisions as D-numbers,
+   session it is built — a line in the feature list alone is not enough (owner, 2026-12-23). Every text changed or added in
+   `site/index.html` gets its Persian in `scripts/site-fa.mjs` too (D124; the build fails without it). Then update `docs/PROGRESS.md` (status, session-log entry, new decisions as D-numbers,
    known issues), the phase file (tick Scope items, set Status, fill in **Result**; a phase that is
    now done: `git mv` its plan to `docs/archive/phases/` and point the PROGRESS / BACKLOG links
    there, D88) and the phase table in `docs/BACKLOG.md`, and update the **Electron book** (next section). Commit only when the
@@ -59,7 +60,7 @@ The book is local only: do **not** publish or republish it to claude.ai (owner's
 | `npm run site` | Build the website into `_site/` and serve it at `http://localhost:4173/Claude-usage/` (rebuilds on changes in `site/`) |
 | `npm run site:build` | Only build `_site/` (what `.github/workflows/pages.yml` deploys to GitHub Pages) |
 | `npm run site:images [-- <file.png>…]` | Re-render the site's overlay images (2× density) and icons into `site/images/` (committed); with names only those images |
-| `npm run site:shot -- [outDir]` | Capture the built site at 1280 / 390 px dark and light, plus 1024 px dark (default `./screenshots/site-*.png`); fails on console errors or 4xx |
+| `npm run site:shot -- [outDir]` | Capture the built site at 1280 / 390 px dark and light, plus 1024 px dark, and the Persian page (`site-fa-*.png`: 1280 dark and light, 390 dark) (default `./screenshots/site-*.png`); fails on console errors or 4xx |
 | `npm run check` | Typecheck (main + renderer configs) and unit tests |
 | `npm run build` / `npm run watch` | esbuild bundle to `dist/` |
 | `npm run dist` / `dist:win` / `dist:mac` / `dist:linux` | Build + electron-builder installers into `release/` (never publishes) |
@@ -143,6 +144,7 @@ src/
                          padding = GROUP_METRICS in group-core.ts)
 scripts/                 build.mjs, test.mjs, start.mjs, screenshots.mjs, social-preview.mjs, make-icon.mjs,
                          site.mjs (website: build with release data, serve, images, captures),
+                         site-fa.mjs (the website's Persian texts: [English HTML, Persian HTML] pairs, D124),
                          release-check.mjs (release checks before tagging / CI / after publishing)
 .claude/skills/release/  The /release skill: the whole release procedure (D83)
 site/                    Website (GitHub Pages, Phase 9): index.html, 404.html, styles.css, app.js, sitemap.xml,
@@ -293,6 +295,11 @@ the user's browser → `account/login/completed`.
   dev, mock and screenshot runs. To test it locally, build two versions under another identity
   (own `appId` / `productName` / `extraMetadata`, `publish` = generic `http://127.0.0.1:<port>/`)
   and serve the newer one's output folder — never test on the owner's installed app.
+- Website in two languages (D124): `site/index.html` is the English source; `/fa/` is generated from it at
+  build time with the pairs in `scripts/site-fa.mjs` — never write a second HTML page. A pair whose English
+  is no longer on the page, or a text without a pair, fails the build (and the deploy). `<em>`, `<code>` and
+  `<kbd>` hold the app's own English labels and stay English. Use logical CSS properties (`inset-inline-*`,
+  `margin-inline-*`), not left / right. `npm run site` doesn't watch `site-fa.mjs`: restart it.
 - Website (Phase 9, D74–D77): the page makes no request to any other site (CSP in a meta tag, no
   inline script / style, no web fonts, no analytics) — keep it that way. Download links come from
   `releases/latest` at build time, so file names must keep matching `ASSETS` in `site.mjs` (D46

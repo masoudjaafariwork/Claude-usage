@@ -17,6 +17,7 @@ limits, banked resets — get a card of their own, read through your own Codex
 
 Windows · macOS · Linux — Electron + TypeScript. **Website:**
 [masoudjaafariwork.github.io/Claude-usage](https://masoudjaafariwork.github.io/Claude-usage/)
+([فارسی](https://masoudjaafariwork.github.io/Claude-usage/fa/))
 
 <p><img src="docs/images/social-preview.png" alt="Claude Usage overlay — a Claude card and a ChatGPT pill" width="800"></p>
 

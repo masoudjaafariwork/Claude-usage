@@ -6,11 +6,35 @@
 (() => {
   'use strict';
 
+  /** The page's own words, in its language (the Persian page is built from the English one, scripts/site.mjs). */
+  const TEXT =
+    document.documentElement.lang === 'fa'
+      ? {
+          windows: 'دانلود برای ویندوز',
+          mac: 'دانلود برای مک',
+          linux: 'دانلود برای لینوکس',
+          version: 'نسخهٔ ',
+          copy: 'کپی',
+          copyLabel: 'کپی کردن دستور',
+          copied: 'کپی شد',
+          copyFailed: 'Ctrl+C بزنید',
+        }
+      : {
+          windows: 'Download for Windows',
+          mac: 'Download for macOS',
+          linux: 'Download for Linux',
+          version: 'v',
+          copy: 'Copy',
+          copyLabel: 'Copy command',
+          copied: 'Copied',
+          copyFailed: 'Press Ctrl+C',
+        };
+
   /** OS → the download that suits most people on it, and the button text. */
   const PRIMARY = {
-    windows: { asset: 'winSetup', label: 'Download for Windows' },
-    mac: { asset: 'macArm', label: 'Download for macOS' },
-    linux: { asset: 'appImage', label: 'Download for Linux' },
+    windows: { asset: 'winSetup', label: TEXT.windows },
+    mac: { asset: 'macArm', label: TEXT.mac },
+    linux: { asset: 'appImage', label: TEXT.linux },
   };
 
   /** The visitor's desktop OS, or null on phones, tablets and anything unknown (they get the download section). */
@@ -35,7 +59,7 @@
 
     const size = (link.querySelector('.dl-size') || {}).textContent || '';
     for (const button of document.querySelectorAll('.js-download')) {
-      const meta = [`v${button.dataset.version}`, link.dataset.kind, size].filter(Boolean).join(' · ');
+      const meta = [`${TEXT.version}${button.dataset.version}`, link.dataset.kind, size && `\u2066${size}\u2069`].filter(Boolean).join(' · '); // isolated: "107 MB" keeps its order in Persian
       button.href = link.href;
       button.querySelector('.js-download-label').textContent = PRIMARY[os].label;
       button.querySelector('.js-download-meta').textContent = meta;
@@ -48,18 +72,18 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'copy';
-      button.textContent = 'Copy';
-      button.setAttribute('aria-label', 'Copy command');
+      button.textContent = TEXT.copy;
+      button.setAttribute('aria-label', TEXT.copyLabel);
       let timer;
       button.addEventListener('click', () => {
         navigator.clipboard.writeText(pre.querySelector('code').textContent.trim()).then(
           () => {
-            button.textContent = 'Copied';
+            button.textContent = TEXT.copied;
             clearTimeout(timer);
-            timer = setTimeout(() => (button.textContent = 'Copy'), 1600);
+            timer = setTimeout(() => (button.textContent = TEXT.copy), 1600);
           },
           () => {
-            button.textContent = 'Press Ctrl+C';
+            button.textContent = TEXT.copyFailed;
           },
         );
       });

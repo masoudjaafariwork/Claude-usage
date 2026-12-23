@@ -228,7 +228,8 @@ section[id] {
   align-items: center;
   gap: 12px;
   min-height: 48px;
-  padding: 10px 22px 10px 18px;
+  padding-block: 10px;
+  padding-inline: 18px 22px;
   border: 1px solid transparent;
   border-radius: 14px;
   font-weight: 600;
@@ -300,7 +301,7 @@ svg.gh {
   display: flex;
   flex-direction: column;
   line-height: 1.2;
-  text-align: left;
+  text-align: start;
 }
 
 .btn-text small {
@@ -348,7 +349,7 @@ svg.gh {
 .nav {
   display: flex;
   gap: 24px;
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .nav a {
@@ -365,6 +366,21 @@ svg.gh {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+/* The other language's page. */
+.lang {
+  padding: 6px 10px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 14.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.lang:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .icon-link {
@@ -427,6 +443,23 @@ h1 {
   color: var(--brand-text);
 }
 
+/* A product's name with its mark in front of it (the marks are drawn once, in .works-with). */
+.named {
+  white-space: nowrap;
+}
+
+.mark {
+  width: 0.78em;
+  height: 0.78em;
+  margin-inline-end: 0.16em;
+  vertical-align: -0.05em;
+  fill: currentColor;
+}
+
+.mark-claude {
+  color: #d97757;
+}
+
 .lead {
   max-width: 34em;
   margin: 24px 0 0;
@@ -456,7 +489,8 @@ h1 {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  padding: 7px 15px 7px 9px;
+  padding-block: 7px;
+  padding-inline: 9px 15px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
   background: var(--surface);
@@ -712,8 +746,8 @@ h3 {
 }
 
 .parts li {
-  padding-left: 18px;
-  border-left: 2px solid var(--brand-line);
+  padding-inline-start: 18px;
+  border-inline-start: 2px solid var(--brand-line);
   color: var(--muted);
 }
 
@@ -890,7 +924,7 @@ h3 {
 
 .checks li {
   position: relative;
-  padding-left: 34px;
+  padding-inline-start: 34px;
   color: var(--muted);
 }
 
@@ -898,7 +932,7 @@ h3 {
   content: '';
   position: absolute;
   top: 3px;
-  left: 0;
+  inset-inline-start: 0;
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -909,7 +943,7 @@ h3 {
   content: '';
   position: absolute;
   top: 9px;
-  left: 6px;
+  inset-inline-start: 6px;
   width: 10px;
   height: 6px;
   border-bottom: 2px solid var(--ok-text);
@@ -1144,7 +1178,7 @@ h3 {
 
 .plain li {
   position: relative;
-  padding-left: 18px;
+  padding-inline-start: 18px;
   color: var(--muted);
 }
 
@@ -1152,7 +1186,7 @@ h3 {
   content: '';
   position: absolute;
   top: 0.68em;
-  left: 2px;
+  inset-inline-start: 2px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -1177,7 +1211,7 @@ h3 {
 .keys td {
   padding: 10px 6px;
   border-bottom: 1px solid var(--border);
-  text-align: left;
+  text-align: start;
   vertical-align: middle;
 }
 
@@ -1251,7 +1285,7 @@ h3 {
 
 .yours {
   display: none;
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 2px 10px;
   border-radius: 999px;
   background: var(--brand-soft);
@@ -1269,7 +1303,8 @@ h3 {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 13px 48px 13px 16px;
+  padding-block: 13px;
+  padding-inline: 16px 48px;
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   background: var(--solid);
@@ -1284,7 +1319,7 @@ h3 {
   content: '↓';
   position: absolute;
   top: 50%;
-  right: 14px;
+  inset-inline-end: 14px;
   display: grid;
   place-items: center;
   width: 24px;
@@ -1313,7 +1348,7 @@ h3 {
 
 .tag {
   display: inline-block;
-  margin-left: 6px;
+  margin-inline-start: 6px;
   padding: 0 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -1406,7 +1441,8 @@ h3 {
 
 .faq summary {
   position: relative;
-  padding: 20px 44px 20px 0;
+  padding-block: 20px;
+  padding-inline: 0 44px;
   font-size: 1.06rem;
   font-weight: 600;
   list-style: none;
@@ -1421,7 +1457,7 @@ h3 {
   content: '';
   position: absolute;
   top: 50%;
-  right: 8px;
+  inset-inline-end: 8px;
   width: 9px;
   height: 9px;
   margin-top: -7px;
@@ -1538,6 +1574,64 @@ h3 {
   color: var(--muted);
 }
 
+/* Persian page (fa/, right to left) ------------------------------------------------------------------------- */
+
+:root:lang(fa) {
+  --font: Vazirmatn, 'Segoe UI', -apple-system, BlinkMacSystemFont, 'SF Arabic', 'Noto Sans Arabic', 'Noto Naskh Arabic', Tahoma,
+    system-ui, sans-serif;
+  --display: var(--font);
+}
+
+:root:lang(fa) body {
+  line-height: 1.85;
+}
+
+/* Persian letters are joined: any letter spacing tears words apart. */
+:root:lang(fa) * {
+  letter-spacing: 0 !important;
+}
+
+:root:lang(fa) h1 {
+  font-size: clamp(2.1rem, 1.4rem + 2.7vw, 3.4rem);
+  line-height: 1.35;
+}
+
+:root:lang(fa) h2 {
+  line-height: 1.4;
+}
+
+:root:lang(fa) h3 {
+  line-height: 1.6;
+}
+
+/* English inside Persian text: the app's own labels (em), keys, commands, file names. */
+:root:lang(fa) :is(em, code, kbd, .combo, .cmd, .dl-file) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+:root:lang(fa) .step::before {
+  content: counter(step, persian);
+}
+
+/* No ligatures: "--no-sandbox" must show both dashes. */
+:is(code, .cmd, .dl-file) {
+  font-variant-ligatures: none;
+}
+
+:root:lang(fa) .dl-file {
+  text-align: right;
+}
+
+:root:lang(fa) .cmd {
+  text-align: left;
+}
+
+:root:lang(fa) .keys td {
+  direction: ltr;
+  text-align: right;
+}
+
 /* Responsive ------------------------------------------------------------------------------------------------ */
 
 @media (max-width: 980px) {
@@ -1581,7 +1675,7 @@ h3 {
   }
 
   .topbar-actions {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   .section {
@@ -1628,6 +1722,10 @@ h3 {
 }
 
 @media (max-width: 420px) {
+  .topbar .icon-link {
+    display: none;
+  }
+
   .btn {
     width: 100%;
   }

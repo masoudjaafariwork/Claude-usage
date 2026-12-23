@@ -90,7 +90,7 @@ everything written to the repo and the release notes is English.
    packaged app: it shares userData and the single-instance lock with the owner's installed copy
    (CLAUDE.md → Gotchas). dmg / AppImage / deb are only built by CI.
 4. Everything the release ships is documented: every new feature in the README and on the site
-   (`site/index.html`, D76) — on the site **explained and with a picture of it**, not only a line in
+   (`site/index.html`, D76, with its Persian in `scripts/site-fa.mjs`, D124) — on the site **explained and with a picture of it**, not only a line in
    the feature list (2.3.0 was published without one; the owner had to ask); if `src/renderer/` changed, `docs/images/` and `site/images/` were
    re-rendered after it (`git log -1 --format=%ci -- docs/images site/images` vs the renderer
    commits). A gap → fix it in a separate `docs:` commit **before** the release commit (the

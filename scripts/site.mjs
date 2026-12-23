@@ -5,6 +5,9 @@
 //   npm run site:images           → re-render site/images: overlay renders (mock data, 2× pixel density) and icons
 //   npm run site:shot [-- outDir] → build and capture the page at 1280 / 1024 / 390 px, dark and light (./screenshots)
 //
+// Languages (D124): site/index.html is the English page and the source of both; the Persian one (_site/fa/, right to
+// left) is made from it with the translations in scripts/site-fa.mjs. A text without a translation fails the build.
+//
 // Templates: in site/*.html, *.xml and *.txt every {{name}} is replaced — the latest published release (version,
 // date, and per file: url / name / size), the site URL and the build date. {{dims:images/x.png}} becomes that PNG's
 // width="…" height="…" in CSS pixels (every image in site/images is rendered at 2× density). An unknown name fails.
@@ -31,6 +34,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FA } from './site-fa.mjs';
 
 const REPO = 'masoudjaafariwork/Claude-usage';
 const SITE_URL = 'https://masoudjaafariwork.github.io/Claude-usage/';
@@ -106,7 +110,11 @@ const SHOTS = [
   { width: 1024, theme: 'dark' },
   { width: 390, theme: 'dark' },
   { width: 390, theme: 'light' },
+  { width: 1280, theme: 'dark', lang: 'fa' },
+  { width: 1280, theme: 'light', lang: 'fa' },
+  { width: 390, theme: 'dark', lang: 'fa' },
 ];
+const shotFile = ({ width, theme, lang }) => `site-${lang ? `${lang}-` : ''}${width}-${theme}.png`;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -161,6 +169,7 @@ async function templateValues() {
       version: release.tag_name.replace(/^v/, ''),
       releaseUrl: release.html_url,
       releaseDate: date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }),
+      releaseDateFa: persianDate(date),
       releaseDateISO: date.toISOString().slice(0, 10),
     });
   } else {
@@ -168,6 +177,7 @@ async function templateValues() {
       version: pkgVersion,
       releaseUrl: `https://github.com/${REPO}/releases/latest`,
       releaseDate: 'unknown date (local build without release data)',
+      releaseDateFa: 'در تاریخ نامعلوم',
       releaseDateISO: values.buildDate,
     });
   }
@@ -218,6 +228,11 @@ async function latestRelease() {
   }
 }
 
+/** "۲ دی ۱۴۰۵" */
+function persianDate(date) {
+  return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(date);
+}
+
 /** Bytes → "107 MB" (binary megabytes, as file managers show them). */
 function formatSize(bytes) {
   return `${Math.round(bytes / 1024 / 1024)} MB`;
@@ -232,9 +247,58 @@ function build(values) {
     if (TEMPLATED.has(extname(file))) writeFileSync(target, fill(readFileSync(file, 'utf8'), values, file));
     else copyFileSync(file, target);
   }
+  const index = join(srcDir, 'index.html');
+  mkdirSync(join(outDir, 'fa'), { recursive: true });
+  writeFileSync(join(outDir, 'fa/index.html'), fill(toPersian(readFileSync(index, 'utf8')), values, index));
   mkdirSync(join(outDir, 'images'), { recursive: true });
   copyFileSync(join(root, 'docs/images/social-preview.png'), join(outDir, 'images/social-preview.png'));
   console.log(`Site built in ${relative(root, outDir)}${sep}`);
+}
+
+/** The English page → the Persian one, one folder deeper. Throws when the page and scripts/site-fa.mjs don't match. */
+function toPersian(html) {
+  const problems = [];
+  // Longest first, so a short text never cuts into a longer one.
+  for (const [english, persian] of [...FA].sort((a, b) => b[0].length - a[0].length)) {
+    const pattern = new RegExp(english.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'g');
+    let found = false;
+    html = html.replace(pattern, () => {
+      found = true;
+      return persian;
+    });
+    if (!found) problems.push(`not in site/index.html any more: ${english}`);
+  }
+  const swaps = [
+    ['<html lang="en">', '<html lang="fa" dir="rtl">'],
+    ['rel="canonical" href="{{siteUrl}}"', 'rel="canonical" href="{{siteUrl}}fa/"'],
+    ['og:url" content="{{siteUrl}}"', 'og:url" content="{{siteUrl}}fa/"'],
+    ['og:locale" content="en_US"', 'og:locale" content="fa_IR"'],
+    ['"url": "{{siteUrl}}"', '"url": "{{siteUrl}}fa/"'],
+    ['<a class="lang" href="fa/" hreflang="fa" lang="fa">فارسی</a>', '<a class="lang" href="../" hreflang="en" lang="en">English</a>'],
+    ['href="styles.css"', 'href="../styles.css"'],
+    ['src="app.js"', 'src="../app.js"'],
+  ];
+  for (const [from, to] of swaps) {
+    if (html.split(from).length !== 2) problems.push(`expected once: ${from}`);
+    html = html.replace(from, () => to);
+  }
+  html = html.replace(/(src|srcset|href)="images\//g, '$1="../images/');
+
+  // What is still English? Names, and what the app or a system calls something (em, code, kbd), may be.
+  const names =
+    /\b(Claude|Usage|Code|ChatGPT|Codex|GitHub|AppImage|deb|Apple Silicon|Intel|api\.anthropic\.com|chatgpt\.com|github\.com|Masoud Jaafari|English|Win|x64|MB)\b/g;
+  const visible = html
+    .replace(/<!--[\s\S]*?-->|<script[\s\S]*?<\/script>|<(em|code|kbd)\b[\s\S]*?<\/\1>/g, '')
+    .replace(/\{\{[^}]*\}\}/g, '');
+  const texts = [
+    ...visible.replace(/<[^>]*>/g, '\n').split('\n'),
+    ...[...visible.matchAll(/\s(?:alt|aria-label|data-kind)="([^"]*)"/g)].map((m) => m[1]),
+  ];
+  for (const text of texts) {
+    if (!/[\u0600-\u06ff]/.test(text) && /[a-z]{2}/i.test(text.replace(/&\w+;/g, '').replace(names, ''))) problems.push(`not translated: ${text.trim()}`);
+  }
+  if (problems.length > 0) throw new Error(`Persian page (scripts/site-fa.mjs):\n  ${problems.join('\n  ')}`);
+  return html;
 }
 
 function fill(text, values, file) {
@@ -377,7 +441,7 @@ function shoot(shotDir) {
       server.close();
       rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       // Also check the files: Electron's exit code alone wasn't reliable after a failed load.
-      const stale = SHOTS.map(({ width, theme }) => join(shotDir, `site-${width}-${theme}.png`)).filter(
+      const stale = SHOTS.map((shot) => join(shotDir, shotFile(shot))).filter(
         (file) => (statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) < started,
       );
       for (const file of stale) console.error(`✗ ${relative(root, file)} wasn't written`);
@@ -417,10 +481,11 @@ async function capture(port, shotDir, work) {
     }
   });
   try {
-    for (const [index, { width, theme }] of SHOTS.entries()) {
+    for (const [index, shot] of SHOTS.entries()) {
+      const { width, theme, lang } = shot;
       nativeTheme.themeSource = theme;
       win.setContentSize(width, VIEW);
-      await win.loadURL(`http://127.0.0.1:${port}${BASE_PATH}?shot=${index}`);
+      await win.loadURL(`http://127.0.0.1:${port}${BASE_PATH}${lang ? `${lang}/` : ''}?shot=${index}`);
       // Lazy images off screen never load (their decode() never settles), so load them all first. The sticky top
       // bar goes static: the page is captured one window height at a time (one capture of the whole page fails
       // with UnknownVizError beyond the GPU's texture size) and the raw rows are joined.
@@ -448,7 +513,7 @@ async function capture(port, shotDir, work) {
         rows.push(slice.toBitmap());
         captured += take;
       }
-      const file = join(shotDir, `site-${width}-${theme}.png`);
+      const file = join(shotDir, shotFile(shot));
       writeFileSync(file, nativeImage.createFromBitmap(Buffer.concat(rows), { width, height }).toPNG());
       console.log(`${relative(root, file)} (${width}×${height})`);
     }
