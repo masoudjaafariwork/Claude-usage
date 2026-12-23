@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | ✅ Done (2026-12-22; groups by default since 2026-12-23, D122) — not released yet; real dragging (the frame, a window inside it), macOS / Linux: owner's manual tests |
+| **Status** | ✅ Done (2026-12-22; groups by default since 2026-12-23, D122) — released as 2.3.0; real dragging (the frame, a window inside it), macOS / Linux: owner's manual tests |
 | **Depends on** | Phase 7 (a window per account), Phase 12 (ChatGPT windows), Phases 10–11 (virtual desktops) |
 | **Size** | One Claude Code session |
 
