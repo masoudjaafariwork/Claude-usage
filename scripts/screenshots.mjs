@@ -41,10 +41,11 @@ const VARIANTS = [
   { name: 'first-run-light', scenario: 'first-run', flags: ['--theme=light'] },
   { name: 'normal-150', scenario: 'normal', flags: ['--scale=1.5'] },
   { name: 'forecast-90', scenario: 'forecast', flags: ['--scale=0.9'] },
-  // Groups (Phase 14): a group is one picture — its frame with its windows on it.
+  // Groups (Phase 14): a group is one picture — its frame with its windows on it. (Mock runs group
+  // only with --group; a company with one window has no frame.)
   { name: 'group-stacked', scenario: 'several-accounts', flags: ['--group=vertical'] },
   { name: 'group-side-by-side', scenario: 'several-accounts', flags: ['--group=horizontal'] },
-  { name: 'group-light', scenario: 'claude-and-chatgpt', flags: ['--group=vertical', '--theme=light'] },
+  { name: 'group-light', scenario: 'several-accounts', flags: ['--group=vertical', '--theme=light'] },
 ];
 
 /** Scenarios whose tray card is rendered too (<name>-tray.png) when no scenarios are named. */

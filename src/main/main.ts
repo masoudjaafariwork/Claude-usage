@@ -102,7 +102,7 @@ import { AttemptBudget, describeProcessGone, isCleanExit, relaunchOptions } from
 import { RotatingLog, describeError } from './log';
 import { createLoginItem } from './login-item';
 import { reconcileLoginItem } from './login-item-core';
-import { GROUP_LAYOUTS, GROUP_PROVIDERS, NO_GROUPS } from './group-core';
+import { GROUP_LAYOUTS, GROUP_MIN_WINDOWS, GROUP_PROVIDERS, groupsOf } from './group-core';
 import { Groups } from './groups';
 import { buildGroupMenu, buildMenu, type MenuActions } from './menu';
 import { MOCK_SCENARIOS, createMockSource, isMockScenario, type MockScenario, type MockSetup } from './mock';
@@ -283,10 +283,9 @@ function start(): void {
       source: mock.mode,
       codexSource: mock.codexMode,
       locked: mock.locked,
-      // Groups only with --group (a group made in an earlier mock run doesn't carry over either).
-      groups: cli.group
-        ? { claude: { layout: cli.group, position: null, order: [] }, codex: { layout: cli.group, position: null, order: [] } }
-        : { ...NO_GROUPS },
+      // Groups only with --group, unlike the real app, where they are the default: a scenario's
+      // windows are rendered one by one (a group made in an earlier mock run doesn't carry over either).
+      groups: groupsOf(cli.group),
       claudeCodeDirs: folders.filter((folder) => !isCodexKey(folder.dir)).map((folder) => folder.dir),
       codexHomes: folders.flatMap((folder) => {
         const dir = isCodexKey(folder.dir) ? codexDirOf(folder.dir) : null;
@@ -425,8 +424,8 @@ function start(): void {
     desktops,
     overlays: () => overlays,
     showMenu: (provider, win) => {
-      const layout = settings.get().groups[provider]?.layout;
-      if (layout) buildGroupMenu(layout, (next) => actions.setGroup(provider, next)).popup({ window: win });
+      const group = settings.get().groups[provider];
+      if (group.on) buildGroupMenu(group.layout, (next) => actions.setGroup(provider, next)).popup({ window: win });
     },
     isQuitting: () => quitting,
   });
@@ -539,9 +538,11 @@ function start(): void {
     setGroup: (provider, layout) => {
       const current = settings.get().groups;
       const before = current[provider];
-      if ((before?.layout ?? null) === layout) return;
-      // A new group goes around its first window, where that one is; ungrouping leaves every window where it is.
-      settings.update({ groups: { ...current, [provider]: layout === null ? null : { position: null, order: [], ...before, layout } } });
+      if ((before.on ? before.layout : null) === layout) return;
+      // A group turned on goes around its first window, where that one is; another layout keeps the
+      // frame's place; ungrouping leaves every window where it is.
+      const next = layout === null ? { ...before, on: false, position: null } : { ...before, on: true, layout, position: before.on ? before.position : null };
+      settings.update({ groups: { ...current, [provider]: next } });
       log.info(`Group ${provider === 'codex' ? 'ChatGPT' : 'Claude'} windows → ${layout ?? 'off'}`);
       showAll();
       broadcast();
@@ -767,10 +768,12 @@ function start(): void {
         notificationsSupported: notices.supported,
         update: mockUpdate ?? updater.menuItem,
         desktops: { title: desktopMenuTitle(process.platform), picker: desktopSupport === 'list', groups: desktopGroups },
-        groups: GROUP_PROVIDERS.filter((provider) => overlays.some((o) => o.account !== null && o.provider === provider)).map((provider) => ({
+        groups: GROUP_PROVIDERS.filter(
+          (provider) => overlays.filter((o) => o.account !== null && o.provider === provider).length >= GROUP_MIN_WINDOWS,
+        ).map((provider) => ({
           provider,
           name: provider === 'codex' ? 'ChatGPT' : 'Claude',
-          layout: current.groups[provider]?.layout ?? null,
+          layout: current.groups[provider].on ? current.groups[provider].layout : null,
         })),
       },
       {

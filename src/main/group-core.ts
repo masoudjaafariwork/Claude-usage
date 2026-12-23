@@ -4,8 +4,11 @@
 import type { GroupLayout, Provider } from '../shared/types';
 import type { Rect } from './window-core';
 
-/** One company's group: how its windows are packed, where the frame is, and the order of its windows. */
+/** One company's group: whether its windows are packed, how, where the frame is, and the order of its windows. */
 export interface GroupSettings {
+  /** Packed into one frame — the default (D122); false = every window is placed freely, on its own. */
+  on: boolean;
+  /** How they are packed; kept while the group is off, for the next time it is turned on. */
   layout: GroupLayout;
   /** The frame's top-left corner in screen DIPs; null = around its first window, where that one is. */
   position: { x: number; y: number } | null;
@@ -13,12 +16,22 @@ export interface GroupSettings {
   order: string[];
 }
 
-/** A group per company, or null while its windows are placed freely. */
-export type GroupsSettings = Record<Provider, GroupSettings | null>;
+/** Every company's group. */
+export type GroupsSettings = Record<Provider, GroupSettings>;
 
 export const GROUP_PROVIDERS: readonly Provider[] = ['claude', 'codex'];
 export const GROUP_LAYOUTS: readonly GroupLayout[] = ['vertical', 'horizontal'];
-export const NO_GROUPS: Readonly<GroupsSettings> = { claude: null, codex: null };
+/** A group is two windows or more: one window alone gets no frame and is placed freely (D122). */
+export const GROUP_MIN_WINDOWS = 2;
+
+/** Every company's windows packed as `layout`, or — null — placed freely. */
+export function groupsOf(layout: GroupLayout | null): GroupsSettings {
+  const group = (): GroupSettings => ({ on: layout !== null, layout: layout ?? 'vertical', position: null, order: [] });
+  return { claude: group(), codex: group() };
+}
+
+/** What a new installation starts with, and an update from a version without groups: grouped, stacked (D122). */
+export const defaultGroups = (): GroupsSettings => groupsOf('vertical');
 
 /**
  * The frame around the cards, in CSS pixels (× the Size setting = DIPs): the header strip with the
@@ -29,14 +42,18 @@ export const GROUP_METRICS = { header: 28, padding: 8, gap: 8, minWidth: 150 } a
 
 const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-function sanitizeGroup(v: unknown): GroupSettings | null {
-  if (typeof v !== 'object' || v === null) return null;
-  const g = v as Record<string, unknown>;
-  if (!GROUP_LAYOUTS.includes(g.layout as GroupLayout)) return null;
-  const pos = g.position as Record<string, unknown> | null | undefined;
+/**
+ * A missing or unreadable entry is the default — on, stacked: only `on: false` turns a group off. (A
+ * settings file without groups is from a version before them; a `null` is what the unreleased build
+ * of 2026-12-22 wrote for "not grouped", when that was the default.)
+ */
+function sanitizeGroup(v: unknown): GroupSettings {
+  const g = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
+  const pos = (typeof g.position === 'object' ? g.position : null) as Record<string, unknown> | null;
   const order = Array.isArray(g.order) ? g.order.filter((key): key is string => typeof key === 'string' && key.length > 0 && key.length <= 1100) : [];
   return {
-    layout: g.layout as GroupLayout,
+    on: g.on !== false,
+    layout: GROUP_LAYOUTS.find((layout) => layout === g.layout) ?? 'vertical',
     position: pos && isFiniteNumber(pos.x) && isFiniteNumber(pos.y) ? { x: Math.round(pos.x), y: Math.round(pos.y) } : null,
     order: [...new Set(order)].slice(0, 50),
   };

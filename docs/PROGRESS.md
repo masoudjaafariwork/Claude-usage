@@ -27,8 +27,10 @@ planned and running phases in [`phases/`](phases/), finished ones in
 
 ## What works today (Phases 1–12, 14)
 
-- **Groups (Phase 14):** menu → *Group Claude windows* / *Group ChatGPT windows* → *Stacked, one
-  under another* or *Side by side* packs every window of that company into one frame — a window of
+- **Groups (Phase 14):** two or more windows of one company are packed into one frame — the default,
+  stacked (D122); menu → *Group Claude windows* / *Group ChatGPT windows* (shown for a company with
+  two windows or more) → *Stacked, one under another* / *Side by side* / *Off — place each window
+  freely*. The frame is a window of
   the app's own behind the cards, with a tinted background and a header ("Claude · 2 accounts", ⋯).
   The cards sit in it at fixed slots, 8 px apart (× Size). Dragging the frame moves all of them;
   a card dragged inside its group goes into the slot it is dropped at and can't leave the group; a
@@ -36,8 +38,8 @@ planned and running phases in [`phases/`](phases/), finished ones in
   frame's menu (⋯, right-click) switches the layout and has *Ungroup*; *Off — place each window
   freely* leaves every window where it is, free as before. Lock, always on top, Size, Opacity (with
   opaque on hover), show / hide, *Move to display*, *Reset position* and virtual desktops (one set
-  per group) apply to the frame with its windows. Mock runs: `--group=<vertical|horizontal>`;
-  screenshots show a group as one picture (D119–D121).
+  per group) apply to the frame with its windows. Mock runs group only with
+  `--group=<vertical|horizontal>`; screenshots show a group as one picture (D119–D122).
 - **Accounts of the app's own, no default account (D104):** every account is a folder the app
   signs in (or one the user adds): Claude Code's `~/.claude` and Codex's `~/.codex` — the computer's
   own sign-in, used by terminals and editors — are never read, never listed and refused in *Add
@@ -323,6 +325,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D114 | **Version 2.1.2** for D113: adding a ChatGPT account works when Windows has reserved Codex's sign-in port (a one-time code instead), and a failed sign-in no longer leaves an empty folder behind | Semantic Versioning: bug fixes are a patch version (as D73 / D98 / D112). Settings of 2.1.1 are read unchanged (no new or removed setting); going back to 2.1.1 brings back the failing ChatGPT sign-in on such computers. No packaging input changed, so no local installer build (as D100 / D112) |
 | D119 | **A group is a frame window behind the cards; the cards stay the windows they are (Phase 14).** `settings.groups` holds, per company (`claude`, `codex`), `null` (windows placed freely, as before) or `{ layout: 'vertical' \| 'horizontal', position, order }`. While a company is grouped and has a window with an account, `Groups` (groups.ts) keeps one more transparent, frameless window — the frame: background, header strip, the whole of it a drag region — sized around the company's cards (`groupPlan`, group-core.ts: header 28, padding 8, gap 8 CSS px × Size) and puts every card into its slot. The frame's `move` event re-places the cards, so dragging the frame moves the group; a card's fit (`host.fitted`) re-packs it; the frame keeps the edge nearest the screen border when its size changes (`resizedBounds`, as a card does), and its top-left corner until every card has its real size. The cards are raised above their frame without focus (`moveTop`) whenever the frame is shown, focused or made topmost and whenever the set of shown cards changes. `groups.sync()` runs with every tray update, so the frames follow every change of windows and settings; lock, always on top, Size, Opacity / hover and the virtual desktops are applied to the frame like to a card. Ungrouping destroys the frame and leaves the cards where they are | Owner (2026-12-22): all accounts of one company packed in one frame with its own background, moved as one, next to today's free placement. One window drawing several accounts would have meant a second renderer and a second life cycle for everything a window has per account (service, menu, close button, rebuild, watchdog, virtual desktops); a frame behind unchanged windows adds the feature without touching them, and ungrouping is just removing it. Parent / child windows would give the stacking order for free, but on Windows an owned window has no taskbar button and follows its owner's virtual desktop — what Phase 10 builds per-window desktops on. Snapping windows into a container that moves as one is how docking layouts and widget stacks commonly work |
 | D120 | **One group per company; a grouped window moves only between the group's slots.** A group always holds every window of its company (a window without an account is in none); a new account's window joins, a closed one leaves. Order: `groups[provider].order` (account keys), unknown windows last. A card dragged by the user and dropped (`moved` on Windows; on macOS / Linux, where no event says a drag ended, the 400 ms position-save debounce) goes to the index given by its centre along the packing direction among the other slots' centres (`dropIndex`) — wherever it was dropped, also far outside the frame — and all cards snap into their slots; the others move at the drop, not during the drag. A group has one set of virtual desktops, its first window's: `setDesktops` on a grouped window applies to all, and every tray update aligns a window that joined. *Move to display* / *Reset position* move a grouped window's whole group, and the tray menu's version treats each frame as one window. The menus offer *Group Claude windows* / *Group ChatGPT windows* for the companies that have a window: Stacked / Side by side / Off; the frame's own menu the same with *Ungroup* | Owner's words: "inside its own group it can be moved, but to fixed, tidy places at a fixed distance". A rule per company needs no group management UI (which windows, which group) — the app decides the details — and matches the request ("all AI accounts of one company"). A dragged window that could leave the group would need a rule for where a group ends; "it always stays" is predictable, and leaving is one click (*Ungroup*). A group on several desktop sets would leave holes in the frame on some desktops |
+| D122 | **Groups are the default, from two windows on; a group's setting is `{ on, layout, position, order }`.** Replaces D119's `null` for "placed freely": every company always has an entry, `on: true` and `layout: 'vertical'` unless the file says otherwise — a file without `groups` (every released version up to 2.2.1), an unreadable entry and the `null` the unreleased build of 2026-12-22 wrote all become the default, and only `on: false` (*Off — place each window freely* / *Ungroup*) turns a group off; the layout is kept while it is off. A company with one window has no group: `Groups.members()` is empty below `GROUP_MIN_WINDOWS` (2), so no frame, the window is free, and the menus offer *Group … windows* only for a company with two windows or more. A frame that goes away (off, or one window left) clears the saved position, so the next group forms around its first window, where that one is by then. Mock runs still group only with `--group=` (scenarios render their windows one by one). The group menu's three choices are one radio group, without a separator | Owner (2026-12-23, after trying the build): "I want grouping to be the default". With `null` = off, the default could not be told from a choice: the settings file is always written whole, so the unreleased build had already stored `null` for the owner. An explicit `on` makes "never chosen" (missing → default) and "turned off" different, and keeps the layout for turning it on again. A frame around a single window would change the look of the app for everyone with one account — most users, and every README image — for nothing to pack; grouping needs at least two things. Consequence for an update from 2.2.1 with several windows of one company: at the first start they are packed around the first of them and their free positions are overwritten; *Off* leaves them where they are then. The radio fix: Electron treats radio items on either side of a separator as two groups and shows a group's first item as checked when none is, so with the group off *Stacked* and *Off* were both shown as chosen (owner's screenshot) |
 | D121 | **A grouped card is placed with `setBounds` at its fitted size, never `setPosition`.** `Overlay.size` is the window's wanted size (content size × Size, `fittedSize`); `Overlay.moveTo(x, y)` sets position and that size together and does nothing when the position is right and the size within a pixel. The group's plan uses `Overlay.size`, not `getBounds()`; a frame whose size differs from the plan by one pixel counts as fitting | Measured on a 125 % display (2026-12-22): after three programmatic moves a 404-DIP-high card was 408 high. `setPosition` reads the size in rounded DIPs and writes the enclosing physical rectangle of it at the new (fractional) origin, which grows by a pixel when the origin doesn't fall on a physical pixel — and the next call reads the grown size. Nothing refits a window whose content didn't change, so the growth stayed and added up; a frame anchored to its right or bottom edge would have crept sideways the same way |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
@@ -786,9 +789,17 @@ Kept for the record in case Anthropic ever offers an official way.
     looks a little darker than a free one.
   - A grouped window moved alone to another desktop in Task View is brought back to its group's
     desktops (its first window's) at the next tray update.
-  - Not tested with a real mouse yet (owner's manual tests): dragging the frame and a card, a
-    restart with a saved group, the real app with real accounts, virtual desktops with a group.
-    Mock runs driven through the inspector, screenshots and unit tests only (session 59).
+  - A group is never wrapped: stacked windows that are together higher than the display (three
+    expanded cards on a 1080-pixel-high one), or side by side wider than it, reach past its edge —
+    the other layout, compact windows or *Off* are the ways out. Since groups are the default
+    (D122) an update can start like that; wrapping into a second column / row is not built.
+  - An update from a version without groups packs several windows of one company at its first
+    start: their free positions are overwritten (D122).
+  - Owner's manual tests still open: dragging a card inside its group with the real mouse, a restart
+    with a saved group, the first start of the default on real settings, virtual desktops with a
+    group. The owner grouped the real ChatGPT windows on 2026-12-23 (side by side, then stacked;
+    nothing in the log but the two choices). Otherwise mock runs driven through the inspector,
+    screenshots and unit tests only (sessions 59, 60).
 
 ## Session log
 
@@ -1293,3 +1304,27 @@ entries go below and keep numbering on.
 - README (feature, *Groups* section, image), website (a *Groups* feature card; `site:shot` reviewed),
   CLAUDE.md (architecture, flags), Electron book. `npm run check`: 276 / 276.
 - Not released. Owner's manual tests: see the phase file's checklist.
+
+### 2026-12-23 — Session 60: groups by default, and the group menu's radio buttons
+
+- Owner, after `npm start` on the Phase 14 build: "I saw no change — I want grouping to be the
+  default", and a screenshot of *Group Claude windows* showing *Stacked* and *Off* both checked.
+- D122: every company's windows are grouped (stacked) unless turned off, from two windows on.
+  `GroupSettings` got `on`; `settings.groups[provider]` is never `null` any more (`groupsOf()`,
+  `defaultGroups()`, `GROUP_MIN_WINDOWS` in group-core.ts); a missing / unreadable / `null` entry is
+  the default, so the owner's settings (written by yesterday's build: `claude: null`, `codex` a
+  group without `on`) come out as wanted. One window of a company: no frame, no menu entry. A frame
+  that goes away clears its saved position.
+- The radio bug: the separator before *Off* split the three choices into two radio groups, and
+  Electron checks a group's first item when none is checked. Separator removed (main menu and the
+  frame's menu).
+- Mock runs keep grouping only with `--group=`; the `group-light` screenshot variant now uses
+  `several-accounts` (a company with one window has no frame).
+- Tested in mock runs through the inspector (scratch script): the menu's checked items in all three
+  states (exactly one each time) and in the frame's menu; *Off* → no frame, windows stay; *Side by
+  side* → frame again; closing one of two windows → no frame, no *Group* entry; `claude-and-chatgpt`
+  with `--group` → no frame. `npm run screenshot` (all scenarios) reviewed.
+- README (*Groups* feature and section, a window per account), website (*Groups* card), CLAUDE.md
+  (flag, data flow, radio / separator gotcha), Electron book. `npm run check`: 277 / 277.
+- Not released. Not tested: the first start of the default on the owner's real settings (the owner's
+  own app was running; it was not touched).

@@ -1,5 +1,6 @@
 // Groups (Phase 14): every overlay window of one company packed into one frame. A group is a setting
-// per company (menu → Group Claude windows / Group ChatGPT windows): while it is on, a frame window of
+// per company (menu → Group Claude windows / Group ChatGPT windows), on by default (D122): while it is
+// on and the company has two windows or more, a frame window of
 // the app's own lies behind that company's cards — a background and a header strip — and the cards sit
 // in it at fixed slots, one under another or side by side (group-core.ts). Dragging the frame moves
 // every card along; a card dragged inside its group snaps into the slot it was dropped at (the others
@@ -8,7 +9,7 @@
 import { BrowserWindow, ipcMain, screen, type Display, type Rectangle } from 'electron';
 import { join } from 'node:path';
 import type { GroupFrameState, Provider } from '../shared/types';
-import { GROUP_METRICS, GROUP_PROVIDERS, dropIndex, groupPlan, movedKey, orderedKeys, type GroupSettings } from './group-core';
+import { GROUP_METRICS, GROUP_MIN_WINDOWS, GROUP_PROVIDERS, dropIndex, groupPlan, movedKey, orderedKeys, type GroupSettings } from './group-core';
 import { HoverWatch } from './hover';
 import type { RotatingLog } from './log';
 import type { Overlay } from './overlay';
@@ -63,26 +64,32 @@ export class Groups {
     });
   }
 
+  /** A company's group while it is on; null while its windows are placed freely. */
   private group(provider: Provider): GroupSettings | null {
-    return this.host.settings.get().groups[provider];
+    const group = this.host.settings.get().groups[provider];
+    return group.on ? group : null;
   }
 
   private update(provider: Provider, patch: Partial<GroupSettings>): void {
     const { groups } = this.host.settings.get();
-    const group = groups[provider];
-    if (group) this.host.settings.update({ groups: { ...groups, [provider]: { ...group, ...patch } } });
+    this.host.settings.update({ groups: { ...groups, [provider]: { ...groups[provider], ...patch } } });
   }
 
-  /** The windows packed in a company's group, in the group's order; none while it isn't grouped. A window without an account is never in one. */
+  /**
+   * The windows packed in a company's group, in the group's order; none while it isn't grouped — the
+   * group is off, or the company has one window only (nothing to pack: no frame, D122). A window
+   * without an account is never in one.
+   */
   members(provider: Provider): Overlay[] {
     const group = this.group(provider);
     if (!group) return [];
     const windows = this.host.overlays().filter((o) => o.account !== null && o.provider === provider && !o.win.isDestroyed());
+    if (windows.length < GROUP_MIN_WINDOWS) return [];
     const keys = orderedKeys(windows.map((o) => o.account ?? ''), group.order);
     return keys.flatMap((key) => windows.find((o) => o.account === key) ?? []);
   }
 
-  /** A company's frame window, while it is grouped and has a window. */
+  /** A company's frame window, while it is grouped and has two windows or more. */
   frame(provider: Provider): BrowserWindow | null {
     const win = this.frames.get(provider)?.win;
     return win && !win.isDestroyed() ? win : null;
@@ -95,8 +102,9 @@ export class Groups {
 
   /**
    * Brings the frames in line with the settings and the open windows: a frame per grouped company that
-   * has a window, its look (Size, lock, always on top, desktops), its windows in their slots, shown
-   * while one of them is. Called after every change of the windows or the settings (main's tray update).
+   * has two windows or more, its look (Size, lock, always on top, desktops), its windows in their
+   * slots, shown while one of them is. Called after every change of the windows or the settings
+   * (main's tray update).
    */
   sync(): void {
     if (this.host.isQuitting()) return;
@@ -107,7 +115,12 @@ export class Groups {
     for (const [provider, members] of packed) {
       const existing = this.frames.get(provider);
       if (members.length === 0) {
-        if (existing) this.destroy(existing);
+        if (existing) {
+          this.destroy(existing);
+          // Its windows stay where they are and are free: the next group forms around the first of
+          // them, wherever that one is by then — not where this frame was.
+          this.update(provider, { position: null });
+        }
         continue;
       }
       const frame = existing ?? this.create(provider, members);
@@ -295,7 +308,7 @@ export class Groups {
       event.preventDefault();
       host.showMenu(provider, win);
     });
-    // Alt+F4 on the frame: a group goes away only by ungrouping (or with its last window).
+    // Alt+F4 on the frame: a group goes away only by ungrouping (or when one window is left of it).
     win.on('close', (event) => {
       if (!host.isQuitting()) event.preventDefault();
     });

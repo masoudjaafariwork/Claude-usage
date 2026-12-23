@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | ✅ Done (2026-12-22) — not released yet; real dragging (the frame, a window inside it), macOS / Linux: owner's manual tests |
+| **Status** | ✅ Done (2026-12-22; groups by default since 2026-12-23, D122) — not released yet; real dragging (the frame, a window inside it), macOS / Linux: owner's manual tests |
 | **Depends on** | Phase 7 (a window per account), Phase 12 (ChatGPT windows), Phases 10–11 (virtual desktops) |
 | **Size** | One Claude Code session |
 
@@ -87,8 +87,12 @@ goes into the place it is dropped at. The free mode — every window wherever th
 
 ## Manual test checklist (for the user)
 
-- [ ] Menu → *Group Claude windows* → *Stacked*: the frame appears around the first window; the
-      others line up under it.
+- [ ] First start after the update, with two or more windows of one company: they are in a frame
+      around the first of them, one under another, without choosing anything (D122). A company with
+      one window: no frame, and no *Group … windows* in the menu.
+- [ ] Menu → *Group Claude windows*: exactly one of *Stacked* / *Side by side* / *Off* is checked,
+      whichever is chosen. *Off*, then *Stacked* again: the frame appears around the first window;
+      the others line up under it.
 - [ ] Drag the frame by its header: all windows follow without lagging behind noticeably.
 - [ ] Drag a window below / above another one and drop it: they change places. Drop it far outside
       the frame: it snaps back into the group.
@@ -131,3 +135,21 @@ the archive.
   virtual desktops with a group, macOS and Linux (the drop is a 400 ms debounce there).
 - Follow-ups (ideas): a live preview of the new order during a drag; grids; dragging a window out of
   / into a group.
+
+**Follow-up, 2026-12-23 (session 60, D122)** — after the owner's first try of the build:
+
+- Groups are the default: every company's windows are packed (stacked) unless turned off. The
+  setting is `{ on, layout, position, order }` per company, never `null`; a missing, unreadable or
+  `null` entry is the default (this also turns yesterday's stored `null` into "grouped").
+- A group is two windows or more: one window of a company has no frame and no menu entry — so a
+  user with one account sees the app as before. (This replaces "a frame … for a company that has a
+  window" above; the acceptance line "Without a group everything is as in 2.2.1" now reads "with
+  *Off*, or one window per company".)
+- Fixed: *Stacked* and *Off* both shown as checked in *Group … windows* — a separator had split the
+  three radio items into two radio groups.
+- Verified in mock runs through the inspector: one checked item in each of the three states, *Off* /
+  *Side by side* from the main menu, one of two windows closed (frame gone, the other stays, free),
+  one window per company with `--group` (no frame). 277 unit tests pass.
+- New known limit, since it now happens by default: a group is not wrapped, so many expanded
+  windows stacked can be higher than the display (PROGRESS → Known issues). Idea: wrap into a
+  second column / row, or pick the layout that fits when a group forms by default.

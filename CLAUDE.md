@@ -74,7 +74,7 @@ Mock scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `r
 `many-accounts` (six windows: the tray card's list scrolls; default screenshot runs render only its tray card)
 (defined in `src/main/mock.ts`). Mock runs never start Claude Code or Codex (sign-in, install, renewal only log).
 Extra flags: `--compact`, `--expanded`, `--theme=<system|dark|light>`, `--scale=<0.9|1|1.15|1.3|1.5>`,
-`--group=<vertical|horizontal>` (mock runs: every company's windows packed into a group, Phase 14; a screenshot shows a group as one picture),
+`--group=<vertical|horizontal>` (mock runs: every company's windows — two or more — packed into a group, Phase 14; without it a mock run places them freely, unlike the real app, where groups are the default, D122; a screenshot shows a group as one picture),
 `--screenshot=<file>` (render, save PNG, quit; more windows → `<file>-2.png` …), `--tray-card` (with `--screenshot`: the tray card instead), `--keep-occlusion` (Windows: leave Chromium's window
 occlusion tracker on, to test the blank-overlay watchdog, D60). Mock runs use a separate userData dir and keep
 notification records and usage history in memory; screenshot runs never notify or grab shortcuts.
@@ -176,8 +176,9 @@ into it). Switching a window moves its credentials watch, cached snapshot, pace 
 notification records to that account (`userData/accounts/<key>/`) and discards a request still
 running for the old one. Look, lock, source, interval and notifications settings are global. Claude
 Desktop's samples count only for the shown account's org (D51).
-Groups (Phase 14, D119–D121): `settings.groups[provider]` (null = free placement) makes `Groups`
-keep a frame window behind that company's cards; `groups.sync()` runs in every `updateTray()`. A
+Groups (Phase 14, D119–D122): `settings.groups[provider]` (`on` — the default; `on: false` = free
+placement) makes `Groups` keep a frame window behind that company's cards once it has two windows
+(one window alone is never grouped); `groups.sync()` runs in every `updateTray()`. A
 grouped `Overlay` (`grouped`) only resizes itself — `host.fitted` → the group's layout places it —
 and the end of its drag goes to `host.dropped` (the slot it was dropped at).
 A ChatGPT window (Phase 12, D89–D95) has an account key `codex:<CODEX_HOME>`; its
@@ -316,6 +317,9 @@ the user's browser → `account/login/completed`.
   main-process behaviour without a mouse, start a mock run with `--inspect=<port>` before the app
   path and evaluate in the main process (`process.mainModule.require('electron')`); a window's
   `emit('moved')` / `emit('focus')` runs the real handlers.
+- Radio menu items on either side of a separator are two radio groups, and Electron shows the first
+  item of a group as checked when none is: never put a separator inside one set of choices (the
+  group menu showed *Stacked* and *Off* both checked, session 60).
 - Native menus close on every click (Win32; Electron can't keep them open). Anything the user ticks
   several times in a row belongs in a window of its own, like the desktop picker (D86) — not in a
   menu, and not in a menu that reopens itself (the owner rejected that). The portable exe doesn't pass its stderr on: read a test run's inspector URL

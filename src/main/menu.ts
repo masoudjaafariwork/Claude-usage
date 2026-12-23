@@ -170,8 +170,8 @@ export interface MenuContext {
    */
   desktops: { title: string; picker: boolean; groups: ReadonlyArray<{ label: string | null; entries: readonly DesktopMenuEntry[] }> };
   /**
-   * Groups (Phase 14): the companies that have a window open, each with how its windows are packed
-   * now (null = placed freely).
+   * Groups (Phase 14): the companies with two or more windows open (fewer is nothing to group), each
+   * with how its windows are packed now (null = placed freely).
    */
   groups: ReadonlyArray<{ provider: Provider; name: string; layout: GroupLayout | null }>;
 }
@@ -181,7 +181,11 @@ const GROUP_LAYOUT_ITEMS: ReadonlyArray<{ layout: GroupLayout; label: string }> 
   { layout: 'horizontal', label: 'Side by side' },
 ];
 
-/** The choices of *Group … windows* (also the group frame's own menu): off, stacked, side by side. */
+/**
+ * The choices of *Group … windows* (also the group frame's own menu): stacked, side by side, off —
+ * one radio group. No separator between them: radio items on either side of one are two groups, and
+ * a group without a checked item shows its first one as checked (*Stacked* and *Off* both, then).
+ */
 function groupItems(layout: GroupLayout | null, offLabel: string, pick: (layout: GroupLayout | null) => void): MenuItemConstructorOptions[] {
   return [
     ...GROUP_LAYOUT_ITEMS.map((item): MenuItemConstructorOptions => ({
@@ -190,7 +194,6 @@ function groupItems(layout: GroupLayout | null, offLabel: string, pick: (layout:
       checked: layout === item.layout,
       click: () => pick(item.layout),
     })),
-    { type: 'separator' },
     { label: offLabel, type: 'radio', checked: layout === null, click: () => pick(null) },
   ];
 }

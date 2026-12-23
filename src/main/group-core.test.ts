@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dropIndex, groupPlan, movedKey, orderedKeys, sanitizeGroups } from './group-core';
+import { defaultGroups, dropIndex, groupPlan, groupsOf, movedKey, orderedKeys, sanitizeGroups } from './group-core';
 import { DEFAULT_SETTINGS, sanitizeSettings } from './settings';
 
 const card = { width: 312, height: 300 };
@@ -64,18 +64,42 @@ test('orderedKeys and movedKey: the saved order first, new windows last', () => 
   assert.deepEqual(movedKey(['a', 'b', 'c'], 1, 1), ['a', 'b', 'c']);
 });
 
-test('sanitizeGroups keeps valid groups and drops everything else', () => {
-  assert.deepEqual(sanitizeGroups(undefined), { claude: null, codex: null });
-  assert.deepEqual(sanitizeGroups({ claude: { layout: 'diagonal' }, codex: 'yes' }), { claude: null, codex: null });
-  assert.deepEqual(sanitizeGroups({ claude: { layout: 'horizontal', position: { x: 10.6, y: -4.2 }, order: ['a', 'a', 7, '', 'b'] }, codex: { layout: 'vertical' } }), {
-    claude: { layout: 'horizontal', position: { x: 11, y: -4 }, order: ['a', 'b'] },
-    codex: { layout: 'vertical', position: null, order: [] },
+const stacked = { on: true, layout: 'vertical', position: null, order: [] };
+
+test('sanitizeGroups: grouped and stacked unless the file says otherwise', () => {
+  // No groups in the file (a version before them), or nothing readable: the default.
+  assert.deepEqual(sanitizeGroups(undefined), { claude: stacked, codex: stacked });
+  assert.deepEqual(sanitizeGroups({ claude: { layout: 'diagonal' }, codex: 'yes' }), { claude: stacked, codex: stacked });
+  // What the unreleased build of 2026-12-22 wrote: null for "not grouped" (its default), a group without `on`.
+  assert.deepEqual(sanitizeGroups({ claude: null, codex: { layout: 'horizontal', position: { x: -274, y: 1607 }, order: [] } }), {
+    claude: stacked,
+    codex: { on: true, layout: 'horizontal', position: { x: -274, y: 1607 }, order: [] },
+  });
+  // Only `on: false` turns a group off; its layout is kept for the next time.
+  assert.deepEqual(sanitizeGroups({ claude: { on: false, layout: 'horizontal' }, codex: { on: 0 } }), {
+    claude: { on: false, layout: 'horizontal', position: null, order: [] },
+    codex: stacked,
+  });
+  assert.deepEqual(sanitizeGroups({ claude: { layout: 'horizontal', position: { x: 10.6, y: -4.2 }, order: ['a', 'a', 7, '', 'b'] }, codex: { layout: 'vertical', position: 'top' } }), {
+    claude: { on: true, layout: 'horizontal', position: { x: 11, y: -4 }, order: ['a', 'b'] },
+    codex: stacked,
   });
 });
 
-test('settings: no groups by default, and groups survive a round trip', () => {
-  assert.deepEqual(DEFAULT_SETTINGS.groups, { claude: null, codex: null });
-  const groups = { claude: { layout: 'vertical' as const, position: { x: 40, y: 60 }, order: ['C:\\Users\\me\\.claude-account-1'] }, codex: null };
+test('groupsOf: every company packed one way, or placed freely', () => {
+  assert.deepEqual(groupsOf('horizontal'), { claude: { ...stacked, layout: 'horizontal' }, codex: { ...stacked, layout: 'horizontal' } });
+  assert.deepEqual(groupsOf(null), { claude: { ...stacked, on: false }, codex: { ...stacked, on: false } });
+  assert.deepEqual(defaultGroups(), { claude: stacked, codex: stacked });
+  assert.notEqual(defaultGroups().claude, defaultGroups().codex);
+});
+
+test('settings: grouped by default, and groups survive a round trip', () => {
+  assert.deepEqual(DEFAULT_SETTINGS.groups, { claude: stacked, codex: stacked });
+  assert.deepEqual(sanitizeSettings({}).groups, { claude: stacked, codex: stacked });
+  const groups = {
+    claude: { on: true, layout: 'horizontal' as const, position: { x: 40, y: 60 }, order: ['C:\\Users\\me\\.claude-account-1'] },
+    codex: { on: false, layout: 'vertical' as const, position: null, order: [] },
+  };
   assert.deepEqual(sanitizeSettings({ groups }).groups, groups);
-  assert.deepEqual(sanitizeSettings(sanitizeSettings({ groups })).groups, groups);
+  assert.deepEqual(sanitizeSettings(JSON.parse(JSON.stringify(sanitizeSettings({ groups })))).groups, groups);
 });

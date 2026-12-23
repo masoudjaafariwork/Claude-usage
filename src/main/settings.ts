@@ -5,7 +5,7 @@ import { dirname } from 'node:path';
 import type { ClaudeSourceMode, CodexSourceMode } from '../shared/types';
 import { MAX_FOLDERS } from './claude-accounts';
 import { MAX_CODEX_HOMES, codexDirOf, codexKey, isCodexKey } from './codex-accounts';
-import { NO_GROUPS, sanitizeGroups, type GroupsSettings } from './group-core';
+import { defaultGroups, sanitizeGroups, type GroupsSettings } from './group-core';
 import { NOTIFY_THRESHOLDS } from './notifications-core';
 import { DEFAULT_SHORTCUTS, isValidShortcut } from './shortcuts-core';
 import { sanitizeDesktopSet, type DesktopSet } from './virtual-desktops-core';
@@ -37,7 +37,8 @@ export interface Settings {
   windows: WindowSettings[];
   /**
    * Groups (Phase 14): per company, every window of it packed into one frame (stacked or side by
-   * side) that moves as one; null = its windows are placed freely, each on its own.
+   * side) that moves as one — the default, from two windows on (D122); `on: false` = its windows are
+   * placed freely, each on its own.
    */
   groups: GroupsSettings;
   /** Weekly meter ids (e.g. "weekly_all", "weekly_scoped:fable") hidden from the compact pill. */
@@ -90,7 +91,7 @@ export const DEFAULT_WINDOW: Readonly<WindowSettings> = { account: null, positio
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   windows: [{ ...DEFAULT_WINDOW }],
-  groups: { ...NO_GROUPS },
+  groups: defaultGroups(),
   compactHidden: [],
   showAccount: true,
   alwaysOnTop: true,

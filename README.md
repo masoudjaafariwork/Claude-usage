@@ -44,10 +44,10 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   account). Switch between them in menu → *Claude Code account*, or give each account **a window of
   its own** and see them all at once, closing any one on its own; **Remove folder** takes any
   account out again ([below](#several-claude-code-accounts)).
-- **Groups**: menu → *Group Claude windows* (or *Group ChatGPT windows*) packs every window of that
-  company into one frame with a background of its own — stacked or side by side, evenly spaced.
-  Drag the frame and all its windows move as one; drag a window inside it and it snaps into the
-  place you drop it at. *Off* gives every window its free place back
+- **Groups**: two or more windows of one company are packed into one frame with a background of its
+  own — stacked or side by side, evenly spaced. Drag the frame and all its windows move as one; drag
+  a window inside it and it snaps into the place you drop it at. Menu → *Group Claude windows* (or
+  *Group ChatGPT windows*) → *Off* lets you place every window freely instead
   ([below](#groups)).
 
   <img src="docs/images/overlay-group.png" alt="A group: two Claude accounts as compact pills, stacked in one frame with the header “Claude · 2 accounts”" width="400">
@@ -362,7 +362,8 @@ in one window you switch or in a window per account:
   one to switch. An added folder opens in a window of its own. **Remove folder** takes any of them out — its window closes (the last one stays,
   without an account) and the overlay forgets its cached numbers; the folder itself stays on disk.
 - **A window per account:** menu → **Claude Code account** → **Open in its own window** → pick an
-  account. It opens next to the other overlay, and each window shows its own account's numbers,
+  account. It opens next to the other overlay — in one frame with it, a [group](#groups), unless
+  you turned that off — and each window shows its own account's numbers,
   e-mail and warnings. While more than one is open, each has a **×** button (and *Close this
   window* in its menu; Alt+F4 works too) that closes just that one; the last window can only be
   hidden. A window's menu (⋯ or right-click) is about that window: switching its account, compact
@@ -375,22 +376,25 @@ in one window you switch or in a window per account:
 
 ### Groups
 
-With several accounts on screen you can place every window freely, as above — or pack the windows of
-one company into a **group**:
+As soon as one company has two windows open, they are packed into a **group**: a frame with its own
+background around them — its header says whose they are ("Claude · 2 accounts") — in which the
+windows line up at even gaps, one under another. The frame forms where the first of them is. One
+window alone has no frame.
 
 - Menu (⋯, right-click or the tray) → **Group Claude windows** (or **Group ChatGPT windows**) →
-  **Stacked, one under another** or **Side by side**. A frame with its own background appears around
-  that company's windows — its header says whose they are ("Claude · 2 accounts") — and the windows
-  line up in it at even gaps. The frame goes where the first window was.
+  **Stacked, one under another**, **Side by side** or **Off — place each window freely**. (The entry
+  is there once that company has two windows.)
 - **Move the group:** drag the frame (its header or its edge); every window in it moves along. *Move
   to display* and *Reset position* move the whole group too.
 - **Reorder inside the group:** drag a window and drop it; it snaps into the place it was dropped at
   and the others make room. A window can't be dropped outside its group.
-- A new account of that company joins the group by itself; a window you close leaves it. Compact and
-  expanded windows mix; the frame always fits them.
+- A new account of that company joins the group by itself; a window you close leaves it, and the
+  last one left is a free window again. Compact and expanded windows mix; the frame always fits
+  them.
 - The frame's own menu (its ⋯, or a right-click on it) switches between stacked and side by side and
-  has **Ungroup**: every window stays where it is and is free again. *Off — place each window
-  freely* in the main menu does the same.
+  has **Ungroup**: every window stays where it is and is free again, each placed on its own as
+  [above](#several-claude-code-accounts). *Off — place each window freely* in the main menu does
+  the same; the app remembers it.
 - Claude and ChatGPT each have their own group, so you can group one and leave the other free. A
   group is on the same virtual desktops as a whole: choosing desktops for one of its windows moves
   all of them.
