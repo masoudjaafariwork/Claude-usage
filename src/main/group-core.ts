@@ -1,7 +1,7 @@
-// Groups (Phase 14): every overlay window of one company — all Claude accounts, or all ChatGPT
-// accounts — packed into one frame, stacked or side by side at fixed gaps. The frame is a window of its
-// own behind the cards (groups.ts); this module is the math and the settings, without Electron.
-import type { GroupLayout, Provider } from '../shared/types';
+// Auto and Custom share frame metrics and fitted card geometry. Only Custom supports grids.
+import type { CustomGroupLayout, GroupLayout, Provider } from '../shared/types';
+import { MAX_FOLDERS } from './claude-accounts';
+import { MAX_CODEX_HOMES } from './codex-accounts';
 import { sanitizePosition, type Rect } from './window-core';
 
 /** One company's group: whether its windows are packed, how, where the frame is, and the order of its windows. */
@@ -21,6 +21,14 @@ export type GroupsSettings = Record<Provider, GroupSettings>;
 
 export const GROUP_PROVIDERS: readonly Provider[] = ['claude', 'codex'];
 export const GROUP_LAYOUTS: readonly GroupLayout[] = ['vertical', 'horizontal'];
+export const DEFAULT_GRID_COLUMNS = 2;
+export const MAX_GRID_COLUMNS = MAX_FOLDERS + MAX_CODEX_HOMES;
+
+/** Reject fractional or out-of-range preferences instead of rounding an ambiguous choice. */
+export function validColumns(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_GRID_COLUMNS;
+}
+
 /** An Auto group is two windows or more (D122). Custom groups can have a single window. */
 export const GROUP_MIN_WINDOWS = 2;
 
@@ -40,7 +48,7 @@ export const defaultGroups = (): GroupsSettings => groupsOf('vertical');
  */
 export const GROUP_METRICS = { header: 28, padding: 8, gap: 8, minWidth: 150 } as const;
 
-/** Layout and screen coordinates use the same format in Auto and Custom. */
+/** Provider layouts stay linear. Custom definitions opt into Grid separately. */
 export function sanitizeFrame(g: Record<string, unknown>): Pick<GroupSettings, 'layout' | 'position'> {
   return {
     layout: GROUP_LAYOUTS.find((layout) => layout === g.layout) ?? 'vertical',
@@ -95,14 +103,47 @@ export interface GroupPlan {
 }
 
 /**
- * Packs windows of `sizes` (DIPs, in the group's order) into a frame: one under another
- * ('vertical') or side by side ('horizontal'), below the header, `gap` apart, `padding` from the
- * frame's edge. `scale` is the Size setting.
+ * Packs fitted windows (DIPs, in open member order) below the header. Only the frame
+ * metrics need scaling here. The saved column preference is independent of occupancy.
  */
-export function groupPlan(layout: GroupLayout, sizes: ReadonlyArray<{ width: number; height: number }>, scale: number): GroupPlan {
+export function groupPlan(
+  layout: CustomGroupLayout, sizes: ReadonlyArray<{ width: number; height: number }>, scale: number,
+  columns = DEFAULT_GRID_COLUMNS,
+): GroupPlan {
   const header = Math.round(GROUP_METRICS.header * scale);
   const padding = Math.round(GROUP_METRICS.padding * scale);
   const gap = Math.round(GROUP_METRICS.gap * scale);
+  const minWidth = Math.round(GROUP_METRICS.minWidth * scale);
+  if (layout === 'grid' && sizes.length) {
+    const count = Math.min(sizes.length, validColumns(columns) ? columns : DEFAULT_GRID_COLUMNS);
+    const widths: number[] = [];
+    const heights: number[] = [];
+    sizes.forEach(({ width, height }, i) => {
+      const col = i % count;
+      const row = Math.floor(i / count);
+      widths[col] = Math.max(widths[col] ?? 0, width);
+      heights[row] = Math.max(heights[row] ?? 0, height);
+    });
+    // Each track starts after the widest/tallest occupant of the preceding track.
+    function axis(lengths: number[], start: number) {
+      let end = start - gap;
+      const origins = lengths.map((length) => {
+        const origin = end + gap;
+        end = origin + length;
+        return origin;
+      });
+      return { origins, extent: end + padding };
+    }
+    const cols = axis(widths, padding);
+    const rows = axis(heights, header);
+    return {
+      width: Math.max(minWidth, cols.extent),
+      height: rows.extent,
+      slots: sizes.map(({ width, height }, i) => ({
+        x: cols.origins[i % count]!, y: rows.origins[Math.floor(i / count)]!, width, height,
+      })),
+    };
+  }
   const slots: Rect[] = [];
   let x = padding;
   let y = header;
@@ -118,7 +159,6 @@ export function groupPlan(layout: GroupLayout, sizes: ReadonlyArray<{ width: num
     }
   }
   const some = sizes.length > 0;
-  const minWidth = Math.round(GROUP_METRICS.minWidth * scale);
   return layout === 'vertical'
     ? { width: Math.max(minWidth, across + 2 * padding), height: (some ? y - gap : header) + padding, slots }
     : { width: Math.max(minWidth, (some ? x - gap : padding) + padding), height: header + across + padding, slots };
@@ -126,10 +166,33 @@ export function groupPlan(layout: GroupLayout, sizes: ReadonlyArray<{ width: num
 
 /**
  * Where a window dropped at `dropped` goes in the group's order: the user dragged the window at index
- * `from` out of its slot, and its centre along the packing direction decides between which of the
- * others it lands — however far outside the frame it was dropped, it stays in the group.
+ * `from` out of its slot. Linear layouts compare centres along the packing direction.
+ * Grid uses the original occupied cells, including the dragged member, in screen DIPs.
  */
-export function dropIndex(layout: GroupLayout, slots: readonly Rect[], from: number, dropped: Rect): number {
+export function dropIndex(layout: CustomGroupLayout, slots: readonly Rect[], from: number, dropped: Rect): number {
+  if (layout === 'grid' && slots.length) {
+    // The full cell belongs to its slot. Split gaps halfway (ties go left/up) and
+    // extend edge cells through padding and beyond the frame. Origins occur in order.
+    function track(axis: 'x' | 'y', size: 'width' | 'height') {
+      const ends = new Map<number, number>();
+      for (const slot of slots) {
+        const start = slot[axis];
+        ends.set(start, Math.max(ends.get(start) ?? start, start + slot[size]));
+      }
+      const at = dropped[axis] + dropped[size] / 2;
+      let index = 0;
+      let previous: number | undefined;
+      for (const [start, end] of ends) {
+        if (previous !== undefined && at > (previous + start) / 2) index++;
+        previous = end;
+      }
+      return { index, count: ends.size };
+    }
+    const col = track('x', 'width');
+    const row = track('y', 'height');
+    // The unoccupied tail of a partial row appends to the visible order.
+    return Math.min(slots.length - 1, row.index * col.count + col.index);
+  }
   const centre = (r: Rect) => (layout === 'vertical' ? r.y + r.height / 2 : r.x + r.width / 2);
   const at = centre(dropped);
   return slots.filter((slot, i) => i !== from && centre(slot) < at).length;

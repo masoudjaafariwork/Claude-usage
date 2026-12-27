@@ -32,8 +32,8 @@ const legacy = {
     codex: { on: false, layout: 'vertical', position: null, order: [y, x] },
   },
 };
-const work = { id: 'g1', name: 'Work', layout: 'horizontal', position: { x: 30, y: -70 }, order: [x, a] };
-const personal = { id: 'g2', name: 'Personal', layout: 'vertical', position: null, order: [c, b] };
+const work = { id: 'g1', name: 'Work', columns: 2, layout: 'horizontal', position: { x: 30, y: -70 }, order: [x, a] };
+const personal = { id: 'g2', name: 'Personal', columns: 2, layout: 'vertical', position: null, order: [c, b] };
 const custom = () => sanitizeSettings({
   ...legacy,
   groupMode: 'custom',
@@ -100,7 +100,7 @@ test('unreadable order, layout and position fall back independently and valid co
     windows: [{ account: a, position: { x: -0.4, y: 3 } }],
     groups: { claude: { position: { x: 2, y: -0.1 } } },
     customGroups: [
-      { ...work, layout: 'grid', order: 'bad', position: { x: Infinity, y: 2 } },
+      { ...work, layout: 'diagonal', order: 'bad', position: { x: Infinity, y: 2 } },
       { ...personal, position: { x: -5.9, y: 30.2 }, order: [...Array(60).fill('/gone'), c, b] },
       { id: 'g3', name: 'Edge', position: { x: -0.3, y: 0 } },
     ],
@@ -108,7 +108,7 @@ test('unreadable order, layout and position fall back independently and valid co
   assert.deepEqual(settings.customGroups, [
     { ...work, layout: 'vertical', order: [], position: null },
     { ...personal, position: { x: -6, y: 30 } },
-    { id: 'g3', name: 'Edge', layout: 'vertical', position: { x: 0, y: 0 }, order: [] },
+    { id: 'g3', name: 'Edge', columns: 2, layout: 'vertical', position: { x: 0, y: 0 }, order: [] },
   ]);
   assert.deepEqual(sanitizeSettings(JSON.parse(JSON.stringify(settings))), settings);
 });
@@ -127,8 +127,8 @@ test('Auto uses distinct open windows per provider, appends unranked accounts an
 test('Custom resolves mixed and same-provider groups in saved order, leaving unassigned and null windows free', () => {
   const active = resolveGroups(custom());
   assert.deepEqual(active, [
-    { mode: 'custom', id: 'g1', name: 'Work', layout: 'horizontal', position: work.position, members: [x, a] },
-    { mode: 'custom', id: 'g2', name: 'Personal', layout: 'vertical', position: null, members: [c, b] },
+    { mode: 'custom', id: 'g1', name: 'Work', columns: 2, layout: 'horizontal', position: work.position, members: [x, a] },
+    { mode: 'custom', id: 'g2', name: 'Personal', columns: 2, layout: 'vertical', position: null, members: [c, b] },
   ]);
   assert.equal(groupForAccount(active, a), groupForAccount(active, x));
   assert.equal(groupForAccount(active, b)?.id, 'g2');

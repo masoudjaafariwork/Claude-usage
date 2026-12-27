@@ -7,6 +7,7 @@ import type { CodexRead } from './codex-app-server';
 import { CodexLogsSource, CodexSource } from './codex-source';
 import { CredentialsNotFoundError, accountInfo, type ClaudeCodeAccount, type ClaudeCredentials } from './credentials';
 import { DesktopSource, desktopSnapshot } from './desktop-source';
+import { DEFAULT_GRID_COLUMNS } from './group-core';
 import type { CustomGroup } from './group-membership';
 import type { HistoryPoint } from './pace';
 import { UsageHttpError } from './usage-errors';
@@ -41,6 +42,10 @@ export const MOCK_SCENARIOS = [
   'chatgpt-logs',
   'many-accounts',
   'custom-groups',
+  'custom-grid',
+  'custom-grid-3',
+  'custom-grid-four',
+  'custom-grid-single',
 ] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
@@ -178,8 +183,9 @@ export function isMockScenario(value: string): value is MockScenario {
 }
 
 export interface MockSetup {
-  /** The mixed five-window fixture supplies its own frames and free card position. */
+  /** Custom fixtures supply their own arrangement in a clean, in-memory store. */
   customGroups?: CustomGroup[];
+  compactAccounts?: string[];
   free?: { account: string; position: { x: number; y: number } };
   sources: Partial<Record<SourceId, UsageSource>>;
   initialSnapshot: UsageSnapshot | null;
@@ -454,6 +460,10 @@ export function createMockSource(scenario: MockScenario, scale = 1): MockSetup {
     case 'chatgpt-logs':
       // *Codex session logs only*: the limits Codex wrote 12 minutes ago, no process, no network.
       return setup(codexSources(CODEX_LEVELS.chatgpt, { logAgeMs: 12 * MIN }), { folder: MOCK_CHATGPT, codexMode: 'codex-logs' });
+    case 'custom-grid':
+    case 'custom-grid-3':
+    case 'custom-grid-four':
+    case 'custom-grid-single':
     case 'custom-groups': {
       // Keep the five expanded cards within a 1280 × 680 DIP work area.
       const claude = (label: string, usage: Levels) => {
@@ -469,15 +479,40 @@ export function createMockSource(scenario: MockScenario, scale = 1): MockSetup {
       const study = claude('study', LEVELS.forecast);
       const free = claude('free', { session: 31, weekly: 48, fable: 26 });
       const position = (x: number) => ({ x: Math.round(x * scale), y: 16 });
+      const columns = DEFAULT_GRID_COLUMNS;
+      const chatWindow = { folder: chat, sources: codexSources(CODEX_LEVELS.side, { email: chat.account.email }) };
+      if (scenario !== 'custom-groups') {
+        const single = scenario === 'custom-grid-single';
+        const four = scenario === 'custom-grid-four';
+        const three = scenario === 'custom-grid-3';
+        const order = single ? [work.folder.dir] : [work.folder.dir, chat.dir, home.folder.dir, study.folder.dir];
+        if (!single && !four) order.push(free.folder.dir);
+        const extra = single ? [] : [chatWindow, home, study, free];
+        const customGroups: CustomGroup[] = [{
+          id: 'projects', name: single ? 'پروژه‌های کاری و همکاری با تیم طراحی و توسعهٔ نرم‌افزار' : 'Projects',
+          layout: 'grid', columns: single ? 4 : three ? 3 : columns, order, position: position(16),
+        }];
+        if (four) {
+          const other = claude('research', LEVELS.normal);
+          extra.push(other);
+          customGroups.push({ id: 'research', name: 'Research', layout: 'vertical', columns, position: position(780), order: [other.folder.dir] });
+        }
+        return {
+          ...setup(work.sources, { folder: work.folder, initialSnapshot: work.initialSnapshot, extraWindows: extra }),
+          customGroups,
+          compactAccounts: single ? order : order.slice(three ? 3 : 2),
+          ...(four ? { free: { account: free.folder.dir, position: { x: position(780).x, y: Math.round(360 * scale) } } } : {}),
+        };
+      }
       return {
         ...setup(work.sources, {
           folder: work.folder,
           initialSnapshot: work.initialSnapshot,
-          extraWindows: [{ folder: chat, sources: codexSources(CODEX_LEVELS.side, { email: chat.account.email }) }, home, study, free],
+          extraWindows: [chatWindow, home, study, free],
         }),
         customGroups: [
-          { id: 'work', name: 'Work', layout: 'horizontal', position: position(16), order: [work.folder.dir, chat.dir] },
-          { id: 'personal', name: 'Personal', layout: 'vertical', position: position(720), order: [home.folder.dir, study.folder.dir] },
+          { id: 'work', name: 'Work', layout: 'horizontal', columns, position: position(16), order: [work.folder.dir, chat.dir] },
+          { id: 'personal', name: 'Personal', layout: 'vertical', columns, position: position(720), order: [home.folder.dir, study.folder.dir] },
         ],
         free: { account: free.folder.dir, position: { x: 16, y: Math.round(384 * scale) } },
       };

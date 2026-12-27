@@ -1,14 +1,19 @@
 // Phase 15: saved membership includes closed accounts. Only open accounts occupy frame slots.
-import type { Provider } from '../shared/types';
+import type { CustomGroupLayout, Provider } from '../shared/types';
 import { codexKey, isCodexKey, providerOf } from './codex-accounts';
-import { GROUP_MIN_WINDOWS, GROUP_PROVIDERS, movedKey, orderedKeys, sanitizeFrame, type GroupSettings } from './group-core';
+import {
+  DEFAULT_GRID_COLUMNS, GROUP_MIN_WINDOWS, GROUP_PROVIDERS, movedKey, orderedKeys, sanitizeFrame, validColumns, type GroupSettings,
+} from './group-core';
 import type { Settings } from './settings';
 
 export type GroupMode = 'auto' | 'free' | 'custom';
 
-export interface CustomGroup extends Pick<GroupSettings, 'layout' | 'position'> {
+export interface CustomGroup extends Pick<GroupSettings, 'position'> {
   id: string;
   name: string;
+  layout: CustomGroupLayout;
+  /** Retained in all layouts, including when every member is closed. */
+  columns: number;
   /** All assigned account keys, including closed ones, in slot order. */
   order: string[];
 }
@@ -55,7 +60,11 @@ export function sanitizeCustomGroups(value: unknown, known: ReadonlySet<string>)
         if (typeof key === 'string' && available.delete(key)) order.push(key);
       }
     }
-    groups.push({ id: g.id, name, ...sanitizeFrame(g), order });
+    const frame = sanitizeFrame(g);
+    groups.push({
+      id: g.id, name, layout: g.layout === 'grid' ? 'grid' : frame.layout, position: frame.position,
+      columns: validColumns(g.columns) ? g.columns : DEFAULT_GRID_COLUMNS, order,
+    });
   }
   return groups;
 }
@@ -63,7 +72,7 @@ export function sanitizeCustomGroups(value: unknown, known: ReadonlySet<string>)
 export function createCustomGroup(groups: CustomGroup[], id: string, label: string): CustomGroup[] {
   const name = groupName(label);
   if (!validId(id) || !name || groups.some((g) => g.id === id)) return groups;
-  return [...groups, { id, name, layout: 'vertical', position: null, order: [] }];
+  return [...groups, { id, name, layout: 'vertical', position: null, columns: DEFAULT_GRID_COLUMNS, order: [] }];
 }
 
 export function renameCustomGroup(groups: CustomGroup[], id: string, label: string): CustomGroup[] {
@@ -113,10 +122,13 @@ export function moveAccount(
 }
 
 /** A frame and its open members. Never save this subset over the definition's order. */
-export type ResolvedGroup = Pick<GroupSettings, 'layout' | 'position'> & {
+export type ResolvedGroup = Pick<GroupSettings, 'position'> & {
   id: string;
   members: string[];
-} & ({ mode: 'auto'; provider: Provider } | { mode: 'custom'; name: string });
+} & (
+  | { mode: 'auto'; provider: Provider; layout: GroupSettings['layout'] }
+  | { mode: 'custom'; name: string; layout: CustomGroupLayout; columns: number }
+);
 
 /** Pass live overlays during a sync, or use the saved windows at startup. */
 export function resolveGroups(
@@ -131,9 +143,9 @@ export function resolveGroups(
   }
   const active: ResolvedGroup[] = [];
   if (settings.groupMode === 'custom') {
-    for (const { id, name, layout, position, order } of settings.customGroups) {
+    for (const { id, name, layout, columns, position, order } of settings.customGroups) {
       const members = order.filter((key) => open.delete(key));
-      if (members.length) active.push({ mode: 'custom', id, name, layout, position, members });
+      if (members.length) active.push({ mode: 'custom', id, name, layout, columns, position, members });
     }
   } else {
     for (const provider of GROUP_PROVIDERS) {

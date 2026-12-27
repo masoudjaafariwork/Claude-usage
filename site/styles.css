@@ -828,6 +828,16 @@ h3 {
   color: var(--text);
 }
 
+.grid-example {
+  margin-block-start: 72px;
+  padding-block-start: 64px;
+  border-block-start: 1px solid var(--border);
+}
+
+.grid-example em {
+  white-space: nowrap;
+}
+
 .parts-row {
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
   gap: 24px 32px;

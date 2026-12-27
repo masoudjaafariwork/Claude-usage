@@ -1,5 +1,6 @@
 // Menu snapshots describe intent. Always apply them to the latest settings, including closed members.
-import type { GroupLayout } from '../shared/types';
+import type { CustomGroupLayout } from '../shared/types';
+import { GROUP_LAYOUTS, MAX_GRID_COLUMNS, validColumns } from './group-core';
 import {
   createCustomGroup, customGroupForAccount, knownAccountKeys, moveAccount, removeCustomGroup,
   renameCustomGroup, validateGroupName, type CustomGroup, type GroupMode,
@@ -14,7 +15,8 @@ export type GroupAction =
   | { kind: 'mode'; mode: GroupMode }
   | NameRequest
   | { kind: 'move'; card: CardTarget; destination: string | null }
-  | { kind: 'layout'; id: string; layout: GroupLayout }
+  | { kind: 'layout'; id: string; previous: CustomGroupLayout; layout: CustomGroupLayout }
+  | { kind: 'columns'; id: string; previous: number; columns: number }
   | { kind: 'ungroup'; id: string };
 
 export function cardTarget(settings: Readonly<Settings>, account: string | null): CardTarget | null {
@@ -50,7 +52,26 @@ export function validAction(settings: Readonly<Settings>, action: GroupAction): 
   const group = groups.find((g) => g.id === action.id);
   if (!group) return false;
   if (action.kind === 'rename') return group.name === action.name;
-  return action.kind === 'ungroup' || action.layout !== group.layout;
+  if (action.kind === 'columns') {
+    return group.layout === 'grid' && group.columns === action.previous &&
+      validColumns(action.columns) && action.columns !== group.columns;
+  }
+  if (action.kind === 'layout') {
+    return group.layout === action.previous && action.layout !== group.layout &&
+      (action.layout === 'grid' || GROUP_LAYOUTS.includes(action.layout));
+  }
+  return action.kind === 'ungroup';
+}
+
+/** Common counts are one click away. Larger choices fit in short native submenus. */
+export function columnChoices(selected: number) {
+  const ranges = [];
+  for (let first = 1; first <= MAX_GRID_COLUMNS; first += 8) {
+    const last = Math.min(first + 7, MAX_GRID_COLUMNS);
+    const values = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+    ranges.push({ label: `${first}–${last}`, values, active: values.includes(selected) });
+  }
+  return ranges;
 }
 
 export function groupPatch(settings: Readonly<Settings>, action: Exclude<GroupAction, NameRequest>): Partial<Settings> | null {
@@ -61,6 +82,7 @@ export function groupPatch(settings: Readonly<Settings>, action: Exclude<GroupAc
     case 'move': return { customGroups: moveAccount(settings, action.card.account, action.destination) };
     case 'ungroup': return { customGroups: removeCustomGroup(groups, action.id) };
     case 'layout': return { customGroups: groups.map((g) => g.id === action.id ? { ...g, layout: action.layout } : g) };
+    case 'columns': return { customGroups: groups.map((g) => g.id === action.id ? { ...g, columns: action.columns } : g) };
   }
 }
 

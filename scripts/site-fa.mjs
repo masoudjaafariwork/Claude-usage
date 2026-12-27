@@ -265,6 +265,34 @@ export const FA = [
     '<b>کارت‌ها را باز نگه دارید</b> با <em>Remove from Group</em> یک کارت را جدا کنید یا با <em>Ungroup</em> گروه را حذف کنید. کارت‌ها در جای خود و روی همان دسکتاپ‌های مشترک می‌مانند.',
   ],
   [
+    'Grid layout',
+    'چیدمان شبکه‌ای',
+  ],
+  [
+    'Five accounts in two columns',
+    'پنج حساب در دو ستون',
+  ],
+  [
+    'Choose <em>Grid</em> on a custom frame or under <em>Custom Groups</em> in the tray. Each group starts with two columns. Use <em>Grid Columns</em> to choose between 1 and 40.',
+    'از منوی قاب گروه دلخواه یا از بخش <em>Custom Groups</em> در سینی سیستم، <em>Grid</em> را انتخاب کنید. هر گروه در ابتدا دو ستون دارد. با <em>Grid Columns</em> تعداد ستون‌ها را از ۱ تا ۴۰ تنظیم کنید.',
+  ],
+  [
+    '<b>Use the space you need</b> With four columns selected and two cards open, only two columns take up space. The group remembers your choice when you switch layouts.',
+    '<b>به اندازهٔ کارت‌های باز</b> اگر چهار ستون انتخاب کنید و فقط دو کارت باز باشد، تنها دو ستون جا می‌گیرند. با تغییر چیدمان، تعداد ستون‌های انتخابی هر گروه حفظ می‌شود.',
+  ],
+  [
+    '<b>Drag a card to reorder</b> Cards fill each row from left to right. Drop a card into another cell and the others shift to make room. Drag the header to move them all.',
+    '<b>با کشیدن کارت‌ها ترتیبشان را تغییر دهید</b> کارت‌ها در هر ردیف از چپ به راست چیده می‌شوند. کارتی را در خانهٔ دیگری رها کنید تا بقیه برایش جا باز کنند. با کشیدن سربرگ، همه را با هم جابه‌جا کنید.',
+  ],
+  [
+    '<b>Mix card sizes</b> Each row fits its tallest card and each column fits its widest. On a small screen, try compact cards or change the column count.',
+    '<b>کارت‌های کوچک و بزرگ را کنار هم بگذارید</b> بلندترین کارت هر ردیف ارتفاع آن را تعیین می‌کند و پهن‌ترین کارت هر ستون عرض آن را. روی نمایشگر کوچک، کارت‌ها را فشرده کنید یا تعداد ستون‌ها را تغییر دهید.',
+  ],
+  [
+    'alt="Two expanded Claude and ChatGPT cards above three compact cards, with the last card alone on the left."',
+    'alt="دو کارت بازشدهٔ Claude و ChatGPT بالای سه کارت فشرده قرار دارند. کارت آخر به‌تنهایی در سمت چپ ردیف سوم است."',
+  ],
+  [
     'alt="A frame headed “Claude · 2 accounts” with two expanded cards side by side: one account’s session at 23 %, the other’s at 78 %."',
     'alt="قابی با عنوان «Claude · 2 accounts» و دو کارت باز کنار هم: نشست یکی ۲۳٪ و دیگری ۷۸٪."',
   ],

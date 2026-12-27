@@ -11,8 +11,8 @@ const a = '/a';
 const b = '/b';
 const closed = '/closed';
 const chat = 'codex:/chat';
-const work: CustomGroup = { id: 'w', name: 'Work', order: [closed, a], layout: 'horizontal', position: { x: 50, y: 30 } };
-const home: CustomGroup = { id: 'h', name: 'Home', order: [chat], layout: 'vertical', position: { x: -300, y: 60 } };
+const work: CustomGroup = { columns: 2, id: 'w', name: 'Work', order: [closed, a], layout: 'horizontal', position: { x: 50, y: 30 } };
+const home: CustomGroup = { columns: 2, id: 'h', name: 'Home', order: [chat], layout: 'vertical', position: { x: -300, y: 60 } };
 const fixture = () => sanitizeSettings({
   groupMode: 'custom',
   groups: { claude: { on: false, layout: 'horizontal', order: [b, a], position: { x: 90, y: 20 } } },
@@ -64,7 +64,7 @@ test('card creation returns one complete transfer, preserving the closed slot an
   const result = new GroupEdit(create).submit(state, '  پژوهش  ', id);
   assert.deepEqual(state, fixture());
   assert.deepEqual(result, { customGroups: [
-    { ...work, order: [closed] }, home, { id: 'new', name: 'پژوهش', layout: 'vertical', position: null, order: [a] },
+    { ...work, order: [closed] }, home, { id: 'new', name: 'پژوهش', columns: 2, layout: 'vertical', position: null, order: [a] },
   ] });
   assert.deepEqual(resolveGroups({ ...state, ...result }).map((g) => g.members), [[chat], [a]]);
   assert.equal(new GroupEdit(create).submit(state, 'Name', () => 'h'), null);
@@ -124,7 +124,7 @@ test('only an open known account has a card target, and a stale source or destin
 
 test('layout and ungroup target one definition even with only closed members', () => {
   const state = fixture();
-  const action = { kind: 'layout', id: 'w', layout: 'vertical' } as const;
+  const action = { kind: 'layout', id: 'w', previous: 'horizontal', layout: 'vertical' } as const;
   state.windows = state.windows.filter((w) => w.account !== a);
   assert.deepEqual(groupPatch(state, action), { customGroups: [{ ...work, layout: 'vertical' }, home] });
   const result = groupPatch(state, { kind: 'ungroup', id: 'w' });

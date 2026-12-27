@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | In Progress (2026-12-28). Tasks 15.1–15.3 complete. Next session — 15.4 |
+| **Status** | In Progress (2026-12-28). Tasks 15.1–15.4 complete. Next session — 15.5 |
 | **Depends on** | [Phase 14](../archive/phases/phase-14-groups.md), including desktop support from Phases 10–11 |
 | **Size** | Seven sequential tasks, one per session, on `feature/custom-groups` |
 
@@ -24,7 +24,7 @@ and where a drop can go. Phase 13 is independent.
 - [x] **15.1** Save and resolve groups, migrate settings and test membership rules.
 - [x] **15.2** Run multiple independent frames and verify mixed groups with mock data.
 - [x] **15.3** Add mode selection, named groups and menu-based account moves.
-- [ ] **15.4** Add configurable grids and grid reordering.
+- [x] **15.4** Add configurable grids and grid reordering.
 - [ ] **15.5** Drag cards across groups and between a group and the desktop.
 - [ ] **15.6** Add group appearance, compact/expanded actions, collapse, hide and lock.
 - [ ] **15.7** Verify the complete workflow, fix regressions and finish documentation.
@@ -439,3 +439,154 @@ shows Work and Personal together, with English and Persian instructions.
    restart with scratch persistence, and inspect grid renders at multiple scales. Refresh README
    and both website languages. Leave cross-group drag and presentation controls for 15.5–15.6.
    Keep this file in `docs/phases/` until 15.7 is complete.
+
+### 2026-12-28 — 15.4 complete
+
+**Configuration and menus (D134–D135)**
+
+- `GroupLayout` and `GROUP_LAYOUTS` still cover the two provider layouts. Auto keeps its
+  2.3.0 settings, minimum of two, Off and linear mock flags. `CustomGroupLayout` adds
+  `'grid'`. Each saved Custom definition now has `{ id, name, layout, columns, position, order }`.
+  The existing settings path sanitizes on read and update. Missing, fractional, non-numeric,
+  non-finite, zero, negative and out-of-range counts become `DEFAULT_GRID_COLUMNS` (2).
+  Valid integers run through `MAX_GRID_COLUMNS` (20 Claude folders plus 20 Codex homes).
+  An unknown layout falls back to vertical independently of the count. No schema reset.
+- The new group default is still Stacked. The frame button, frame context menu (including
+  Windows system context menu) and tray share `customItems`. Stacked, Side by side and Grid
+  form one uninterrupted radio group. Only Grid shows *Grid Columns (N)* because that is
+  the only layout affected. The tray can configure an empty definition. Counts 1–8 are
+  direct choices and 9–40 use four short ranges. Only the range containing the preference
+  uses radios to avoid Electron checking the first item of every other submenu (D122).
+- Each command rechecks D132's mode, window and target guards, supported values and the
+  previous value of the field it changes. Column changes require Grid. Apply to the latest
+  record by ID so a concurrent rename, movement or membership edit survives. A stale
+  frame, deleted group, incompatible layout, changed preference or quit invalidates the
+  corresponding action. `framePosition` still merges only coordinates into the latest record.
+  The name editor, preload and IPC contracts need no numeric input.
+
+**Layout, drops and recovery (D136–D137)**
+
+- `resolveGroups` filters saved `order` to open accounts. Zero opens means no frame.
+  `groupPlan(layout, sizes, scale, columns)` uses the smaller of the configured count and
+  the number open. It never writes that number back. For slot i, column = i modulo the
+  occupied count and row = floor(i / count). Each column takes its maximum fitted width
+  and each row its maximum fitted height. Origins accumulate from the left padding and
+  header with a gap between tracks. Natural card sizes, top-left alignment, minimum width,
+  28 px header and 8 px gap and padding (scaled and rounded) apply to partial rows too.
+- `Groups.layout` keeps the displayed slots, including the dragged card. `Groups.dropped`
+  translates them to screen DIPs. For each axis, `dropIndex` groups equal origins and
+  takes the furthest edge at each origin. The dragged centre selects the full cell, including
+  slack around a smaller card. A gap splits halfway, exact ties left or up, with both rules
+  at intersections. Header, padding and points outside extend the nearest row and column.
+  Empty cells in the last row select the last visible member. Dropping back settles without
+  a write. Moving inserts at that final visible index and shifts the intervening cards.
+  Linear drops keep D120. All drops still stay within their frame.
+- Member fits (including content changes), assignment, close, reopen, display changes and
+  Size all use the fitted plan. Grouped fits go through `Overlay.moveTo` for one bounds
+  change. Dragged members are skipped until completion. Position and size remain in DIPs.
+  D129 anchors using the previous plan and the usual one-DIP tolerance. At 125% with Size
+  90% Windows repeatedly returned 282 × 235 for a 281 × 233 request at (23, 41).
+  `placedBounds` remembers a confirmed native result up to two DIPs larger, only while the
+  entire result and requested origin still match. No accumulated rounding or retry loop.
+- A grid can exceed a work area. Reset keeps its leading edge visible. Shrinking from an
+  oversized dimension keeps that leading coordinate instead of following a distant trailing
+  edge. If the header would disappear on every monitor, recover the frame and place the
+  cards at the recovered origin in the same pass. Reachable straddling remains supported.
+  The tray stays available even if the ⋯ button is beyond the edge. No automatic changes
+  to Size, card compactness or columns. To test, use five expanded cards on a small display,
+  alternate one and five columns, drag most of the wide frame past the left edge, shrink
+  again, then try tray reset, a different display, compact cards and two or three columns.
+
+**Mock and screenshot commands**
+
+```sh
+npm run build
+node scripts/start.mjs --mock=custom-grid
+npm run screenshot -- screenshots/target custom-grid custom-grid-light custom-grid-3 custom-grid-four custom-grid-single
+npm run screenshot -- screenshots/target custom-groups custom-groups-light group-stacked group-side-by-side group-light
+npm run screenshot -- screenshots/target group-create group-rename group-rename-light group-invalid group-single
+```
+
+Close an interactive mock before screenshot runs. Custom fixtures ignore prior mock settings and
+start in memory. Omit global compact/expanded flags to keep mixed sizes. The screenshot names
+above produce the following Grid views.
+
+| Name | Output |
+| --- | --- |
+| `custom-grid` | Projects, five accounts, two expanded providers and three compact cards in two columns |
+| `custom-grid-light` | The same mock with `--theme=light`, a screenshot variant |
+| `custom-grid-3` | Five accounts, three columns, two cards in the final row |
+| `custom-grid-four` | Full 2 × 2, separate Research frame (`-2.png`) and free account (`-3.png`) |
+| `custom-grid-single` | One compact account, four configured columns and a long Persian name |
+
+**Verification and remaining manual checks**
+
+- Both TypeScript checks and 333/333 unit tests passed (316 existing, 17 new). Build,
+  full and targeted screenshot runs, README images, site images, bilingual site build
+  and site captures passed. Reviewed mock Grid, linear, Auto, card, tray, name editor
+  and validation images, README images and nine website views including Persian RTL,
+  desktop, mobile, light and dark. Kept only the two new public mock images. The social
+  preview still depicts the same card and pill. No deployment, release or version change.
+- A local Windows harness ran Electron 44.4.5 on one display with isolated fake accounts.
+  It intercepted menu popups to invoke real menu callbacks and used renderer IPC for
+  card and frame menus, name editing, compact toggles and the picker. Verified Auto,
+  Custom creation from a Claude card, adding ChatGPT and three more members, Grid
+  selection, counts through 40, partial rows, mixed fits, horizontal, vertical and
+  diagonal moves, close/reopen, rename, a second independent group, transfers, a free
+  card, an empty tray group, first assignment, ungroup and stale callbacks. Separate
+  persisted fixtures restored IDs, names, order, positions, layouts and counts after
+  restart at each scale. Also exercised switching and forgetting accounts.
+- Four cycles per display scale covered layout, column count, compactness, reorder,
+  membership, hide/show, frame recreation, mode changes and app Size 90/100/115/130/150%.
+  Five extra syncs at each Size issued no redundant bounds changes. The five expanded
+  cards in two columns returned to identical bounds within each run at Size 100%.
+
+  | Display scale | Work area (DIP) | Frame origin | Frame size (DIP) |
+  | --- | --- | --- | --- |
+  | Electron override 100% | 1920 × 1020 | (16, 0) | 648 × 870 |
+  | Native Windows 125% | 1536 × 816 | (0, 0) | 648 × 867 |
+  | Electron override 150% | 1280 × 680 | (0, 0) | 648 × 866 |
+
+- Used synthetic drag events with native window bounds, simulated hover, desktop lists
+  and placement, display movement/removal, a 460 × 350 work area and recovery events.
+  Checked lock, click-through, opacity and topmost calls, reset, left-edge recovery and
+  card/frame rebuilds. No real desktop switch or personal screen capture. Still verify
+  physical pointer drags, native menu and keyboard input, OS hit testing and stacking,
+  Task View, mixed-DPI monitors and unplugging, real crashes, macOS, X11 and Wayland.
+  The external Electron book was unavailable at the configured path.
+
+**Handoff for 15.5 — Cross-group Drag and Drop**
+
+1. Keep this plan active through 15.7. Work on 15.5 only next. Preserve menu moves and
+   the Auto snap-back and Free placement paths. The current `Groups.dropped` exits for a
+   free source. A future Custom drop must consider free sources before that early return.
+2. Use the actual dragged centre and current frame bounds in screen DIPs. Check containment
+   before resolving an insertion. Today's `dropIndex` extends beyond the source frame, so it
+   cannot decide which frame was hit. Consider only current visible, interactive targets on
+   this desktop. Define a deterministic topmost winner for overlaps and test it. Empty
+   definitions have no hit area and remain available through the tray. Keep same-frame
+   drops distinct from transfers and open-space detach. Preserve the final free position.
+3. `framePlan` partitions overlays, and `Frame.group.members[i]` corresponds to the fitted
+   rectangle in `Frame.slots[i]` relative to the frame. Translate those rectangles as in
+   `Groups.dropped`. Use the original grid axes, gap midpoints and partial-row rule above.
+   For an incoming card specify when insertion is before a target or after the last card.
+   A transfer has no existing source slot in the destination. Linear drops currently skip
+   the original slot, and same-grid reorders clamp to an existing index.
+4. `reorderGroup` translates the visible target key through `saved.order.indexOf(target)`
+   for a same-frame move. It handles index zero. Keep closed keys and their relative order.
+   For a transfer map the destination key into the full saved list too. An omitted index
+   appends a new member as in `groupPatch`'s menu move. Recheck mode, source identity,
+   account, membership and destination just before one `moveAccount(settings, key, id, index)`
+   update. A null destination removes the assignment. Broadcast once and let sync retire
+   a source frame that lost its last open member. Keep its saved definition.
+5. Let `groupDesktops` use the previous destination's surviving member, including insertion
+   at zero. D128 carries the last desktop within a multi-desktop set. A first member brings
+   its own set, and detaching retains the current choice. Keep the picker in sync. Never
+   persist a desktop list on the group.
+6. Guard native completion against programmatic positioning. Check the original window,
+   `frame.laying`, the last placement and pending timers across fit, frame movement, hide,
+   recovery, mode changes and disposal. Windows uses `will-move` and `moved`. Grouped
+   macOS/Linux moves away from the last placement use a 400 ms quiet period. Free cards
+   have no equivalent grouping placement guard yet. Do not treat every delayed move as
+   a user drop. Verify real drags, pauses, cancelled drags, mixed-DPI displays, macOS
+   event ordering, X11 and Wayland restrictions alongside tests with synthetic events.

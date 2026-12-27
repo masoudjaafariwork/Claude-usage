@@ -44,10 +44,14 @@ const VARIANTS = [
   { name: 'forecast-90', scenario: 'forecast', flags: ['--scale=0.9'] },
   // One picture per frame, then one per free window. Ordinary mocks group only with --group.
   { name: 'custom-groups-light', scenario: 'custom-groups', flags: ['--theme=light'] },
-  ...['create', 'rename', 'invalid', 'single'].map((shot) => ({
-    name: `group-${shot}`, scenario: 'custom-groups', flags: [`--group-shot=${shot}`, '--theme=dark'], single: true,
+  ...['custom-grid', 'custom-grid-3', 'custom-grid-four', 'custom-grid-single'].map((scenario) => ({
+    name: scenario, scenario, flags: ['--theme=dark'], single: 'mixed',
   })),
-  { name: 'group-rename-light', scenario: 'custom-groups', flags: ['--group-shot=rename', '--theme=light'], single: true },
+  { name: 'custom-grid-light', scenario: 'custom-grid', flags: ['--theme=light'], single: 'mixed' },
+  ...['create', 'rename', 'invalid', 'single'].map((shot) => ({
+    name: `group-${shot}`, scenario: 'custom-groups', flags: [`--group-shot=${shot}`, '--theme=dark'], single: 'compact',
+  })),
+  { name: 'group-rename-light', scenario: 'custom-groups', flags: ['--group-shot=rename', '--theme=light'], single: 'compact' },
   { name: 'group-stacked', scenario: 'several-accounts', flags: ['--group=vertical'] },
   { name: 'group-side-by-side', scenario: 'several-accounts', flags: ['--group=horizontal'] },
   { name: 'group-light', scenario: 'several-accounts', flags: ['--group=vertical', '--theme=light'] },
@@ -70,6 +74,7 @@ const README_IMAGES = [
   { file: 'overlay-chatgpt.png', scenario: 'chatgpt', view: 'expanded', flags: [] },
   { file: 'tray-card.png', scenario: 'claude-and-chatgpt', view: 'tray', flags: [] },
   { file: 'overlay-work.png', scenario: 'custom-groups', view: 'expanded', flags: ['--group-shot=work', '--theme=dark', '--force-device-scale-factor=2'] },
+  { file: 'overlay-grid.png', scenario: 'custom-grid', view: 'mixed', flags: ['--theme=dark', '--force-device-scale-factor=2'] },
   { file: 'group-editor.png', scenario: 'custom-groups', view: 'expanded', flags: ['--group-shot=rename', '--theme=light', '--force-device-scale-factor=2'] },
   { file: 'overlay-group.png', scenario: 'several-accounts', view: 'compact', flags: ['--group=vertical'] },
 ];
@@ -91,7 +96,7 @@ if (args[0] === '--readme') {
   if (!named) runs.push(...VARIANTS);
   if (!named) runs.push(...TRAY_ONLY.map((scenario) => ({ name: scenario, scenario, flags: [], trayOnly: true })));
   shots = runs.flatMap(({ name, scenario, flags, trayOnly, single }) =>
-    (single ? ['detail'] : trayOnly ? ['tray'] : ['expanded', 'compact', ...(named || TRAY_CARD.has(name) ? ['tray'] : [])]).map((view) => ({
+    (single ? [single] : trayOnly ? ['tray'] : ['expanded', 'compact', ...(named || TRAY_CARD.has(name) ? ['tray'] : [])]).map((view) => ({
       scenario,
       view,
       flags,
@@ -113,12 +118,13 @@ delete env.ELECTRON_RUN_AS_NODE;
 const mtime = (file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
 
 for (const { scenario, view, flags, label, file } of shots) {
-  const files = scenario === 'custom-groups' && view !== 'tray' && !flags.some((f) => f.startsWith('--group-shot='))
+  const files = (scenario === 'custom-groups' || scenario === 'custom-grid-four') && view !== 'tray' && !flags.some((f) => f.startsWith('--group-shot='))
     ? [file, file.replace(/\.png$/, '-2.png'), file.replace(/\.png$/, '-3.png')]
     : [file];
   const before = files.map(mtime);
-  const viewFlag = view === 'tray' ? '--tray-card' : view === 'detail' ? '--compact' : `--${view}`;
-  const run = spawnSync(electronPath, [root, `--mock=${scenario}`, viewFlag, ...flags, `--screenshot=${file}`], {
+  const viewFlag = view === 'tray' ? '--tray-card' : `--${view}`;
+  const viewArgs = view === 'mixed' ? [] : [viewFlag];
+  const run = spawnSync(electronPath, [root, `--mock=${scenario}`, ...viewArgs, ...flags, `--screenshot=${file}`], {
     stdio: 'inherit',
     env,
     timeout: 30_000,

@@ -226,8 +226,8 @@ function start(): void {
   // Mock runs keep theirs next to their own userData.
   app.setAppLogsPath(cli.mock ? join(userData, 'logs') : undefined);
   const log = new RotatingLog(app.getPath('logs'));
-  // The five-card fixture always starts clean and must leave ordinary mocks untouched.
-  const settings = cli.mock === 'custom-groups'
+  // Custom fixtures always start clean and must leave ordinary mocks untouched.
+  const settings = cli.mock?.startsWith('custom-')
     ? new SettingsStore(null)
     : new SettingsStore(join(userData, 'settings.json'), !cli.screenshot);
   if (cli.theme) settings.update({ theme: cli.theme });
@@ -309,6 +309,7 @@ function start(): void {
       windows: [mock.folder?.dir ?? null, ...extra.map((folder) => folder.dir)].map((account) => ({
         ...DEFAULT_WINDOW,
         ...before.find((w) => w.account === account),
+        ...(account && mock?.compactAccounts?.includes(account) ? { compact: true } : {}),
         ...(account === mock?.free?.account ? { position: mock.free.position } : {}),
         account,
       })),
@@ -1849,7 +1850,8 @@ function start(): void {
   });
   ipcMain.on('window:resize', (event, width: unknown, height: unknown) => {
     const overlay = overlayOf(event);
-    if (overlay && typeof width === 'number' && typeof height === 'number') overlay.resized(width, height);
+    if (overlay && typeof width === 'number' && Number.isFinite(width) && width > 0 &&
+        typeof height === 'number' && Number.isFinite(height) && height > 0) overlay.resized(width, height);
   });
 
   // --- Displays, helper processes, power ----------------------------------------------------------

@@ -321,12 +321,15 @@ export interface TrayCardApi {
 
 /** How a group packs its windows (Phase 14): one under another, or side by side. */
 export type GroupLayout = 'vertical' | 'horizontal';
+export type CustomGroupLayout = GroupLayout | 'grid';
 
 // A custom group has a display name and may contain several providers.
-export type GroupFrameState = ({ mode: 'auto'; provider: Provider } | { mode: 'custom'; name: string }) & {
+export type GroupFrameState = (
+  | { mode: 'auto'; provider: Provider; layout: GroupLayout }
+  | { mode: 'custom'; name: string; layout: CustomGroupLayout }
+) & {
   /** How many windows are packed in it. */
   count: number;
-  layout: GroupLayout;
   /** Menu → Opacity, as for the cards. */
   opacity: number;
   /** Click-through: nothing on the frame can be clicked. */

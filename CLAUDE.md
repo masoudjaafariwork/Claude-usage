@@ -83,7 +83,14 @@ With `--mock=custom-groups --screenshot=<file>`, `--group-shot=work` or `--group
 selects one frame for the README and website. A restart test needs a separate scratch settings
 file and a harness that bypasses fixture initialization.
 
-Mock scenarios: `custom-groups` (above), `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`,
+For 15.4 use `node scripts/start.mjs --mock=custom-grid` after a build. Five accounts share two
+columns. Leave off `--compact` and `--expanded` to keep the mix. All Custom fixtures start clean.
+`npm run screenshot -- screenshots/target custom-grid custom-grid-light custom-grid-3 custom-grid-four custom-grid-single`
+writes one PNG per name. The light variant runs `custom-grid --theme=light`. The three-column
+fixture leaves one empty cell, the four-member fixture also writes Research (`-2`) and a free card
+(`-3`), and the single compact card has a long Persian title and four configured columns.
+
+Mock scenarios: the Custom fixtures above, `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`,
 `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`,
 `several-accounts` (two windows), `first-run` (no Claude Code installed), `renewing`, `renew-offline` (the renewal can't reach Anthropic), `sign-in-again`, `leftover-sign-in` (expired sign-in, no Claude Code),
 `chatgpt` (ChatGPT Pro through Codex, per-model limit, banked reset, pace), `claude-and-chatgpt` (two windows), `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`,
@@ -137,7 +144,7 @@ src/
     window.ts            Frameless transparent always-on-top window, fit-to-content, multi-monitor, lock
     groups.ts            One frame per resolved ID, slot placement, stacking, desktops, recovery and capture order
     group-lifecycle.ts   Live frame plan, desktop inheritance, visible drops, frame positions and DPI rounding [pure]
-    group-core.ts        A group's settings, the frame's size and slots (stacked / side by side), where a dropped card goes [pure]
+    group-core.ts        Auto settings, grid column limits, fitted linear/grid plans and drop targets [pure]
     group-membership.ts  Saved custom groups, membership edits and active groups by mode (Phase 15.1) [pure]
     group-management.ts  Menu targets, labels, validated settings patches and one-shot name edits [pure]
     group-editor.ts      Single sandboxed group name editor, placement and window-scoped IPC
@@ -199,7 +206,7 @@ into it). Switching a window moves its credentials watch, cached snapshot, pace 
 notification records to that account (`userData/accounts/<key>/`) and discards a request still
 running for the old one. Look, lock, source, interval and notifications settings are global. Claude
 Desktop's samples count only for the shown account's org (D51).
-Groups (Phases 14–15, D119–D122, D125–D133): `Groups.sync()` in `updateTray()` reconciles frame
+Groups (Phases 14–15, D119–D122, D125–D137): `Groups.sync()` in `updateTray()` reconciles frame
 windows by resolved ID. Construct all restored overlays before starting services, since a poll
 updates the tray synchronously. `framePlan` uses `resolveGroups` with live overlays. Auto groups an
 enabled provider from two windows, Custom shows a named frame from one open assignment and Free
@@ -215,6 +222,14 @@ Group commands recheck the original window, mode and saved targets. Compose crea
 before one store update. The editor sends only a name or cancel through its own `webContents.ipc`.
 Validate the main frame and request again before committing, then `broadcast()` to refresh the
 tray, frames, overlays and picker. Never accept a group ID from a renderer.
+Only `CustomGroupLayout` includes Grid. Keep `GroupLayout`, `GROUP_LAYOUTS` and `--group` linear.
+Every custom definition keeps `columns` (1–40, default 2). The native Grid Columns submenu appears
+in Grid only, including for empty definitions. Validate the previous choice again before changing it.
+`groupPlan` uses each occupied column's widest card and each row's tallest card. Store the visible
+slots on the live frame. `dropIndex` uses those slots in screen DIPs, with gap midpoints going
+left/up and a final empty cell going to the last member. On macOS/Linux a move away from the last
+placement waits for the 400 ms debounce before settling. Keep the one-DIP tolerance and reuse a
+confirmed native readback only while unchanged (`placedBounds`, D137).
 A ChatGPT window (Phase 12, D89–D95) has an account key `codex:<CODEX_HOME>`; its
 service asks `codex` (the user's Codex binary, run hidden: `codex app-server` → `initialize` →
 `account/read` → `account/rateLimits/read`, then stdin closed) and falls back to `codex-logs` (the

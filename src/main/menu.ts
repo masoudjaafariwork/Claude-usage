@@ -1,10 +1,10 @@
 // The context menu, shared by the tray icon, the overlay's ⋯ button and right-click.
 import { Menu, app, nativeImage, screen, type MenuItemConstructorOptions, type NativeImage } from 'electron';
 import type { ClaudeCodeAction, CodexAction } from '../shared/format';
-import type { ClaudeSourceMode, CodexSourceMode, GroupLayout, Provider } from '../shared/types';
+import type { ClaudeSourceMode, CodexSourceMode, CustomGroupLayout, GroupLayout, Provider } from '../shared/types';
 import type { AccountMenuEntry } from './claude-accounts';
 import type { CodexMenuEntry } from './codex-accounts';
-import { cardTarget, GROUP_MODES, groupLabels, type GroupAction } from './group-management';
+import { cardTarget, columnChoices, GROUP_MODES, groupLabels, type GroupAction } from './group-management';
 import type { CustomGroup } from './group-membership';
 import { NOTIFY_THRESHOLDS } from './notifications-core';
 import { OPACITY_OPTIONS, REFRESH_INTERVAL_OPTIONS_SEC, SCALE_OPTIONS, type Settings, type ThemeSetting } from './settings';
@@ -187,7 +187,7 @@ const GROUP_LAYOUT_ITEMS: ReadonlyArray<{ layout: GroupLayout; label: string }> 
 ];
 
 /** Keep layout radios contiguous. Auto appends Off to this same radio group (D122). */
-function layoutItems(layout: GroupLayout | null, pick: (layout: GroupLayout) => void): MenuItemConstructorOptions[] {
+function layoutItems(layout: CustomGroupLayout | null, pick: (layout: GroupLayout) => void): MenuItemConstructorOptions[] {
   return GROUP_LAYOUT_ITEMS.map((item) => ({
     label: item.label,
     type: 'radio',
@@ -211,11 +211,29 @@ export function buildGroupMenu(layout: GroupLayout, pick: (layout: GroupLayout |
 type ManageGroup = MenuActions['manageGroup'];
 
 /** Both a Custom frame and its tray entry edit the same saved definition. */
-function customItems({ id, name, layout }: CustomGroup, pick: ManageGroup): MenuItemConstructorOptions[] {
+function customItems({ id, name, layout, columns }: CustomGroup, pick: ManageGroup): MenuItemConstructorOptions[] {
+  const setLayout = (next: CustomGroupLayout) => pick({ kind: 'layout', id, previous: layout, layout: next });
+  const items: MenuItemConstructorOptions[] = [
+    ...layoutItems(layout, setLayout),
+    { label: 'Grid', type: 'radio', checked: layout === 'grid', click: () => setLayout('grid') },
+  ];
+  if (layout === 'grid') {
+    const submenu = columnChoices(columns).flatMap(({ label, values, active }, i) => {
+      // Electron checks the first radio in an unselected submenu. Only the range
+      // containing the saved preference has radios. Other ranges are plain commands.
+      const choices = values.map((value): MenuItemConstructorOptions => ({
+        label: String(value),
+        ...(active ? { type: 'radio', checked: columns === value } : {}),
+        click: () => pick({ kind: 'columns', id, previous: columns, columns: value }),
+      }));
+      return i === 0 ? choices : [{ label, submenu: choices }];
+    });
+    items.push({ label: `Grid Columns (${columns})`, submenu });
+  }
   return [
     { label: 'Rename Group…', click: () => pick({ kind: 'rename', id, name }) },
     { type: 'separator' },
-    ...layoutItems(layout, (next) => pick({ kind: 'layout', id, layout: next })),
+    ...items,
     { type: 'separator' },
     { label: 'Ungroup', click: () => pick({ kind: 'ungroup', id }) },
   ];

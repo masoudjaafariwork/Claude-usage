@@ -28,6 +28,7 @@ import type { UsageSource } from './usage-source';
 import type { VirtualDesktops } from './virtual-desktops';
 import { desktopLogName, type DesktopSet } from './virtual-desktops-core';
 import { applyAlwaysOnTop, applyLocked, createOverlayWindow, ensureOnScreen, fitToContent, fittedSize, moveToDisplay, resetPosition } from './window';
+import { placedBounds, type Placement } from './window-core';
 
 /** What a window needs from the rest of the app (main.ts). */
 export interface OverlayHost {
@@ -171,7 +172,8 @@ export class Overlay {
   private showWhenFitted: boolean;
   /** Last content size reported by the renderer, in CSS pixels (the window needs it × zoom factor). */
   private contentSize: { width: number; height: number } | null = null;
-  /** True while the user drags the window (Windows; see the 'will-move' handler). */
+  private placement?: Placement;
+  /** True through the native drag or the grouped move debounce on macOS/Linux. */
   private dragging = false;
   private firstShowTimer: NodeJS.Timeout | null = null;
   private moveTimer: NodeJS.Timeout | null = null;
@@ -276,12 +278,22 @@ export class Overlay {
   moveTo(x: number, y: number): void {
     if (this.win.isDestroyed()) return;
     const { width, height } = this.size;
+    const wanted = { x, y, width, height };
     const now = this.win.getBounds();
-    if (now.x === x && now.y === y && Math.abs(now.width - width) <= 1 && Math.abs(now.height - height) <= 1) return;
-    this.win.setBounds({ x, y, width, height });
+    const previous = placedBounds(now, this.placement);
+    if (now.x === x && now.y === y &&
+        ((previous.width === width && previous.height === height) ||
+         (Math.abs(now.width - width) <= 1 && Math.abs(now.height - height) <= 1))) {
+      this.placement = { wanted, actual: now };
+      return;
+    }
+    // A native move event can arrive during setBounds or after it returns.
+    this.placement = { wanted, actual: wanted };
+    this.win.setBounds(wanted);
+    this.placement.actual = this.win.getBounds();
   }
 
-  /** The user is dragging the window right now (Windows; elsewhere it can't be told). */
+  /** Leave a dragged card alone until its drop has been hit-tested. */
   get isDragging(): boolean {
     return this.dragging;
   }
@@ -786,9 +798,10 @@ export class Overlay {
   private fit(keepNearestEdge: boolean): void {
     if (!this.contentSize || this.dragging) return;
     const { scale } = this.host.settings.get();
-    // In a group the window only changes its size: where it goes is the group's layout (Phase 14).
-    fitToContent(this.win, this.contentSize.width * scale, this.contentSize.height * scale, keepNearestEdge && !this.grouped);
+    // A group sets the fitted size and origin together. Avoid an intermediate
+    // native move at the old slot, which can look like a drop on macOS/Linux.
     if (this.grouped) this.host.fitted(this);
+    else fitToContent(this.win, this.contentSize.width * scale, this.contentSize.height * scale, keepNearestEdge);
   }
 
   private showFirstTime(): void {
@@ -835,11 +848,12 @@ export class Overlay {
     // makes the renderer report a slightly different size mid-drag, and a setBounds then made the
     // overlay jump back to where it crossed once it was dropped (D44). Fit after the drop instead.
     // Windows sends 'will-move' throughout the drag and 'moved' once at its end; on macOS 'moved' is an
-    // alias of 'move', so there the flag only lasts one step; Linux sends neither.
+    // alias of 'move'. Grouped cards there and on Linux wait for the quiet period below.
     win.on('will-move', () => {
       this.dragging = true;
     });
     win.on('moved', () => {
+      if (this.grouped && process.platform !== 'win32') return;
       this.dragging = false;
       // The end of a drag (Windows; on macOS this fires at every step, see below): a grouped window
       // goes into the slot it was dropped at — before the fit, whose layout would put it back.
@@ -847,6 +861,11 @@ export class Overlay {
       this.fit(true);
     });
     win.on('move', () => {
+      if (process.platform !== 'win32' && this.grouped && this.placement) {
+        const { x, y } = win.getBounds();
+        const { actual } = this.placement;
+        this.dragging = x !== actual.x || y !== actual.y;
+      }
       if (this.moveTimer) clearTimeout(this.moveTimer);
       this.moveTimer = setTimeout(() => {
         this.moveTimer = null;
@@ -855,7 +874,11 @@ export class Overlay {
         if (x !== undefined && y !== undefined) this.updateView({ position: { x, y } });
         // macOS and Linux don't say when a drag ends: a window that has stood still for a moment
         // counts as dropped (a grouped one then snaps into its slot, Phase 14).
-        if (process.platform !== 'win32') host.dropped(this);
+        if (process.platform !== 'win32' && this.dragging) {
+          this.dragging = false;
+          if (this.grouped) host.dropped(this);
+          else this.fit(true);
+        }
       }, 400);
     });
 
@@ -903,6 +926,7 @@ export class Overlay {
     const bounds = old.getBounds();
     this.showWhenFitted = this.shown ? old.isVisible() : this.showWhenFitted;
     this.dragging = false;
+    this.placement = undefined;
     if (this.moveTimer) clearTimeout(this.moveTimer);
     this.moveTimer = null;
     if (this.blankTimer) clearTimeout(this.blankTimer);

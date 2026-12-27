@@ -7,6 +7,24 @@ export interface Rect {
   height: number;
 }
 
+/** At fractional DPI the native enclosing rectangle can read back two DIPs larger
+ * at some origins. Recognize that exact result only while it remains unchanged.
+ * A drag, external resize or failed placement must still use the real bounds. */
+export interface Placement {
+  wanted: Rect;
+  actual: Rect;
+}
+
+export function placedBounds(current: Rect, last?: Placement): Rect {
+  if (!last) return current;
+  const { wanted, actual } = last;
+  if (current.x !== actual.x || current.y !== actual.y || current.width !== actual.width || current.height !== actual.height ||
+      actual.x !== wanted.x || actual.y !== wanted.y ||
+      actual.width < wanted.width || actual.width > wanted.width + 2 ||
+      actual.height < wanted.height || actual.height > wanted.height + 2) return current;
+  return wanted;
+}
+
 /** Saved card and frame positions use whole DIPs. Normalize negative zero as JSON does. */
 export function sanitizePosition(value: unknown): { x: number; y: number } | null {
   if (!value || typeof value !== 'object') return null;
@@ -52,7 +70,8 @@ function overlaps(a: Rect, b: Rect): boolean {
  */
 export function freeSpot(area: Rect, size: { width: number; height: number }, others: readonly Rect[]): { x: number; y: number } {
   const y = area.y + EDGE_MARGIN;
-  const corner = area.x + area.width - size.width - EDGE_MARGIN;
+  // Keep the left end of an oversized frame's header on the requested display.
+  const corner = Math.max(area.x, area.x + area.width - size.width - EDGE_MARGIN);
   let x = corner;
   while (x >= area.x) {
     // Recovery may pass full bounds. Their old origin must never override the next candidate.

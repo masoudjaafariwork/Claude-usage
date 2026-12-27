@@ -3,7 +3,7 @@ import { movedKey } from './group-core';
 import { customGroupForAccount, moveAccount, resolveGroups, type ResolvedGroup } from './group-membership';
 import type { Settings } from './settings';
 import type { DesktopSet } from './virtual-desktops-core';
-import { resizedBounds, type Rect } from './window-core';
+import { freeSpot, placedBounds, resizedBounds, type Placement, type Rect } from './window-core';
 
 interface Card {
   account: string | null;
@@ -77,14 +77,26 @@ type Size = Pick<Rect, 'width' | 'height'>;
  * against that rounded width or height would move the frame by another DIP every time (D121).
  * Keep the native origin so a drag always wins.
  */
-export function frameBounds(current: Rect, previous: Size, wanted: Size, area: Rect, settled: boolean): Rect {
+export function frameBounds(
+  current: Rect, previous: Size, wanted: Size, area: Rect, settled: boolean,
+  reachable?: (bounds: Rect) => boolean, placement?: Placement,
+): Rect {
   const { width, height } = wanted;
   if (Math.abs(current.width - width) <= 1 && Math.abs(current.height - height) <= 1) return current;
-  if (!settled) return { x: current.x, y: current.y, width, height };
+  const applied = placedBounds(current, placement);
+  if (applied.width === width && applied.height === height) return current;
   const logical = {
     x: current.x, y: current.y,
-    width: Math.abs(current.width - previous.width) <= 1 ? previous.width : current.width,
-    height: Math.abs(current.height - previous.height) <= 1 ? previous.height : current.height,
+    width: Math.abs(applied.width - previous.width) <= 1 ? previous.width : applied.width,
+    height: Math.abs(applied.height - previous.height) <= 1 ? previous.height : applied.height,
   };
-  return resizedBounds(logical, area, width, height, true);
+  const next = settled ? resizedBounds(logical, area, width, height, true) : { x: current.x, y: current.y, width, height };
+  // An oversized frame can have a trailing edge far beyond this display. Anchoring
+  // to it on shrink would strand the entire header off screen. Keep the leading edge.
+  if (logical.width > area.width && width < logical.width) next.x = logical.x;
+  if (logical.height > area.height && height < logical.height) next.y = logical.y;
+  // A wide frame parked mostly off the left edge can lose its entire header
+  // on shrink. Preserve any reachable cross-display placement (D44).
+  if (reachable && !reachable(next)) return { ...freeSpot(area, next, []), width, height };
+  return next;
 }

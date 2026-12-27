@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { freeSpot, popupBounds, resizedBounds, type Rect } from './window-core';
+import { freeSpot, placedBounds, popupBounds, resizedBounds, type Rect } from './window-core';
+
+test('a repeated 125% readback at Size 90% is stable and cannot mask a move or an external resize', () => {
+  const wanted = { x: 23, y: 41, width: 281, height: 233 };
+  const actual = { ...wanted, width: 282, height: 235 };
+  const placement = { wanted, actual };
+  assert.equal(placedBounds({ ...actual }, placement), wanted);
+  for (const current of [{ ...actual, x: 24 }, { ...actual, width: 281 }, { ...actual, y: 42 }]) {
+    assert.equal(placedBounds(current, placement), current);
+  }
+  for (const result of [{ ...actual, x: 25 }, { ...actual, height: 236 }, { ...actual, height: 232 }]) {
+    assert.equal(placedBounds(result, { wanted, actual: result }), result);
+  }
+});
 
 // A 1920 × 1032 work area (taskbar at the bottom) with the primary display's origin.
 const area: Rect = { x: 0, y: 0, width: 1920, height: 1032 };

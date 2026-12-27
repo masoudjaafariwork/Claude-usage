@@ -4,7 +4,7 @@
 import { BrowserWindow, ipcMain, screen, type Display, type IpcMainEvent, type Rectangle } from 'electron';
 import { join } from 'node:path';
 import type { GroupFrameState } from '../shared/types';
-import { GROUP_METRICS, dropIndex, groupPlan } from './group-core';
+import { GROUP_METRICS, dropIndex, groupPlan, type GroupPlan } from './group-core';
 import { frameBounds, framePlan, framePosition, groupDesktops, reorderGroup, resetOnRemoval } from './group-lifecycle';
 import { groupForAccount, type ResolvedGroup } from './group-membership';
 import { HoverWatch } from './hover';
@@ -15,7 +15,7 @@ import type { SettingsStore } from './settings';
 import type { VirtualDesktops } from './virtual-desktops';
 import type { DesktopSet } from './virtual-desktops-core';
 import { APP_ICON_PATH, applyAlwaysOnTop, applyLocked, isReachable } from './window';
-import { freeSpot } from './window-core';
+import { freeSpot, type Placement } from './window-core';
 
 export interface GroupsHost {
   readonly settings: SettingsStore;
@@ -37,6 +37,9 @@ interface Frame {
   /** Ignore only this frame's own setBounds events. */
   laying: boolean;
   size: { width: number; height: number };
+  /** The slots actually laid out, including the member being dragged. */
+  slots: GroupPlan['slots'];
+  placement?: Placement;
   readonly win: BrowserWindow;
   readonly hover: HoverWatch;
   /** The page is there: the frame may be shown, and gets its state. */
@@ -52,6 +55,10 @@ interface Frame {
   /** The shown windows that were put above the frame last (their ids). */
   above: string;
   saveTimer: NodeJS.Timeout | null;
+}
+
+function planFor(group: ResolvedGroup, members: readonly Overlay[], scale: number) {
+  return groupPlan(group.layout, members.map((m) => m.size), scale, group.mode === 'custom' ? group.columns : undefined);
 }
 
 export class Groups {
@@ -150,7 +157,7 @@ export class Groups {
     if (frame) this.layout(frame);
   }
 
-  /** A drop stays within the current frame. The other slots' centres determine its new index. */
+  /** Hit-test the displayed arrangement before the drop triggers another fit. */
   dropped(overlay: Overlay): void {
     const frame = this.frameFor(overlay);
     if (!frame || !this.current(frame) || frame.laying) return;
@@ -160,8 +167,7 @@ export class Groups {
     if (from < 0 || members.length !== group.members.length) return;
     const origin = frame.win.getBounds();
     const { settings } = this.host;
-    const plan = groupPlan(group.layout, members.map((m) => m.size), settings.get().scale);
-    const slots = plan.slots.map((slot) => ({ ...slot, x: slot.x + origin.x, y: slot.y + origin.y }));
+    const slots = frame.slots.map((slot) => ({ ...slot, x: slot.x + origin.x, y: slot.y + origin.y }));
     const to = dropIndex(group.layout, slots, from, overlay.win.getBounds());
     if (to !== from) {
       settings.update(reorderGroup(settings.get(), group, from, to));
@@ -223,7 +229,7 @@ export class Groups {
   private create(group: ResolvedGroup, members: readonly Overlay[]): Frame {
     const { host } = this;
     const { scale } = host.settings.get();
-    const plan = groupPlan(group.layout, members.map((m) => m.size), scale);
+    const plan = planFor(group, members, scale);
     // Where it was; a new group goes around its first window, where that one is.
     const saved = group.position;
     const first = members[0]?.win.getBounds();
@@ -273,6 +279,7 @@ export class Groups {
       group,
       laying: false,
       size: { width: plan.width, height: plan.height },
+      slots: plan.slots,
       win,
       hover: new HoverWatch({
         cursor: () => (physical ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : screen.getCursorScreenPoint()),
@@ -404,19 +411,26 @@ export class Groups {
   private layout(frame: Frame, members = this.members(frame)): void {
     if (!this.current(frame) || frame.laying || !members.length) return;
     const { group } = frame;
-    const plan = groupPlan(group.layout, members.map((m) => m.size), this.host.settings.get().scale);
+    const plan = planFor(group, members, this.host.settings.get().scale);
     const current = frame.win.getBounds();
-    const next = frameBounds(current, frame.size, plan, screen.getDisplayMatching(current).workArea, frame.settled);
+    const area = screen.getDisplayMatching(current).workArea;
+    const next = frameBounds(current, frame.size, plan, area, frame.settled, isReachable, frame.placement);
     frame.size = { width: plan.width, height: plan.height };
+    frame.slots = plan.slots;
     frame.settled = members.every((m) => m.fitted);
     frame.laying = true;
     try {
-      if (next !== current) frame.win.setBounds(next);
+      let origin = current;
+      if (next !== current) {
+        frame.win.setBounds(next);
+        origin = frame.win.getBounds();
+        frame.placement = { wanted: next, actual: origin };
+      }
       members.forEach((member, i) => {
         const slot = plan.slots[i];
         // A window the user is dragging is left alone until it is dropped.
         if (!slot || member.isDragging || member.win.isDestroyed()) return;
-        member.moveTo(next.x + slot.x, next.y + slot.y);
+        member.moveTo(origin.x + slot.x, origin.y + slot.y);
       });
     } finally {
       frame.laying = false;
@@ -469,10 +483,10 @@ export class Groups {
     if (!frame.loaded || frame.win.isDestroyed()) return;
     const { opacity, locked } = this.host.settings.get();
     const { group } = frame;
-    const common = { count, layout: group.layout, opacity, locked };
+    const common = { count, opacity, locked };
     const state: GroupFrameState = group.mode === 'auto'
-      ? { ...common, mode: 'auto', provider: group.provider }
-      : { ...common, mode: 'custom', name: group.name };
+      ? { ...common, mode: 'auto', layout: group.layout, provider: group.provider }
+      : { ...common, mode: 'custom', layout: group.layout, name: group.name };
     const text = JSON.stringify(state);
     if (text === frame.sent) return;
     frame.sent = text;

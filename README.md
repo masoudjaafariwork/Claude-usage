@@ -428,7 +428,7 @@ immediately. The app remembers the mode and keeps the Auto and Custom arrangemen
 - Use **Custom Groups** in the tray to create an empty group or manage any group, even when
   all its cards are closed. Its frame appears when the first member opens.
 - In that list or on a frame’s ⋯ or right-click menu, choose **Rename Group…**, **Stacked, one
-  under another**, **Side by side** or **Ungroup**. Enter saves a name and Escape cancels.
+  under another**, **Side by side**, **Grid** or **Ungroup**. Enter saves a name and Escape cancels.
   **Ungroup** deletes the group and its assignments, including closed ones. Open cards stay in
   place and keep their account data.
 
@@ -441,6 +441,28 @@ card snaps into place shortly after you stop dragging. Compact and expanded card
 Each frame shares one virtual desktop selection. The first open member sets it. Joining cards
 inherit it and leaving cards keep it. Changing desktops for one member moves the entire group.
 Different groups can use different desktops where the operating system supports them.
+
+#### Arrange a Custom group in a grid
+
+Choose **Grid** from the frame’s ⋯ or right-click menu, or from **Custom Groups** in the tray.
+Each group starts with **two columns**. While Grid is selected, open **Grid Columns** to pick
+1–40. The menu shows the saved count, even for an empty group. Switch to Stacked or Side by
+side and back, change grouping mode or restart the app and that choice stays with the group.
+
+<img src="docs/images/overlay-grid.png" alt="Five Claude and ChatGPT accounts in two columns, with two expanded cards above three compact cards" width="648">
+
+Cards fill each row from left to right. With four columns selected and two accounts open,
+the frame uses just two columns. Open three more and the fifth card starts the next row.
+Each column fits its widest card and each row fits its tallest. Compact and expanded cards
+keep their own sizes. The frame refits as usage details change.
+
+Drag a card’s centre onto another cell to take that place. The other cards shift in order.
+The empty end of the last row moves a card to the end. Dropping outside still keeps it in
+the group. Closing a card keeps its assignment, and reordering keeps the shared desktops.
+
+On a small display, a large grid can extend past the edge. Use **Reset position** in the tray
+to recover the header. Try fewer columns for a wide grid, more for a tall one, compact cards,
+a smaller **Size** or **Move to display**. The app keeps your column choice until you change it.
 
 ### Updates
 
@@ -480,6 +502,7 @@ installed app.
 | `npm start` | Build and run with real data |
 | `npm run start:mock` | Run with fake data |
 | `node scripts/start.mjs --mock=critical` | Other scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`, `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`, `several-accounts` (two windows), `first-run`, `renewing`, `sign-in-again`, `leftover-sign-in`, `chatgpt`, `claude-and-chatgpt` (two windows), `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`; add `--theme=light` or `--scale=1.5` to try those |
+| `node scripts/start.mjs --mock=custom-grid` | Five mock accounts in two columns. Try `custom-grid-3`, `custom-grid-four` (another frame and a free card) or `custom-grid-single` after a build. |
 | `npm run screenshot` | Render every mock scenario (plus light-theme and size variants) to `screenshots/` |
 | `npm run screenshot:readme` | Re-render the screenshots at the top of this README (`docs/images/`) |
 | `npm run social-preview` | Render the image link previews show for this repository (`docs/images/social-preview.png`; upload it in the repository's *Settings → Social preview*) |
