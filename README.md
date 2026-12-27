@@ -45,11 +45,9 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   account). Switch between them in menu → *Claude Code account*, or give each account **a window of
   its own** and see them all at once, closing any one on its own; **Remove folder** takes any
   account out again ([below](#several-claude-code-accounts)).
-- **Groups**: two or more windows of one company are packed into one frame with a background of its
-  own — stacked or side by side, evenly spaced. Drag the frame and all its windows move as one; drag
-  a window inside it and it snaps into the place you drop it at. Menu → *Group Claude windows* (or
-  *Group ChatGPT windows*) → *Off* lets you place every window freely instead
-  ([below](#groups)).
+- **[Groups](#groups)** bring related accounts together. Keep the automatic frame per provider,
+  mix Claude and ChatGPT in named groups, or move every card freely. Drag a frame to move its
+  cards together and drag a card within the frame to reorder it.
 
   <img src="docs/images/overlay-group.png" alt="A group: two Claude accounts as compact pills, stacked in one frame with the header “Claude · 2 accounts”" width="400">
 - **ChatGPT limits too**: *Sign in to ChatGPT* (on a new window, or menu → *ChatGPT account* → *Add
@@ -253,7 +251,7 @@ folder*), so they share them. Only one copy runs at a time.
   the tray menu is about all of them). It has show/hide, lock
   (click-through) and refresh now; the data source, the Claude Code and ChatGPT accounts (sign in,
   add or remove folders, a window per account); compact mode and which limits the pill shows, show account, always on top,
-  size, opacity, theme, refresh interval, show on desktops, group Claude / ChatGPT windows, move to display (with more than one
+  size, opacity, theme, refresh interval, show on desktops, grouping, move to display (with more than one
   monitor) and reset position; notifications (with a test notification), keyboard shortcuts and launch at login; the
   settings and logs folders, check for updates, about, restart and quit. *Sign in to Claude Code…*,
   *Install Claude Code…* (and, for an expired sign-in, *Open Claude Code*) shows up when an account needs it, and *Restart to
@@ -363,8 +361,8 @@ in one window you switch or in a window per account:
   one to switch. An added folder opens in a window of its own. **Remove folder** takes any of them out — its window closes (the last one stays,
   without an account) and the overlay forgets its cached numbers; the folder itself stays on disk.
 - **A window per account:** menu → **Claude Code account** → **Open in its own window** → pick an
-  account. It opens next to the other overlay — in one frame with it, a [group](#groups), unless
-  you turned that off — and each window shows its own account's numbers,
+  account. In [Auto](#groups), two open Claude accounts share a frame by default.
+  Each window shows its own account’s numbers,
   e-mail and warnings. While more than one is open, each has a **×** button (and *Close this
   window* in its menu; Alt+F4 works too) that closes just that one; the last window can only be
   hidden. A window's menu (⋯ or right-click) is about that window: switching its account, compact
@@ -375,32 +373,6 @@ in one window you switch or in a window per account:
 - Each account keeps its own last data, pace forecast and notifications. The overlay starts with
   the windows and accounts you had last.
 
-### Groups
-
-As soon as one company has two windows open, they are packed into a **group**: a frame with its own
-background around them — its header says whose they are ("Claude · 2 accounts") — in which the
-windows line up at even gaps, one under another. The frame forms where the first of them is. One
-window alone has no frame.
-
-- Menu (⋯, right-click or the tray) → **Group Claude windows** (or **Group ChatGPT windows**) →
-  **Stacked, one under another**, **Side by side** or **Off — place each window freely**. (The entry
-  is there once that company has two windows.)
-- **Move the group:** drag the frame (its header or its edge); every window in it moves along. *Move
-  to display* and *Reset position* move the whole group too.
-- **Reorder inside the group:** drag a window and drop it; it snaps into the place it was dropped at
-  and the others make room. A window can't be dropped outside its group.
-- A new account of that company joins the group by itself; a window you close leaves it, and the
-  last one left is a free window again. Compact and expanded windows mix; the frame always fits
-  them.
-- The frame's own menu (its ⋯, or a right-click on it) switches between stacked and side by side and
-  has **Ungroup**: every window stays where it is and is free again, each placed on its own as
-  [above](#several-claude-code-accounts). *Off — place each window freely* in the main menu does
-  the same; the app remembers it.
-- Claude and ChatGPT each have their own group, so you can group one and leave the other free. A
-  group is on the same virtual desktops as a whole: choosing desktops for one of its windows moves
-  all of them.
-- macOS and Linux don't tell an app when a drag ends, so a dragged window snaps into its place a
-  moment after it stops moving.
 - Each open window checks its own account's usage (one small request per account per refresh
   interval); an account without a window costs nothing.
 - Or pick the account from the command line — also when the overlay is already running:
@@ -424,6 +396,51 @@ window alone has no frame.
   renewal also runs with each account's own folder.
 - The Claude desktop app fills gaps only for the account it is signed in to (see
   [How it works](#how-it-works)).
+
+### Groups
+
+Choose **Grouping** in the tray or any card’s ⋯ or right-click menu. The change takes effect
+immediately. The app remembers the mode and keeps the Auto and Custom arrangements separately.
+
+- **Auto** (default) brings two or more open accounts of the same provider into one frame.
+  Use **Group Claude windows** or **Group ChatGPT windows** to choose **Stacked, one under another**,
+  **Side by side** or **Off** for that provider. A single remaining card is free. **Ungroup** on
+  an Auto frame turns grouping off for that provider.
+- **Free** releases every card where it is. Move them independently and switch back whenever you like.
+- **Custom** restores your named groups. On the first switch all cards are free. You can mix
+  providers, have several groups for one provider, or keep just one card in a frame.
+
+#### Set up Work and Personal with five accounts
+
+1. Choose **Grouping → Custom**. On your work Claude card, open **Grouping → Create New Group…**,
+   type **Work** and press Enter. On your work ChatGPT card, choose **Grouping → Move to Group → Work**.
+2. Open **⋯** on the Work frame and choose **Side by side**.
+3. On a second Claude card, create **Personal**. Move a third Claude card into Personal and
+   leave the default stacked layout. Leave the fifth card unassigned so it moves independently.
+
+<img src="docs/images/overlay-work.png" alt="Work with Claude and ChatGPT usage side by side in one frame" width="648">
+
+#### Change the arrangement
+
+- **Move to Group** appends the card to its destination. The current group is checked.
+  **Remove from Group** leaves that card open at its current position. Closing a card keeps its
+  slot for reopening. Forgetting the account removes its assignment.
+- Use **Custom Groups** in the tray to create an empty group or manage any group, even when
+  all its cards are closed. Its frame appears when the first member opens.
+- In that list or on a frame’s ⋯ or right-click menu, choose **Rename Group…**, **Stacked, one
+  under another**, **Side by side** or **Ungroup**. Enter saves a name and Escape cancels.
+  **Ungroup** deletes the group and its assignments, including closed ones. Open cards stay in
+  place and keep their account data.
+
+<img src="docs/images/group-editor.png" alt="Rename Group with Work selected for editing" width="344">
+
+Drag the header to move a frame or drag a card within it to reorder. On macOS and Linux the
+card snaps into place shortly after you stop dragging. Compact and expanded cards fit together.
+**Move to display** and **Reset position** move the frame as a unit.
+
+Each frame shares one virtual desktop selection. The first open member sets it. Joining cards
+inherit it and leaving cards keep it. Changing desktops for one member moves the entire group.
+Different groups can use different desktops where the operating system supports them.
 
 ### Updates
 

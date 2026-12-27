@@ -55,7 +55,8 @@ export function freeSpot(area: Rect, size: { width: number; height: number }, ot
   const corner = area.x + area.width - size.width - EDGE_MARGIN;
   let x = corner;
   while (x >= area.x) {
-    const spot = { x, y, ...size };
+    // Recovery may pass full bounds. Their old origin must never override the next candidate.
+    const spot = { x, y, width: size.width, height: size.height };
     const blocking = others.filter((other) => overlaps(spot, other));
     if (blocking.length === 0) return { x, y };
     x = Math.min(...blocking.map((other) => other.x)) - WINDOW_GAP - size.width;

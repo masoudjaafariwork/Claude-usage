@@ -1,4 +1,4 @@
-// Auto frames show their product and menu. Custom frames show the saved name. The whole frame is
+// Auto frames show their product. Custom frames show the saved name. The whole frame is
 // a drag region: dragging it moves the group (main moves the cards along). Sandboxed page: DOM built
 // with textContent only, styles from the stylesheets (the opacity as a CSS variable, through CSSOM).
 import type { GroupFrameApi, GroupFrameState } from '../shared/types';
@@ -50,11 +50,13 @@ function render(state: GroupFrameState): void {
   title.textContent = name;
   title.dir = 'auto';
   head.append(title, h('span', 'g-count', state.count === 1 ? '1 account' : `${state.count} accounts`));
-  menuEnabled = state.mode === 'auto' && !state.locked;
+  menuEnabled = !state.locked;
   if (menuEnabled) {
     const menu = h('button', 'icon-btn', dots());
     menu.type = 'button';
     menu.title = `${name} group`;
+    menu.setAttribute('aria-label', `Group menu for ${name}`);
+    menu.setAttribute('aria-haspopup', 'menu');
     menu.addEventListener('click', () => api.showMenu());
     head.append(menu);
   }

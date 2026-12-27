@@ -8,6 +8,7 @@
 //   --compact / --expanded override the view mode for this run
 //   --theme=<system|dark|light>, --scale=<0.9|1|1.15|1.3|1.5> override theme and size (screenshots)
 //   --group=<vertical|horizontal>  mock runs: every company's windows packed into a group (Phase 14)
+//   --group-shot=<work|personal|single|create|rename|invalid>  one custom-groups screenshot
 //   --keep-occlusion       Windows: leave Chromium's window occlusion tracker on (to test the
 //                          blank-overlay watchdog, D60)
 // User options:
@@ -103,8 +104,10 @@ import { RotatingLog, describeError } from './log';
 import { createLoginItem } from './login-item';
 import { reconcileLoginItem } from './login-item-core';
 import { GROUP_LAYOUTS, GROUP_MIN_WINDOWS, GROUP_PROVIDERS, groupsOf } from './group-core';
+import { GroupEditor } from './group-editor';
+import { groupPatch, validAction, type GroupAction } from './group-management';
 import { Groups } from './groups';
-import { buildGroupMenu, buildMenu, type MenuActions } from './menu';
+import { buildCustomMenu, buildGroupMenu, buildMenu, type MenuActions } from './menu';
 import { MOCK_SCENARIOS, createMockSource, isMockScenario, type MockScenario, type MockSetup } from './mock';
 import { Notifier } from './notifications';
 import { Overlay, type OverlayHost, type OverlaySetup } from './overlay';
@@ -135,13 +138,19 @@ interface CliOptions {
   trayCard: boolean;
   /** Mock runs: every company's windows packed into a group (Phase 14). */
   group: GroupLayout | null;
+  groupShot: typeof GROUP_SHOTS[number] | null;
 }
 
+const GROUP_SHOTS = ['work', 'personal', 'single', 'create', 'rename', 'invalid'] as const;
+
 function parseArgs(argv: string[]): CliOptions {
-  const options: CliOptions = { mock: null, screenshot: null, compact: null, theme: null, scale: null, keepOcclusion: false, trayCard: false, group: null };
+  const options: CliOptions = {
+    mock: null, screenshot: null, compact: null, theme: null, scale: null, keepOcclusion: false, trayCard: false, group: null, groupShot: null,
+  };
   for (const arg of argv) {
     if (arg === '--mock') options.mock = 'normal';
     else if (arg.startsWith('--group=')) options.group = GROUP_LAYOUTS.find((layout) => layout === arg.slice('--group='.length)) ?? null;
+    else if (arg.startsWith('--group-shot=')) options.groupShot = GROUP_SHOTS.find((shot) => shot === arg.slice('--group-shot='.length)) ?? null;
     else if (arg === '--keep-occlusion') options.keepOcclusion = true;
     else if (arg === '--tray-card') options.trayCard = true;
     else if (arg.startsWith('--mock=')) {
@@ -159,6 +168,7 @@ function parseArgs(argv: string[]): CliOptions {
       if (scale !== undefined) options.scale = scale;
     }
   }
+  if (options.mock !== 'custom-groups' || !options.screenshot || options.trayCard) options.groupShot = null;
   return options;
 }
 
@@ -189,6 +199,7 @@ if (!app.requestSingleInstanceLock()) {
 
 /** Menu items that act on the window whose menu it is, or on all windows (menuFor below). */
 type WindowAction =
+  | 'manageGroup'
   | 'closeWindow'
   | 'refresh'
   | 'setCompact'
@@ -302,6 +313,13 @@ function start(): void {
         account,
       })),
     });
+    if (cli.groupShot === 'single') {
+      const [work, personal] = settings.get().customGroups;
+      if (work && personal) settings.update({ customGroups: [
+        { ...work, name: 'پروژه‌های کاری و همکاری با تیم طراحی و توسعهٔ نرم‌افزار', order: work.order.slice(0, 1) },
+        { ...personal, order: [] },
+      ] });
+    }
     for (const folder of folders) accounts.set(folder.dir, folder.account);
     if (mock.updateReady) mockUpdate = { label: 'Restart to update to v9.9.9', enabled: true, action: null, prominent: true };
   }
@@ -422,19 +440,41 @@ function start(): void {
     },
   };
 
-  // Only Auto frames have layout and ungroup menus until Task 15.3.
+  const editor = new GroupEditor(settings, broadcast, Boolean(cli.screenshot));
+  let modeRevision = 0;
+
+  // Native menu callbacks can outlive their window, account, mode or target definition.
+  function manageGroup(action: GroupAction, current: () => boolean): void {
+    if (quitting || !current()) return;
+    const state = settings.get();
+    if (action.kind === 'create' || action.kind === 'rename') {
+      if (validAction(state, action)) editor.open(action, current);
+      return;
+    }
+    const patch = groupPatch(state, action);
+    if (!patch) return;
+    if (action.kind === 'mode') modeRevision++;
+    settings.update(patch);
+    broadcast();
+  }
+
   const groups = new Groups({
     settings,
     log,
     screenshot: Boolean(cli.screenshot),
     desktops,
     overlays: () => overlays,
-    showMenu: (provider, win) => {
-      const group = settings.get().groups[provider];
-      if (group.on && settings.get().groupMode === 'auto') {
-        buildGroupMenu(group.layout, (next) => {
-          if (!win.isDestroyed()) actions.setGroup(provider, next);
+    frameRemoved: () => editor.refresh(),
+    showMenu: (frame, win, current) => {
+      const state = settings.get();
+      if (frame.mode === 'auto') {
+        const group = state.groups[frame.provider];
+        if (group.on) buildGroupMenu(group.layout, (next) => {
+          if (current()) actions.setGroup(frame.provider, next);
         }).popup({ window: win });
+      } else {
+        const group = state.customGroups.find((g) => g.id === frame.id);
+        if (group) buildCustomMenu(group, (action) => manageGroup(action, current)).popup({ window: win });
       }
     },
     isQuitting: () => quitting,
@@ -708,7 +748,7 @@ function start(): void {
    * then the window items (compact mode, refresh, position) act on all of them, and the account lists
    * open and close windows.
    */
-  function menuFor(target: Overlay | null): Menu {
+  function menuFor(target: Overlay | null, fromTray = false): Menu {
     const scoped = target ? [target] : overlays;
     for (const overlay of scoped) overlay.syncDesktop(); // the menu shows where a window really is
     const current = settings.get();
@@ -751,6 +791,11 @@ function start(): void {
       ? scoped.map((o) => ({ label: menuText(shortLabel(o.account), process.platform), entries: desktopEntries(o) }))
       : scoped.slice(0, 1).map((o) => ({ label: null, entries: desktopEntries(o) }));
     const selected = target ? target.account : undefined;
+    const window = target?.win;
+    const revision = modeRevision;
+    const currentMenu = () => !quitting && revision === modeRevision && (fromTray || (
+      target !== null && overlays.includes(target) && target.win === window && !window.isDestroyed() && target.account === selected
+    ));
     return buildMenu(
       current,
       {
@@ -787,6 +832,7 @@ function start(): void {
         notificationsSupported: notices.supported,
         update: mockUpdate ?? updater.menuItem,
         desktops: { title: desktopMenuTitle(process.platform), picker: desktopSupport === 'list', groups: desktopGroups },
+        grouping: { tray: fromTray, account: selected ?? null },
         groups: current.groupMode !== 'auto' ? [] : GROUP_PROVIDERS.filter(
           (provider) => overlays.filter((o) => !o.win.isDestroyed() && o.account !== null && o.provider === provider).length >= GROUP_MIN_WINDOWS,
         ).map((provider) => ({
@@ -797,6 +843,10 @@ function start(): void {
       },
       {
         ...actions,
+        manageGroup: (action) => manageGroup(action, currentMenu),
+        setGroup: (provider, layout) => {
+          if (currentMenu()) actions.setGroup(provider, layout);
+        },
         closeWindow: () => {
           if (target) closeWindow(target, 'menu');
         },
@@ -834,7 +884,7 @@ function start(): void {
   }
 
   /** The tray menu: the window's own while there is one, else the menu of all windows (D108). */
-  const trayMenu = () => menuFor(overlays.length === 1 ? (overlays[0] ?? null) : null);
+  const trayMenu = () => menuFor(overlays.length === 1 ? (overlays[0] ?? null) : null, true);
 
   /** An account in the tray card: e-mail, or the folder while *Show account* is off (screen sharing). */
   function cardName(account: string | null): string | null {
@@ -870,6 +920,7 @@ function start(): void {
   function updateTray(): void {
     if (quitting) return;
     groups.sync();
+    editor.refresh();
     watchDesktops();
     // A ChatGPT account is known from what Codex says when its window polls (no file to read, Phase 12).
     for (const o of overlays) {
@@ -1906,6 +1957,7 @@ function start(): void {
     stopWatchingDesktop();
     for (const login of codexLogins.values()) login.cancel(); // Codex's sign-in waits no longer
     picker.close();
+    editor.close();
     for (const overlay of overlays) overlay.syncDesktop(); // adopt while peers are still known
     groups.dispose();
     for (const overlay of overlays) overlay.stop();
@@ -1927,7 +1979,18 @@ function start(): void {
       trayCard.hover(tray.bounds(), 0);
       void captureAndQuit(() => (trayCard.window ? [trayCard.window] : []), file);
     } else {
-      void captureAndQuit(() => groups.screenshots(), file);
+      const shot = cli.groupShot;
+      const group = settings.get().customGroups[0];
+      if (group && (shot === 'create' || shot === 'rename' || shot === 'invalid')) {
+        editor.open(shot === 'rename' ? { kind: 'rename', id: group.id, name: group.name } : { kind: 'create', card: null },
+          () => true, shot === 'invalid');
+        void captureAndQuit(() => (editor.window?.isVisible() ? [editor.window] : []), file);
+      } else {
+        void captureAndQuit(() => {
+          const all = groups.screenshots();
+          return shot ? (shot === 'personal' ? all.slice(1, 2) : all.slice(0, 1)) : all;
+        }, file);
+      }
     }
   }
 

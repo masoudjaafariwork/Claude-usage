@@ -91,6 +91,8 @@ const SITE_IMAGES = [
   { file: 'card-chatgpt.png', scenario: 'chatgpt', view: 'expanded', theme: 'dark' },
   { file: 'pill-claude-chatgpt.png', scenario: 'claude-and-chatgpt', view: 'compact', theme: 'dark' },
   // Groups (Phase 14): one picture per group, the frame with its windows on it.
+  { file: 'group-work.png', scenario: 'custom-groups', view: 'expanded', theme: 'dark', shot: 'work' },
+  { file: 'group-personal.png', scenario: 'custom-groups', view: 'compact', theme: 'dark', shot: 'personal' },
   { file: 'group-side-by-side.png', scenario: 'several-accounts', view: 'expanded', theme: 'dark', group: 'horizontal' },
   { file: 'group-stacked.png', scenario: 'several-accounts', view: 'compact', theme: 'dark', group: 'vertical' },
 ];
@@ -113,6 +115,7 @@ const SHOTS = [
   { width: 1280, theme: 'dark', lang: 'fa' },
   { width: 1280, theme: 'light', lang: 'fa' },
   { width: 390, theme: 'dark', lang: 'fa' },
+  { width: 390, theme: 'light', lang: 'fa' },
 ];
 const shotFile = ({ width, theme, lang }) => `site-${lang ? `${lang}-` : ''}${width}-${theme}.png`;
 
@@ -398,11 +401,12 @@ function renderImages(only) {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
 
-  for (const { file, scenario, view, theme, scale = 1, group } of SITE_IMAGES) {
+  for (const { file, scenario, view, theme, scale = 1, group, shot } of SITE_IMAGES) {
     if (only.length > 0 && !only.includes(file)) continue;
     const target = join(imagesDir, file);
     rmSync(target, { force: true });
     const args = [root, `--mock=${scenario}`, `--${view}`, `--theme=${theme}`, `--scale=${scale}`];
+    if (shot) args.push(`--group-shot=${shot}`);
     if (group) args.push(`--group=${group}`);
     args.push('--force-device-scale-factor=2', `--screenshot=${target}`);
     const run = spawnSync(electronPath, args, { stdio: 'inherit', env, timeout: 30_000 });

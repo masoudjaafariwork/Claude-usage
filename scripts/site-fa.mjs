@@ -217,8 +217,52 @@ export const FA = [
     'همه را با هم جابه‌جا کنید',
   ],
   [
-    'Open a second Claude window — or a second ChatGPT window — and the two line up in one frame, evenly spaced. Drag the frame and every window in it comes along.',
-    'پنجرهٔ دوم Claude یا ChatGPT را که باز کنید، هر دو با فاصلهٔ یکسان در یک قاب می‌نشینند. قاب را بکشید تا همهٔ پنجره‌های داخلش با آن بیایند.',
+    'Choose <em>Grouping</em> in the tray or on a card. In <em>Auto</em>, the default, two or more open accounts of one provider share a frame. Drag the header to move them together.',
+    'از سینی سیستم یا منوی کارت، <em>Grouping</em> را انتخاب کنید. در حالت پیش‌فرض <em>Auto</em>، دو یا چند حساب باز از یک سرویس در یک قاب قرار می‌گیرند. با کشیدن سربرگ، همه را با هم جابه‌جا کنید.',
+  ],
+  [
+    'Keep automatic groups by provider, mix Claude and ChatGPT in <a href="#custom-groups">custom groups</a> or choose <em>Free</em> to move each card independently.',
+    'گروه‌بندی خودکار بر اساس سرویس را نگه دارید، Claude و ChatGPT را در <a href="#custom-groups">گروه‌های دلخواه</a> کنار هم بگذارید یا با <em>Free</em> هر کارت را جداگانه جابه‌جا کنید.',
+  ],
+  [
+    'Custom groups',
+    'گروه‌های دلخواه',
+  ],
+  [
+    'Work and personal, each in its own frame',
+    'حساب‌های کاری و شخصی، هر کدام در قاب خودشان',
+  ],
+  [
+    'Choose <em>Grouping</em> → <em>Custom</em> to organize cards by purpose. Pair Claude with ChatGPT for work, stack two Claude accounts for personal projects and leave a fifth card free.',
+    'در منوی <em>Grouping</em> با انتخاب <em>Custom</em> کارت‌ها را بر اساس کاربردشان بچینید. برای کار، Claude و ChatGPT را کنار هم بگذارید، برای پروژه‌های شخصی دو حساب Claude را زیر هم بچینید و کارت پنجم را آزاد بگذارید.',
+  ],
+  [
+    'alt="Work contains a Claude card and a ChatGPT card side by side."',
+    'alt="یک کارت Claude و یک کارت ChatGPT کنار هم در قاب کاری."',
+  ],
+  [
+    'alt="Personal contains two compact Claude cards stacked vertically."',
+    'alt="دو کارت فشردهٔ Claude زیر هم در قاب شخصی."',
+  ],
+  [
+    '<b>Work</b> Two providers, one project.',
+    '<b>کاری</b> دو سرویس برای یک پروژه.',
+  ],
+  [
+    '<b>Personal</b> Two compact Claude cards.',
+    '<b>شخصی</b> دو کارت فشردهٔ Claude.',
+  ],
+  [
+    '<b>Start with one card</b> In its <em>Grouping</em> menu, choose <em>Create New Group…</em> and enter a name. On another card, choose <em>Move to Group</em> to join it.',
+    '<b>با یک کارت شروع کنید</b> از منوی <em>Grouping</em> آن، <em>Create New Group…</em> را انتخاب کنید و نامی بنویسید. کارت بعدی را با <em>Move to Group</em> به گروه اضافه کنید.',
+  ],
+  [
+    '<b>Manage every group</b> Use the frame menu or <em>Custom Groups</em> in the tray to rename, stack or place cards side by side. The tray also lists empty groups.',
+    '<b>گروه‌ها را مدیریت کنید</b> از منوی قاب یا <em>Custom Groups</em> در سینی سیستم، نام گروه را تغییر دهید و کارت‌ها را زیر هم یا کنار هم بچینید. گروه‌های خالی هم در سینی سیستم دیده می‌شوند.',
+  ],
+  [
+    '<b>Keep your cards open</b> Choose <em>Remove from Group</em> for one card or <em>Ungroup</em> to delete a group. Cards keep their positions and shared desktop selection.',
+    '<b>کارت‌ها را باز نگه دارید</b> با <em>Remove from Group</em> یک کارت را جدا کنید یا با <em>Ungroup</em> گروه را حذف کنید. کارت‌ها در جای خود و روی همان دسکتاپ‌های مشترک می‌مانند.',
   ],
   [
     'alt="A frame headed “Claude · 2 accounts” with two expanded cards side by side: one account’s session at 23 %, the other’s at 78 %."',
@@ -271,10 +315,6 @@ export const FA = [
   [
     '<h3>Groups</h3>',
     '<h3>گروه‌بندی</h3>',
-  ],
-  [
-    'Several Claude windows — or several ChatGPT windows — sit in one frame, stacked or side by side. Drag the frame and they all move as one; drag a window inside it to reorder. Or turn it off and place every window freely.',
-    'چند پنجرهٔ Claude یا چند پنجرهٔ ChatGPT در یک قاب می‌نشینند، زیر هم یا کنار هم. قاب را بکشید تا همه با هم جابه‌جا شوند، یا پنجره‌ای را داخلش بکشید تا ترتیب عوض شود. می‌توانید خاموشش هم بکنید.',
   ],
   [
     '<h3>Compact pill</h3>',

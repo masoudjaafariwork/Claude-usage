@@ -4,12 +4,14 @@ import type { ClaudeCodeAction, CodexAction } from '../shared/format';
 import type { ClaudeSourceMode, CodexSourceMode, GroupLayout, Provider } from '../shared/types';
 import type { AccountMenuEntry } from './claude-accounts';
 import type { CodexMenuEntry } from './codex-accounts';
+import { cardTarget, GROUP_MODES, groupLabels, type GroupAction } from './group-management';
+import type { CustomGroup } from './group-membership';
 import { NOTIFY_THRESHOLDS } from './notifications-core';
 import { OPACITY_OPTIONS, REFRESH_INTERVAL_OPTIONS_SEC, SCALE_OPTIONS, type Settings, type ThemeSetting } from './settings';
 import { shortcutLabel, type ShortcutState, type ShortcutsStatus } from './shortcuts-core';
 import { dotPng } from './tray-icon';
 import type { UpdateMenuItem } from './update-core';
-import type { DesktopMenuEntry, DesktopSet } from './virtual-desktops-core';
+import { menuText, type DesktopMenuEntry, type DesktopSet } from './virtual-desktops-core';
 
 let updateDot: NativeImage | null = null;
 
@@ -69,6 +71,7 @@ export interface MenuActions {
    * window of *Show on desktop* (MenuContext.desktops.groups).
    */
   setDesktops(group: number, set: DesktopSet): void;
+  manageGroup(action: GroupAction): void;
   /**
    * Pack every window of one company into a group (Phase 14) — one under another or side by side —
    * or place them freely again (null).
@@ -169,6 +172,8 @@ export interface MenuContext {
    * labelled with its account, so every window can be set from any desktop.
    */
   desktops: { title: string; picker: boolean; groups: ReadonlyArray<{ label: string | null; entries: readonly DesktopMenuEntry[] }> };
+  /** The tray manages definitions even when only one card is open. */
+  grouping: { tray: boolean; account: string | null };
   /**
    * Groups (Phase 14): the companies with two or more windows open (fewer is nothing to group), each
    * with how its windows are packed now (null = placed freely).
@@ -181,19 +186,19 @@ const GROUP_LAYOUT_ITEMS: ReadonlyArray<{ layout: GroupLayout; label: string }> 
   { layout: 'horizontal', label: 'Side by side' },
 ];
 
-/**
- * The choices of *Group … windows* (also the group frame's own menu): stacked, side by side, off —
- * one radio group. No separator between them: radio items on either side of one are two groups, and
- * a group without a checked item shows its first one as checked (*Stacked* and *Off* both, then).
- */
+/** Keep layout radios contiguous. Auto appends Off to this same radio group (D122). */
+function layoutItems(layout: GroupLayout | null, pick: (layout: GroupLayout) => void): MenuItemConstructorOptions[] {
+  return GROUP_LAYOUT_ITEMS.map((item) => ({
+    label: item.label,
+    type: 'radio',
+    checked: layout === item.layout,
+    click: () => pick(item.layout),
+  }));
+}
+
 function groupItems(layout: GroupLayout | null, offLabel: string, pick: (layout: GroupLayout | null) => void): MenuItemConstructorOptions[] {
   return [
-    ...GROUP_LAYOUT_ITEMS.map((item): MenuItemConstructorOptions => ({
-      label: item.label,
-      type: 'radio',
-      checked: layout === item.layout,
-      click: () => pick(item.layout),
-    })),
+    ...layoutItems(layout, pick),
     { label: offLabel, type: 'radio', checked: layout === null, click: () => pick(null) },
   ];
 }
@@ -201,6 +206,64 @@ function groupItems(layout: GroupLayout | null, offLabel: string, pick: (layout:
 /** The menu of a group's frame (its ⋯ button, a right-click on it): how it is packed, and ungroup. */
 export function buildGroupMenu(layout: GroupLayout, pick: (layout: GroupLayout | null) => void): Menu {
   return Menu.buildFromTemplate(groupItems(layout, 'Ungroup (place each window freely)', pick));
+}
+
+type ManageGroup = MenuActions['manageGroup'];
+
+/** Both a Custom frame and its tray entry edit the same saved definition. */
+function customItems({ id, name, layout }: CustomGroup, pick: ManageGroup): MenuItemConstructorOptions[] {
+  return [
+    { label: 'Rename Group…', click: () => pick({ kind: 'rename', id, name }) },
+    { type: 'separator' },
+    ...layoutItems(layout, (next) => pick({ kind: 'layout', id, layout: next })),
+    { type: 'separator' },
+    { label: 'Ungroup', click: () => pick({ kind: 'ungroup', id }) },
+  ];
+}
+
+export function buildCustomMenu(group: CustomGroup, pick: ManageGroup): Menu {
+  return Menu.buildFromTemplate(customItems(group, pick));
+}
+
+function groupingItems(settings: Readonly<Settings>, { tray, account }: MenuContext['grouping'], pick: ManageGroup): MenuItemConstructorOptions[] {
+  const grouping: MenuItemConstructorOptions[] = GROUP_MODES.map((mode) => ({
+    label: mode[0]!.toUpperCase() + mode.slice(1),
+    type: 'radio',
+    checked: settings.groupMode === mode,
+    click: () => pick({ kind: 'mode', mode }),
+  }));
+  const items: MenuItemConstructorOptions[] = [{ label: 'Grouping', submenu: grouping }];
+  if (settings.groupMode !== 'custom') return items;
+
+  const card = tray ? null : cardTarget(settings, account);
+  if (!tray && !card) return items;
+  const entries = groupLabels(settings.customGroups, new Set(settings.windows.map((w) => w.account)));
+  const create = { label: 'Create New Group…', click: () => pick({ kind: 'create', card }) };
+  if (tray) {
+    const submenu: MenuItemConstructorOptions[] = [create];
+    if (entries.length) submenu.push({ type: 'separator' });
+    for (const { group, label } of entries) {
+      submenu.push({ label: menuText(label, process.platform), submenu: customItems(group, pick) });
+    }
+    items.push({ label: 'Custom Groups', submenu });
+  } else if (card) {
+    grouping.push({ type: 'separator' });
+    if (entries.length) {
+      grouping.push({
+        label: 'Move to Group',
+        submenu: entries.map(({ group, label }): MenuItemConstructorOptions => ({
+          label: menuText(label, process.platform),
+          type: 'checkbox',
+          checked: card.source === group.id,
+          enabled: card.source !== group.id,
+          click: () => pick({ kind: 'move', card, destination: group.id }),
+        })),
+      });
+    }
+    grouping.push(create);
+    if (card.source) grouping.push({ label: 'Remove from Group', click: () => pick({ kind: 'move', card, destination: null }) });
+  }
+  return items;
 }
 
 /** Menu items of *Show on desktop* entries; `pick` gets the window's desktops after a click. */
@@ -456,6 +519,7 @@ export function buildMenu(settings: Readonly<Settings>, context: MenuContext, ac
     context.desktops.picker
       ? { label: 'Show on desktops…', click: () => actions.openDesktopPicker() }
       : { label: context.desktops.title, submenu: desktopItems(context.desktops.groups, actions) },
+    ...groupingItems(settings, context.grouping, actions.manageGroup),
     // Groups (Phase 14): all windows of one company in one frame that moves as one.
     ...context.groups.map(({ provider, name, layout }): MenuItemConstructorOptions => ({
       label: `Group ${name} windows`,

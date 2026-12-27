@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | In Progress (2026-12-27). Tasks 15.1 and 15.2 complete. Next session — 15.3 |
+| **Status** | In Progress (2026-12-28). Tasks 15.1–15.3 complete. Next session — 15.4 |
 | **Depends on** | [Phase 14](../archive/phases/phase-14-groups.md), including desktop support from Phases 10–11 |
 | **Size** | Seven sequential tasks, one per session, on `feature/custom-groups` |
 
@@ -23,7 +23,7 @@ and where a drop can go. Phase 13 is independent.
 
 - [x] **15.1** Save and resolve groups, migrate settings and test membership rules.
 - [x] **15.2** Run multiple independent frames and verify mixed groups with mock data.
-- [ ] **15.3** Add mode selection, named groups and menu-based account moves.
+- [x] **15.3** Add mode selection, named groups and menu-based account moves.
 - [ ] **15.4** Add configurable grids and grid reordering.
 - [ ] **15.5** Drag cards across groups and between a group and the desktop.
 - [ ] **15.6** Add group appearance, compact/expanded actions, collapse, hide and lock.
@@ -335,3 +335,107 @@ The three outputs follow definition order, then free windows in opening order.
 5. Verify menu-only use, including stale targets and a persisted restart in isolated userData.
    The standard custom mock intentionally resets. Add the README and bilingual site explanation
    with a mixed frame image. Leave grids and cross-group dragging for 15.4 and 15.5.
+
+### 2026-12-28 — 15.3 complete
+
+**Public controls (D130).** The tray and every card offer *Grouping* with consecutive native
+Auto, Free and Custom radio items. The mode patch changes only `groupMode`. Auto preserves
+provider controls, Free releases the cards in place and Custom restores saved definitions.
+An unassigned card stays free. No account-specific actions appear without an account.
+
+- In Custom, the card's *Grouping* menu offers *Create New Group…*, *Move to Group* when
+  destinations exist, and *Remove from Group* for a member. The current destination is checked
+  and disabled. A move appends to the saved order, including any closed accounts.
+- *Custom Groups* in the tray creates an empty definition even with one window open. The list
+  includes closed and empty groups, with open and assigned counts. Repeated or shortened names
+  that look alike get their list number. Each entry and the corresponding frame's ⋯ or context
+  menu use the same rename, layout and ungroup items. The two layout radios are adjacent.
+  Ungroup immediately deletes that definition, including closed assignments. Open windows stay
+  where they are. Auto's existing Ungroup still turns off that provider.
+
+**Name editor and action lifetime (D131–D132).** `GroupEditor` opens at the cursor with the
+app's theme and Size. Its isolated, sandboxed page loads only local script and CSS, denies
+navigation and popups and receives just the initial text or null and any error. The typed
+preload sends a name or cancel. Main checks the exact WebContents and main frame. IPC listeners
+are scoped to the editor's WebContents. Enter submits, Escape, Cancel and closing discard the
+draft. Repeating a command preserves the draft. Choosing a different target cancels it. Closing,
+replacement, renderer loss and shutdown invalidate the session.
+
+- `validateGroupName` shares the 15.1 trim, ASCII control and 100 UTF-16 code unit rules.
+  `GroupEdit.submit` consumes a valid submission once. A new UUID and optional `moveAccount`
+  produce one complete store patch. Renaming changes only the name. The renderer uses plain text,
+  automatic direction and ellipsis with space reserved for the count and menu.
+- `manageGroup` rechecks the menu's mode revision, original overlay and BrowserWindow and
+  account. Frame requests carry no renderer-selected ID. `Groups` resolves the sender, validates
+  the live frame and lock, and refreshes the editor when a frame disappears. Pure checks in
+  `group-management.ts` reject changed sources, missing destinations and obsolete rename requests.
+  All patches use current settings. The existing delayed position save merges by ID.
+- `broadcast()` updates cards, runs `Groups.sync()`, refreshes the tray and updates the desktop
+  picker. No usage services restart. D128 still propagates the surviving destination member's set.
+  A first member brings its own set. Removing or ungrouping keeps it. Desktop settings remain
+  per window. D133 fixes recovery on show when a released card was outside the work area.
+
+**Mock commands** (close an interactive mock before starting another)
+
+```sh
+npm run build
+node scripts/start.mjs --mock=custom-groups
+npm run screenshot -- screenshots/target custom-groups custom-groups-light group-stacked group-side-by-side group-light
+npm run screenshot -- screenshots/target group-create group-rename group-rename-light group-invalid group-single
+```
+
+The five-card fixture and ordinary mock defaults are unchanged. The second screenshot command
+writes one PNG per name. The single-card variant has a long Persian name and an empty definition.
+For a single public render use `--group-shot=work` or `--group-shot=personal` with
+`--mock=custom-groups --screenshot=<file>`. The README shows Work and the editor. The site
+shows Work and Personal together, with English and Persian instructions.
+
+**Verification** on Windows, Node 22.19.0 and Electron 44.4.5
+
+- `npm run check` passed both TypeScript projects and 316 tests, including 10 new management tests
+  and a regression test for free-card recovery. `npm run build` passed.
+- A temporary harness started with five fake accounts and no definitions, disabled global
+  shortcuts and activation, captured native menu objects instead of displaying popups, and ran
+  their click handlers. Built Work and Personal, checked all mode and layout radios, five distinct
+  overlays and two frames, an independent fifth card, provider menus only in Auto, rename without
+  ID or membership changes, transfers, detach, close/reopen, tray creation, assignment to empty,
+  cancel, multi-card ungroup, closed groups, duplicate labels, a one-card tray and mode round trips.
+  Compared both saved configurations, positions, layouts and ordered members after a second launch
+  using the same scratch file with mock initialization bypassed. Passed at native 125% and Electron
+  scale overrides of 100% and 150%. Allowed async account refreshes and pending moves to settle
+  before comparing bounds.
+- Checked editor focus and selection in the DOM, injected Enter and Escape, invalid payloads,
+  double submission, early close, cancellation, stale menus, switched and closed cards, lost
+  frames, editor replacement and quitting with a draft. Verified repeated refits, independent
+  frame bounds, long RTL text, global lock, opacity, topmost toggle, hide/show, position reset
+  and simulated rebuilds. The picker ran with fake desktop lists and placement. No native
+  desktop switch or real account access.
+- Full and targeted screenshots, `npm run screenshot:readme`, `npm run site:images`,
+  `npm run site:build` and `npm run site:shot` passed. Inspected Auto and Custom frames,
+  free cards, tray, compact and expanded views, both themes, editor and validation, README,
+  and the groups sections in nine website captures including Persian mobile in both themes.
+  Fixed a missing editor close icon. Only new mock renders are included. No social preview change.
+- Manual checks remain for native menu and keyboard interaction, pointer dragging, physical
+  monitor changes, Task View and real desktop switches, native topmost stacking, actual process
+  crashes, macOS and Linux. The local Electron book was unavailable at its configured path.
+
+**Handoff for 15.4 — Grid Layouts**
+
+1. Keep Phase 15 active on `feature/custom-groups`. Implement only 15.4. Keep Auto's two
+   layouts, provider settings, CLI flags and D122 radios unchanged. Give Custom a distinct
+   layout type if needed. Review `sanitizeFrame`, `sanitizeCustomGroups`, `ResolvedGroup`,
+   `GroupFrameState`, creation defaults and round trips. Store a bounded positive column count,
+   default two, and retain the preference when the active member count falls.
+2. Extend the shared Custom tray/frame `customItems` in `menu.ts` and the pure patch in
+   `group-management.ts`. Preserve contiguous layout radios and allow editing empty groups.
+   Revalidate the definition ID on delayed clicks. Keep the existing editor scoped to names.
+3. Use fitted sizes for row-major slots in `groupPlan`. Use maximum widths by occupied column
+   and maximum heights by row. Keep D121, D129, header metrics and the one-DIP tolerance.
+   Thread the same plan inputs through both `Groups.layout` and `Groups.dropped`. Define
+   deterministic targets for gaps and the partial final row. Retain the visible-to-saved
+   translation in `reorderGroup` so closed members keep their slots and desktops remain stable.
+4. Cover odd counts, sparse rows, mixed sizes, both axes, malformed preferences, one card,
+   empty definitions, repeated resizing near edges and monitor limits. Compare unaffected groups,
+   restart with scratch persistence, and inspect grid renders at multiple scales. Refresh README
+   and both website languages. Leave cross-group drag and presentation controls for 15.5–15.6.
+   Keep this file in `docs/phases/` until 15.7 is complete.

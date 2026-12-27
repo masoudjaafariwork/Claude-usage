@@ -818,6 +818,7 @@ h3 {
 }
 
 .group-shot figcaption {
+  text-align: center;
   margin-top: 18px;
   color: var(--muted);
   font-size: 0.95rem;

@@ -23,10 +23,18 @@ export function knownAccountKeys({ claudeCodeDirs, codexHomes }: Accounts): Set<
 // The caller supplies a fresh token (e.g. a UUID). A colon is reserved for Auto frame IDs.
 const validId = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id);
 
+/** The editor and settings reader accept exactly the same trimmed names. */
+export function validateGroupName(value: unknown): { name: string } | { error: string } {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (!name) return { error: 'Enter a group name.' };
+  if (name.length > 100) return { error: 'Use at most 100 characters.' };
+  if (/[\x00-\x1f\x7f]/.test(name)) return { error: 'Remove control characters from the name.' };
+  return { name };
+}
+
 function groupName(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const name = value.trim();
-  return name && name.length <= 100 && !/[\x00-\x1f\x7f]/.test(name) ? name : null;
+  const result = validateGroupName(value);
+  return 'name' in result ? result.name : null;
 }
 
 /** First valid definition per ID wins. Each known account can be claimed only once, in file order. */

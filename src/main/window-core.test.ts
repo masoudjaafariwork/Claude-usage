@@ -87,6 +87,12 @@ test('freeSpot: the top-right corner, else side by side to the left of the other
   assert.deepEqual(freeSpot(area, size, row), { x: 1592, y: 16 });
 });
 
+test('recovering a released card checks each new spot even when given its previous bounds', () => {
+  const released = { x: 1200, y: 1200, width: 312, height: 300 };
+  const frame = { x: 1580, y: 10, width: 328, height: 600 };
+  assert.deepEqual(freeSpot(area, released, [frame]), { x: 1260, y: 16 });
+});
+
 test('popupBounds: below and right of the cursor, else above / left, inside the work area (the desktop picker)', () => {
   const area: Rect = { x: 0, y: 0, width: 1920, height: 1040 }; // taskbar at the bottom
   const size = { width: 400, height: 160 };

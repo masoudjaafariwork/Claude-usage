@@ -20,21 +20,23 @@ Living record of where the project stands. Update it at the end of every session
 | [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); fix D113 (sign-in with a one-time code) in 2.1.2, D115 (free port 1455) in 2.2.0, D117 (a sign-in Codex couldn't check is kept) in 2.2.1; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 | [13 — Claude usage through Claude Code's own `/usage`](phases/phase-13-usage-through-claude-code.md) | Planned |
 | [14 — Groups: every window of one company in one frame](archive/phases/phase-14-groups.md) | ✅ Done (2026-12-22) — released as 2.3.0; real dragging (the frame, a window inside it), a restart with a group, virtual desktops with a group, macOS / Linux: owner's manual tests |
-| [15 — Custom account groups](phases/phase-15-custom-groups.md) | In Progress — 15.1–15.2 complete (2026-12-27), next 15.3 on `feature/custom-groups` |
+| [15 — Custom account groups](phases/phase-15-custom-groups.md) | In Progress — 15.1–15.3 complete (2026-12-28), next 15.4 on `feature/custom-groups` |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
 [`archive/phases/`](archive/phases/) (D88). Index and general prompts: [`BACKLOG.md`](BACKLOG.md).
 
-## What works today (Phases 1–12, 14 and 15.1–15.2)
+## What works today (Phases 1–12, 14 and 15.1–15.3)
 
-- **Custom account groups (15.2, internal settings and mocks)** — independent frames by group ID,
-  including mixed accounts, one-member groups and free cards. In Free all cards move independently.
-  Configurations survive mode switches. The public controls still cover Auto only. For the
+- **Custom account groups (15.3)** — *Grouping* on a card or in the tray selects Auto, Free
+  or Custom. In Custom, the card's *Grouping* menu creates, moves and detaches. *Custom Groups*
+  in the tray creates empty groups and manages every saved group. The tray and frame both offer
+  rename, layout and ungroup. Each frame has independent positioning and a shared set of desktops.
+  Configurations survive mode switches. For the
   [five-card fixture and verification](phases/phase-15-custom-groups.md#result) use
   `node scripts/start.mjs --mock=custom-groups` after a build.
 
-- **Groups (Phase 14):** two or more windows of one company are packed into one frame — the default,
+- **Auto groups (Phase 14):** two or more windows of one company are packed into one frame — the default,
   stacked (D122); menu → *Group Claude windows* / *Group ChatGPT windows* (shown for a company with
   two windows or more) → *Stacked, one under another* / *Side by side* / *Off — place each window
   freely*. The frame is a window of
@@ -341,6 +343,10 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D127 | **Reconcile live frames by resolved ID.** Plan each frame from live overlays and keep the last resolved group on that frame. Use the same partition for captures, in definition order followed by free windows. Only an Auto group dissolving in Auto resets its position (D122). | A provider may now appear in several frames. Each frame guards its own layout, callbacks, hover watch and debounced writes. Flush a pending move on controlled teardown and merge into current settings by ID. A delayed callback from an old window cannot affect its replacement. |
 | D128 | **The first open member establishes the desktop set.** On subsequent syncs the first surviving member of the previous layout supplies the set to joiners. Share explicit desktop choices and adopted Task View changes with the other members and frame. | Insertion at zero and reorder must preserve the destination. A card leaving keeps its set. D79–D86 still own placement and fallback. Windows remembers the last desktop within a set, which new members and the frame can inherit with `carryOver`. No desktop field on group definitions. |
 | D129 | **Use the previous planned size for edge anchoring within D121's one-DIP tolerance.** Keep the actual origin while moving. Place frames and cards with fitted bounds for display changes and reset. | On Windows at 125%, toggling both Personal cards five times moved the frame 19 DIPs right. A height change was anchoring against the rounded-up width. With `frameBounds` the same sequence returned to its original coordinates. |
+| D130 | **Keep mode selection and management in native menus.** One uninterrupted radio group on every card and in the tray. Card actions belong to *Grouping*. *Custom Groups* in the tray lists all definitions with open and assigned counts. The tray and frame share the same Custom controls. | Even a one-window tray can create an empty group. Duplicate or truncated labels get an ordinal in both lists. Commands use stable IDs. Auto keeps D122. |
+| D131 | **Main owns the edit.** One sandboxed editor uses window-scoped IPC for text and cancel. Check the sender and main frame. Successful edits and cancellations end the request. Generate UUIDs in main and use the settings validator. | A renderer never picks an account or a group ID. Retrying invalid input is safe. A different target replaces the old editor, isolating delayed messages. |
+| D132 | **Revalidate each grouping command against current state.** Check the mode revision, originating window, account and assignment, live frame or saved definition as applicable. Apply a single patch then broadcast. | Creating from a card composes creation and transfer. A rename preserves concurrent position and order updates. Detaching and ungrouping keep windows alive. D128 handles desktop inheritance during reconciliation. |
+| D133 | **Free spot searches use only width and height from the input size.** Always use the current candidate's coordinates. | After leaving a tall Auto frame a released card can need recovery on show. Spreading its full old bounds over the candidate could keep testing the same occupied spot forever. Reproduced at 150% and fixed in `window-core.ts`. |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -814,7 +820,7 @@ Kept for the record in case Anthropic ever offers an official way.
     group. The owner grouped the real ChatGPT windows on 2026-12-23 (side by side, then stacked;
     nothing in the log but the two choices). Otherwise mock runs driven through the inspector,
     screenshots and unit tests only (sessions 59, 60).
-- **Custom account groups (15.2)** — management UI is pending 15.3. The `custom-groups` fixture
+- **Custom account groups (15.3)** — the `custom-groups` fixture
   resets on launch. Real pointer drags, physical monitor removal, native virtual desktop changes,
   macOS, X11 and Wayland remain manual checks. Large linear groups can exceed the work area.
 
@@ -1417,3 +1423,17 @@ entries go below and keep numbering on.
   switches, physical monitor removal, macOS and Linux remain open. No access to the Electron book
   at its configured path. See the [15.3 handoff](phases/phase-15-custom-groups.md#result).
   Phase 15 stays in progress. Management UI and public documentation are next.
+
+### 2026-12-28 — Session 66 — Phase 15.3 group management
+
+- Added mode radios, Custom card moves, the tray list and frame controls, a secure name editor
+  and scoped action validation (D130–D132). Fixed recovery of a released card (D133).
+- Both type checks and 316/316 tests passed (305 existing, 11 new). Build, full and targeted
+  screenshots, README renders, website images, bilingual build and nine site captures passed.
+  Reviewed mock PNGs for cards, frames, editor, validation, README and both site languages.
+  The social preview's card and pill are unchanged. No deployment or release.
+- Isolated Windows Electron runs with fake accounts exercised real menu callbacks and editor IPC
+  through the five-account workflow, including restarts at 100%, 125% and 150%. Desktop APIs,
+  keyboard input and recovery triggers were simulated. See the [15.4 handoff](phases/phase-15-custom-groups.md#result)
+  for details and manual gaps. The external Electron book was unavailable at its configured path.
+  Phase 15 remains in progress on `feature/custom-groups`.

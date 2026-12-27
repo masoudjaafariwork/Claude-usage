@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'" />
+    <title>Group name</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="group-editor.css" />
+  </head>
+  <body>
+    <form aria-labelledby="heading">
+      <header>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M2 8h16M10 8v9"/></svg>
+        <h1 id="heading">Create New Group</h1>
+        <button type="button" class="icon-btn" id="close" aria-label="Close" title="Close (Esc)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </header>
+      <label for="name">Group name <span id="count"></span></label>
+      <input id="name" dir="auto" autocomplete="off" aria-describedby="error count" aria-required="true" />
+      <div role="alert" id="error"></div>
+      <footer>
+        <button type="button" id="cancel">Cancel</button>
+        <button type="submit" id="save">Create</button>
+      </footer>
+    </form>
+    <script src="group-editor.js"></script>
+  </body>
+</html>

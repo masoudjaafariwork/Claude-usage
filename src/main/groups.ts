@@ -3,7 +3,7 @@
 // during that transition, while the settings retain the full order (including closed accounts).
 import { BrowserWindow, ipcMain, screen, type Display, type IpcMainEvent, type Rectangle } from 'electron';
 import { join } from 'node:path';
-import type { GroupFrameState, Provider } from '../shared/types';
+import type { GroupFrameState } from '../shared/types';
 import { GROUP_METRICS, dropIndex, groupPlan } from './group-core';
 import { frameBounds, framePlan, framePosition, groupDesktops, reorderGroup, resetOnRemoval } from './group-lifecycle';
 import { groupForAccount, type ResolvedGroup } from './group-membership';
@@ -26,7 +26,9 @@ export interface GroupsHost {
   /** The open overlay windows. */
   overlays(): readonly Overlay[];
   /** The group's own menu (layout, ungroup), for its ⋯ button and a right-click on the frame. */
-  showMenu(provider: Provider, win: BrowserWindow): void;
+  showMenu(group: ResolvedGroup, win: BrowserWindow, current: () => boolean): void;
+  /** Invalidate an editor tied to the old frame even on a standalone rebuild. */
+  frameRemoved(): void;
   isQuitting(): boolean;
 }
 
@@ -62,13 +64,12 @@ export class Groups {
 
   private readonly onMenu = (event: IpcMainEvent) => {
     const frame = [...this.frames.values()].find((f) => !f.win.isDestroyed() && event.sender === f.win.webContents);
-    if (frame) this.showMenu(frame);
+    if (frame && event.senderFrame === event.sender.mainFrame) this.showMenu(frame);
   };
 
   private showMenu(frame: Frame): void {
-    if (this.current(frame) && frame.group.mode === 'auto' && !frame.locked) {
-      this.host.showMenu(frame.group.provider, frame.win);
-    }
+    const current = () => this.current(frame) && frame.group.mode === this.host.settings.get().groupMode && !this.host.settings.get().locked;
+    if (current()) this.host.showMenu(frame.group, frame.win, current);
   }
 
   private current(frame: Frame): boolean {
@@ -371,6 +372,7 @@ export class Groups {
     if (this.frames.get(frame.group.id) !== frame) return;
     if (reset || frame.saveTimer) this.savePosition(frame, reset);
     this.frames.delete(frame.group.id);
+    this.host.frameRemoved();
     frame.hover.setActive(false);
     if (frame.win.isDestroyed()) return;
     frame.win.removeAllListeners();

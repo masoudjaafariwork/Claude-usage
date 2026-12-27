@@ -333,6 +333,14 @@ export type GroupFrameState = ({ mode: 'auto'; provider: Provider } | { mode: 'c
   locked: boolean;
 };
 
+/** Only text crosses the editor bridge. Main owns the operation and its target. */
+export interface GroupEditorApi {
+  onOpen(listener: (name: string | null) => void): void;
+  onError(listener: (message: string) => void): void;
+  submit(name: string): void;
+  cancel(): void;
+}
+
 /** API exposed to a group frame's page by its preload script as `window.groupFrame`. */
 export interface GroupFrameApi {
   onState(listener: (state: GroupFrameState) => void): () => void;

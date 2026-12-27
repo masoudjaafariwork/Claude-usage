@@ -1,0 +1,122 @@
+/* 344 × 204 CSS pixels at Size 100%. The error row stays reserved while editing. */
+form {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 18px 16px;
+  background: linear-gradient(160deg, var(--card-top), var(--card-bottom));
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+}
+
+header, footer, label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+header {
+  -webkit-app-region: drag;
+  margin-bottom: 15px;
+}
+
+header > svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--brand-text);
+  stroke-width: 1.5;
+}
+
+#close {
+  color: var(--muted);
+}
+
+#close svg {
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.6;
+}
+
+input::selection {
+  color: var(--text);
+  background: rgba(var(--brand-rgb), 0.35);
+}
+
+h1 {
+  flex: 1;
+  font-size: 15px;
+  margin: 0;
+  font-weight: 600;
+}
+
+label {
+  font-size: 12px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+#count {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+input, footer button {
+  font: inherit;
+  color: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
+input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 14px;
+  background: var(--code-bg);
+  user-select: text;
+}
+
+input:focus, footer button:focus-visible {
+  outline: 2px solid var(--brand-text);
+  outline-offset: 1px;
+}
+
+input[aria-invalid] {
+  outline-color: var(--crit-text);
+}
+
+#error {
+  margin-top: 6px;
+  color: var(--crit-text);
+  font-size: 12px;
+}
+
+footer {
+  margin-top: auto;
+  justify-content: flex-end;
+}
+
+footer button {
+  min-width: 76px;
+  height: 32px;
+  background: var(--hover);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+footer button:hover {
+  background: var(--press);
+}
+
+#save {
+  background: var(--brand);
+  color: #201410;
+}
+
+#save:hover {
+  background: var(--brand-hi);
+}

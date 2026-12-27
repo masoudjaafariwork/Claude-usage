@@ -1,0 +1,94 @@
+// Menu snapshots describe intent. Always apply them to the latest settings, including closed members.
+import type { GroupLayout } from '../shared/types';
+import {
+  createCustomGroup, customGroupForAccount, knownAccountKeys, moveAccount, removeCustomGroup,
+  renameCustomGroup, validateGroupName, type CustomGroup, type GroupMode,
+} from './group-membership';
+import type { Settings } from './settings';
+
+export const GROUP_MODES: readonly GroupMode[] = ['auto', 'free', 'custom'];
+
+export type CardTarget = { account: string; source: string | null };
+export type NameRequest = { kind: 'create'; card: CardTarget | null } | { kind: 'rename'; id: string; name: string };
+export type GroupAction =
+  | { kind: 'mode'; mode: GroupMode }
+  | NameRequest
+  | { kind: 'move'; card: CardTarget; destination: string | null }
+  | { kind: 'layout'; id: string; layout: GroupLayout }
+  | { kind: 'ungroup'; id: string };
+
+export function cardTarget(settings: Readonly<Settings>, account: string | null): CardTarget | null {
+  if (!account || !knownAccountKeys(settings).has(account) || !settings.windows.some((w) => w.account === account)) return null;
+  return { account, source: customGroupForAccount(settings.customGroups, account)?.id ?? null };
+}
+
+/** Keep short labels unique even after truncation, in the same order on cards and in the tray. */
+export function groupLabels(groups: readonly CustomGroup[], open: ReadonlySet<string | null>) {
+  const names = groups.map(({ name }) => {
+    const chars = Array.from(name);
+    return chars.length > 40 ? chars.slice(0, 39).join('') + '…' : name;
+  });
+  return groups.map((group, i) => {
+    const name = names[i]!;
+    const duplicate = names.indexOf(name) !== names.lastIndexOf(name);
+    const count = group.order.filter((key) => open.has(key)).length;
+    const info = group.order.length ? `${count} open of ${group.order.length}` : 'Empty';
+    return { group, label: `${duplicate ? `#${i + 1} · ` : ''}${name} — ${info}` };
+  });
+}
+
+export function validAction(settings: Readonly<Settings>, action: GroupAction): boolean {
+  if (action.kind === 'mode') return GROUP_MODES.includes(action.mode) && action.mode !== settings.groupMode;
+  if (settings.groupMode !== 'custom') return false;
+  const groups = settings.customGroups;
+  if ('card' in action) {
+    const { card } = action;
+    if (card && cardTarget(settings, card.account)?.source !== card.source) return false;
+    return action.kind === 'create' || (action.destination !== action.card.source &&
+      (action.destination === null || groups.some((g) => g.id === action.destination)));
+  }
+  const group = groups.find((g) => g.id === action.id);
+  if (!group) return false;
+  if (action.kind === 'rename') return group.name === action.name;
+  return action.kind === 'ungroup' || action.layout !== group.layout;
+}
+
+export function groupPatch(settings: Readonly<Settings>, action: Exclude<GroupAction, NameRequest>): Partial<Settings> | null {
+  if (!validAction(settings, action)) return null;
+  const groups = settings.customGroups;
+  switch (action.kind) {
+    case 'mode': return { groupMode: action.mode };
+    case 'move': return { customGroups: moveAccount(settings, action.card.account, action.destination) };
+    case 'ungroup': return { customGroups: removeCustomGroup(groups, action.id) };
+    case 'layout': return { customGroups: groups.map((g) => g.id === action.id ? { ...g, layout: action.layout } : g) };
+  }
+}
+
+/** A single editor can retry invalid text, but can commit at most one complete operation. */
+export class GroupEdit {
+  private done = false;
+
+  constructor(readonly request: NameRequest) {}
+
+  cancel(): void {
+    this.done = true;
+  }
+
+  submit(settings: Readonly<Settings>, value: unknown, freshId: () => string): { customGroups: CustomGroup[] } | { error: string } | null {
+    if (this.done) return null;
+    const action = this.request;
+    if (!validAction(settings, action)) {
+      this.cancel();
+      return null;
+    }
+    const result = validateGroupName(value);
+    if ('error' in result) return result;
+    this.done = true;
+    const groups = settings.customGroups;
+    if (action.kind === 'rename') return { customGroups: renameCustomGroup(groups, action.id, result.name) };
+    const id = freshId();
+    const created = createCustomGroup(groups, id, result.name);
+    if (created === groups) return null;
+    return { customGroups: action.card ? moveAccount({ ...settings, customGroups: created }, action.card.account, id) : created };
+  }
+}

@@ -61,7 +61,7 @@ The book is local only: do **not** publish or republish it to claude.ai (owner's
 | `npm run site` | Build the website into `_site/` and serve it at `http://localhost:4173/Claude-usage/` (rebuilds on changes in `site/`) |
 | `npm run site:build` | Only build `_site/` (what `.github/workflows/pages.yml` deploys to GitHub Pages) |
 | `npm run site:images [-- <file.png>…]` | Re-render the site's overlay images (2× density) and icons into `site/images/` (committed); with names only those images |
-| `npm run site:shot -- [outDir]` | Capture the built site at 1280 / 390 px dark and light, plus 1024 px dark, and the Persian page (`site-fa-*.png`: 1280 dark and light, 390 dark) (default `./screenshots/site-*.png`); fails on console errors or 4xx |
+| `npm run site:shot -- [outDir]` | Capture English and Persian at 1280 and 390 px in dark and light, plus English at 1024 px dark (default `./screenshots/site-*.png`). Fails on console errors or 4xx |
 | `npm run check` | Typecheck (main + renderer configs) and unit tests |
 | `npm run build` / `npm run watch` | esbuild bundle to `dist/` |
 | `npm run dist` / `dist:win` / `dist:mac` / `dist:linux` | Build + electron-builder installers into `release/` (never publishes) |
@@ -71,13 +71,17 @@ The book is local only: do **not** publish or republish it to claude.ai (owner's
 **Releasing:** always through the `/release` skill ([.claude/skills/release/SKILL.md](.claude/skills/release/SKILL.md), D83) —
 SemVer, checks, docs, commit, annotated tag, CI, release notes; the owner publishes the draft by hand.
 
-To exercise Phase 15.2, run `npm run build` then `node scripts/start.mjs --mock=custom-groups`.
+To exercise Phase 15.3, run `npm run build` then `node scripts/start.mjs --mock=custom-groups`.
 The five fake accounts start in two frames (Work across, Personal stacked) and one free window.
 This fixture starts with clean in-memory settings and ignores previous mock settings. Close the mock
 before running `npm run screenshot -- screenshots custom-groups custom-groups-light group-stacked group-side-by-side group-light`.
 For each custom view the first PNG is Work, `-2.png` is Personal and `-3.png` is the free card.
-Named scenarios also render the tray card. A restart test needs a separate scratch settings file
-and a harness that bypasses fixture initialization.
+Named scenarios also render the tray card. For the editor and single-card header run
+`npm run screenshot -- screenshots group-create group-rename group-rename-light group-invalid group-single`.
+Each of these writes just `<name>.png`. The last has a long Persian name and an empty second group.
+With `--mock=custom-groups --screenshot=<file>`, `--group-shot=work` or `--group-shot=personal`
+selects one frame for the README and website. A restart test needs a separate scratch settings
+file and a harness that bypasses fixture initialization.
 
 Mock scenarios: `custom-groups` (above), `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`,
 `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`,
@@ -135,6 +139,8 @@ src/
     group-lifecycle.ts   Live frame plan, desktop inheritance, visible drops, frame positions and DPI rounding [pure]
     group-core.ts        A group's settings, the frame's size and slots (stacked / side by side), where a dropped card goes [pure]
     group-membership.ts  Saved custom groups, membership edits and active groups by mode (Phase 15.1) [pure]
+    group-management.ts  Menu targets, labels, validated settings patches and one-shot name edits [pure]
+    group-editor.ts      Single sandboxed group name editor, placement and window-scoped IPC
     window-core.ts       Where a resized window goes (edge anchoring, stays on its display); free spot for a new one; a popup at the cursor [pure]
     virtual-desktops-core.ts  Desktop list from the registry values, GUID bytes, saved set ↔ list, target desktop, adoption, checkbox menu entries (Phases 10, 11) [pure]
     virtual-desktops.ts  Windows: koffi → registry (read-only, plus a change watch) + IVirtualDesktopManager + user32 foreground; macOS / Linux: setVisibleOnAllWorkspaces
@@ -142,17 +148,19 @@ src/
     tray.ts / tray-icon.ts  One tray icon for the app (D108): the app icon drawn into PNGs at runtime (also build/icon.png) [tray-icon pure]
     tray-card.ts         The tray card: every account's limits and reset times while the cursor is on the tray icon or the card (D108, D109)
     tray-card-core.ts    Its content, Linux's tooltip text, its place next to the icon, its size limits, where it stays open [pure]
-    menu.ts              Context menu of one window (⋯, right-click, its tray icon)
+    menu.ts              Native tray, account and group frame menus
     mock.ts              Fake data sources for dev and screenshots                                [pure]
     fixtures/            Real API responses used by tests
   preload/preload.ts     contextBridge → window.overlay (OverlayApi); picker-preload.ts → window.picker (DesktopPickerApi);
                          tray-card-preload.ts → window.trayCard (TrayCardApi); group-preload.ts → window.groupFrame (GroupFrameApi)
+                         group-editor-preload.ts → window.groupEditor (GroupEditorApi)
   renderer/              Sandboxed UI: index.html, styles.css (dark + light theme vars), renderer.ts (DOM),
                          marks.ts (Claude's and OpenAI's marks before an e-mail, D97);
                          picker.html / picker.css / picker.ts — the desktop picker's page;
                          tray-card.html / tray-card.css / tray-card.ts — the tray card's page (uses styles.css);
                          group.html / group.css / group.ts — a group frame's page (uses styles.css; header height and
                          padding = GROUP_METRICS in group-core.ts)
+                         group-editor.html / group-editor.css / group-editor.ts — create and rename form
 scripts/                 build.mjs, test.mjs, start.mjs, screenshots.mjs, social-preview.mjs, make-icon.mjs,
                          site.mjs (website: build with release data, serve, images, captures),
                          site-fa.mjs (the website's Persian texts: [English HTML, Persian HTML] pairs, D124),
@@ -191,16 +199,22 @@ into it). Switching a window moves its credentials watch, cached snapshot, pace 
 notification records to that account (`userData/accounts/<key>/`) and discards a request still
 running for the old one. Look, lock, source, interval and notifications settings are global. Claude
 Desktop's samples count only for the shown account's org (D51).
-Groups (Phases 14–15, D119–D122, D125–D129): `Groups.sync()` in `updateTray()` reconciles frame
+Groups (Phases 14–15, D119–D122, D125–D133): `Groups.sync()` in `updateTray()` reconciles frame
 windows by resolved ID. Construct all restored overlays before starting services, since a poll
 updates the tray synchronously. `framePlan` uses `resolveGroups` with live overlays. Auto groups an
 enabled provider from two windows, Custom shows a named frame from one open assignment and Free
-shows no frames. Only Auto exposes grouping menus until 15.3. A custom group's saved `order` is
+shows no frames. The tray and cards offer *Grouping*. Auto keeps provider menus. In Custom,
+*Grouping* on a card handles assignments and *Custom Groups* in the tray manages all definitions,
+even with one card open. Frame and tray actions share `customItems`. A custom group's saved `order` is
 the assignment list, including closed accounts. `reorderGroup` translates the visible destination
 before `moveAccount`. Never save a resolved subset as custom membership. Grouped cards send
 `host.fitted` and `host.dropped` to their frame. Keep the last planned frame size for edge anchoring
 (D129). Desktop sets live on the windows. A surviving member supplies the destination set to
 joiners even at slot zero. `Groups.adoptDesktop` shares a picker or Task View change with peers.
+Group commands recheck the original window, mode and saved targets. Compose create + assignment
+before one store update. The editor sends only a name or cancel through its own `webContents.ipc`.
+Validate the main frame and request again before committing, then `broadcast()` to refresh the
+tray, frames, overlays and picker. Never accept a group ID from a renderer.
 A ChatGPT window (Phase 12, D89–D95) has an account key `codex:<CODEX_HOME>`; its
 service asks `codex` (the user's Codex binary, run hidden: `codex app-server` → `initialize` →
 `account/read` → `account/rateLimits/read`, then stdin closed) and falls back to `codex-logs` (the

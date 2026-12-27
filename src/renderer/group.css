@@ -76,10 +76,11 @@ body {
 
 .custom .g-count {
   flex: none;
-  padding-right: 8px;
+  margin-inline-end: auto;
 }
 
 .g-head .icon-btn {
+  flex: none;
   width: 22px;
   height: 20px;
   color: var(--muted);
