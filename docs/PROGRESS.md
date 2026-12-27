@@ -20,7 +20,7 @@ Living record of where the project stands. Update it at the end of every session
 | [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); fix D113 (sign-in with a one-time code) in 2.1.2, D115 (free port 1455) in 2.2.0, D117 (a sign-in Codex couldn't check is kept) in 2.2.1; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 | [13 — Claude usage through Claude Code's own `/usage`](phases/phase-13-usage-through-claude-code.md) | Planned |
 | [14 — Groups: every window of one company in one frame](archive/phases/phase-14-groups.md) | ✅ Done (2026-12-22) — released as 2.3.0; real dragging (the frame, a window inside it), a restart with a group, virtual desktops with a group, macOS / Linux: owner's manual tests |
-| [15 — Custom account groups](phases/phase-15-custom-groups.md) | Planned — next task 15.1 on `feature/custom-groups` |
+| [15 — Custom account groups](phases/phase-15-custom-groups.md) | In Progress — 15.1 complete (2026-12-27), next 15.2 on `feature/custom-groups` |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
@@ -330,6 +330,8 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D121 | **A grouped card is placed with `setBounds` at its fitted size, never `setPosition`.** `Overlay.size` is the window's wanted size (content size × Size, `fittedSize`); `Overlay.moveTo(x, y)` sets position and that size together and does nothing when the position is right and the size within a pixel. The group's plan uses `Overlay.size`, not `getBounds()`; a frame whose size differs from the plan by one pixel counts as fitting | Measured on a 125 % display (2026-12-22): after three programmatic moves a 404-DIP-high card was 408 high. `setPosition` reads the size in rounded DIPs and writes the enclosing physical rectangle of it at the new (fractional) origin, which grows by a pixel when the origin doesn't fall on a physical pixel — and the next call reads the grown size. Nothing refits a window whose content didn't change, so the growth stayed and added up; a frame anchored to its right or bottom edge would have crept sideways the same way |
 | D123 | **Version 2.3.0** for groups (Phase 14): two or more windows of one company sit in one frame that moves as one, stacked or side by side, on by default | Semantic Versioning: a new feature is a minor version (as D49 / D55 / D65 / D71). Settings of 2.2.1 are read unchanged; without a `groups` entry they start grouped, which replaces the free positions of several windows of one company (D122). Going back to 2.2.1 drops the group settings and leaves the windows where the group had put them. `scripts/build.mjs` changed (new preload and page), so the Windows installer was built locally first |
 | D124 | **The website has a Persian page at `/fa/`, generated from the English one.** `site/index.html` stays the only page source; `toPersian()` in `scripts/site.mjs` replaces its texts with the pairs of `scripts/site-fa.mjs` and sets `lang="fa" dir="rtl"`, canonical, `og:locale` and paths. A pair that no longer matches or a text left in English fails the build. A plain link in the top bar switches the language; `hreflang` and the sitemap name both. No redirect by browser language, nothing stored. The app's labels (`<em>`) and the overlay pictures stay English. The headline shows Claude's and OpenAI's marks before the names | Owner (2026-12-23): the site in Persian and English, and each company's logo before its name. Two hand-written pages drift apart; one source plus a build that refuses gaps keeps D76 (the site is as true as the README) for both. A URL per language and a visible link is what search engines recommend; an automatic redirect hides one version and breaks shared links. The app has no Persian UI, so a translated menu name would point at something that isn't there |
+| D125 | **Grouping mode selects between independent saved configurations.** `groupMode` defaults to `auto` with the 2.3.0 provider settings in `groups` (D120, D122). `free` resolves no frames. Each entry in `customGroups` has a stable ID, name, layout, position and an ordered list of account keys. Auto frame IDs use the reserved `auto:` prefix. | A mode switch or rename must preserve both configurations. Names can repeat, and a provider can appear in several frames. |
+| D126 | **Custom membership lives only in the saved order.** On read and update, the first valid definition per ID and first assignment per known account win. Resolve open members separately, with one or more for Custom and two or more per enabled provider for Auto. | The folder lists survive closing a window. Checking assignments against those lists preserves a closed account's slot and removes a forgotten account even in Free or Auto. A transfer changes both lists in one settings update. |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -803,6 +805,8 @@ Kept for the record in case Anthropic ever offers an official way.
     group. The owner grouped the real ChatGPT windows on 2026-12-23 (side by side, then stacked;
     nothing in the log but the two choices). Otherwise mock runs driven through the inspector,
     screenshots and unit tests only (sessions 59, 60).
+- **Custom account groups (15.1)** — settings and pure resolution only. Electron still groups by
+  provider. Multiple frames and desktop propagation are due in 15.2, management UI in 15.3.
 
 ## Session log
 
@@ -1373,3 +1377,15 @@ entries go below and keep numbering on.
 - Auto keeps the existing provider rules. The proposed Custom mode allows named mixed groups and
   independent layouts. Free leaves all cards movable. Saved layout profiles remain a future idea.
 - Planning only. The baseline passed `npm run check` with 277 tests. No application or UI changes.
+
+### 2026-12-27 — Session 64 — Phase 15.1 settings and membership
+
+- Added `groupMode`, `customGroups`, shared account validation and the pure membership and resolution
+  API in `group-membership.ts` (D125–D126). Existing mock scenarios select Auto with the same
+  `groupsOf(cli.group)` settings. Cards and frames share position rounding, including JSON's zero.
+- Windows, Node 22.19.0 — `npm run check` passed both TypeScript configs and 291/291 tests
+  (277 existing, 14 new). `npm run build` passed. A temporary file verified a 2.3.0 upgrade and
+  stable saves. No real settings, native windows or UI changes. The local Electron book was
+  unavailable on this machine (no D drive).
+- [15.2 handoff](phases/phase-15-custom-groups.md#result) covers frame identity, active membership
+  and position saves. The phase plan stays active through the final integration task.

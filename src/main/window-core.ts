@@ -7,6 +7,14 @@ export interface Rect {
   height: number;
 }
 
+/** Saved card and frame positions use whole DIPs. Normalize negative zero as JSON does. */
+export function sanitizePosition(value: unknown): { x: number; y: number } | null {
+  if (!value || typeof value !== 'object') return null;
+  const { x, y } = value as Record<string, unknown>;
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { x: Math.round(x) || 0, y: Math.round(y) || 0 };
+}
+
 /**
  * Where the window goes when its size changes to `width` × `height`. With `keepNearestEdge` the edge
  * nearest to the display border stays put, so an overlay parked in a right/bottom corner grows and

@@ -4,11 +4,13 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { ClaudeSourceMode, CodexSourceMode } from '../shared/types';
 import { MAX_FOLDERS } from './claude-accounts';
-import { MAX_CODEX_HOMES, codexDirOf, codexKey, isCodexKey } from './codex-accounts';
+import { MAX_CODEX_HOMES, isCodexKey } from './codex-accounts';
 import { defaultGroups, sanitizeGroups, type GroupsSettings } from './group-core';
+import { knownAccountKeys, sanitizeCustomGroups, type CustomGroup, type GroupMode } from './group-membership';
 import { NOTIFY_THRESHOLDS } from './notifications-core';
 import { DEFAULT_SHORTCUTS, isValidShortcut } from './shortcuts-core';
 import { sanitizeDesktopSet, type DesktopSet } from './virtual-desktops-core';
+import { sanitizePosition } from './window-core';
 
 /** Overlay colours: 'system' follows the OS light/dark setting. */
 export type ThemeSetting = 'system' | 'dark' | 'light';
@@ -35,8 +37,12 @@ export interface Settings {
    * window, which the tray menu and --claude-config-dir switch. Always at least one.
    */
   windows: WindowSettings[];
+  /** Selects a grouping policy without changing either saved configuration. */
+  groupMode: GroupMode;
+  /** Named groups and their assignments, retained in every mode (Phase 15). */
+  customGroups: CustomGroup[];
   /**
-   * Groups (Phase 14): per company, every window of it packed into one frame (stacked or side by
+   * Auto groups (Phase 14): per company, every window of it packed into one frame (stacked or side by
    * side) that moves as one — the default, from two windows on (D122); `on: false` = its windows are
    * placed freely, each on its own.
    */
@@ -91,6 +97,8 @@ export const DEFAULT_WINDOW: Readonly<WindowSettings> = { account: null, positio
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   windows: [{ ...DEFAULT_WINDOW }],
+  groupMode: 'auto',
+  customGroups: [],
   groups: defaultGroups(),
   compactHidden: [],
   showAccount: true,
@@ -140,32 +148,21 @@ function sanitizeStringList(v: unknown, maxLength = 100, maxCount = 50): string[
   return [...new Set(items)].slice(0, maxCount);
 }
 
-function sanitizePosition(v: unknown): { x: number; y: number } | null {
-  const pos = v as Record<string, unknown> | null | undefined;
-  return pos && isFiniteNumber(pos.x) && isFiniteNumber(pos.y) ? { x: Math.round(pos.x), y: Math.round(pos.y) } : null;
-}
-
 /**
  * The window list: entries whose account is one of the folders, one per account, and at most one
  * without an account. Settings from before Phase 7 had one window — `position`, `compact` and the
  * selected folder `claudeCodeDir` — and become its entry; windows from before Phase 10 are on all
  * desktops, and 1.5.0's one desktop (`desktop`) becomes a set of one (Phase 11).
  */
-function sanitizeWindows(r: Record<string, unknown>, dirs: readonly string[], codexHomes: readonly string[]): WindowSettings[] {
+function sanitizeWindows(r: Record<string, unknown>, known: ReadonlySet<string>): WindowSettings[] {
   const list = Array.isArray(r.windows) ? r.windows : [{ account: r.claudeCodeDir, position: r.position, compact: r.compact }];
   const windows: WindowSettings[] = [];
-  const known = (account: unknown): string | null => {
-    if (typeof account !== 'string') return null;
-    if (!isCodexKey(account)) return dirs.includes(account) ? account : null;
-    const dir = codexDirOf(account);
-    return dir !== null && codexHomes.includes(dir) ? codexKey(dir) : null;
-  };
   for (const item of list) {
     const w = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>;
     // An entry whose folder was removed (or never valid) has no account any more — so has a window of
     // Claude Code's or Codex's own sign-in from before D104 (null, `codex:default`).
-    const account = known(w.account);
-    if (windows.some((known) => known.account === account)) continue;
+    const account = typeof w.account === 'string' && known.has(w.account) ? w.account : null;
+    if (windows.some((entry) => entry.account === account)) continue;
     windows.push({
       account,
       position: sanitizePosition(w.position),
@@ -193,8 +190,11 @@ export function sanitizeSettings(raw: unknown): Settings {
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const claudeCodeDirs = sanitizeStringList(r.claudeCodeDirs, 1024, MAX_FOLDERS);
   const codexHomes = sanitizeStringList(r.codexHomes, 1024, MAX_CODEX_HOMES).filter((dir) => !isCodexKey(dir));
+  const known = knownAccountKeys({ claudeCodeDirs, codexHomes });
   return {
-    windows: sanitizeWindows(r, claudeCodeDirs, codexHomes),
+    windows: sanitizeWindows(r, known),
+    groupMode: r.groupMode === 'free' || r.groupMode === 'custom' ? r.groupMode : 'auto',
+    customGroups: sanitizeCustomGroups(r.customGroups, known),
     groups: sanitizeGroups(r.groups),
     compactHidden: sanitizeStringList(r.compactHidden),
     showAccount: typeof r.showAccount === 'boolean' ? r.showAccount : DEFAULT_SETTINGS.showAccount,

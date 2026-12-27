@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | Planned (2026-12-27). Next session — 15.1 |
+| **Status** | In Progress (2026-12-27). Task 15.1 complete. Next session — 15.2 |
 | **Depends on** | [Phase 14](../archive/phases/phase-14-groups.md), including desktop support from Phases 10–11 |
 | **Size** | Seven sequential tasks, one per session, on `feature/custom-groups` |
 
@@ -21,7 +21,7 @@ and where a drop can go. Phase 13 is independent.
 
 ## Scope and session order
 
-- [ ] **15.1** Save and resolve groups, migrate settings and test membership rules.
+- [x] **15.1** Save and resolve groups, migrate settings and test membership rules.
 - [ ] **15.2** Run multiple independent frames and verify mixed groups with mock data.
 - [ ] **15.3** Add mode selection, named groups and menu-based account moves.
 - [ ] **15.4** Add configurable grids and grid reordering.
@@ -195,5 +195,54 @@ Leave main unchanged. Merge or release only on explicit request.
 
 ## Result
 
-Planning only. No application changes yet. Append a dated handoff after each task, including
-the actual files or APIs changed, tests run, manual checks pending and next task.
+### 2026-12-27 — 15.1 complete
+
+**Persistent settings (D125–D126).** `src/main/settings.ts` reads these fields on startup and
+sanitizes them again on each `SettingsStore.update`. No version marker or one-time rewrite is needed.
+
+| Field | Stored value and fallback |
+| --- | --- |
+| `groupMode` | `'auto'`, `'free'` or `'custom'`. Missing or invalid values select Auto. |
+| `groups` | Unchanged 2.3.0 provider records keyed by `claude` and `codex`. Each keeps `on`, `layout`, `position` and `order`. |
+| `customGroups` | Array of `{ id, name, layout, position, order }`, empty by default. Switching mode changes only `groupMode`. |
+
+- Callers supply a fresh stable ID such as a UUID. IDs allow 1–100 ASCII letters, digits, hyphens
+  or underscores. Auto reserves `auto:claude` and `auto:codex`. Names may repeat, are trimmed and
+  must be nonempty, at most 100 UTF-16 code units, without ASCII control characters.
+- Ignore invalid definitions and later copies of an ID. The first valid assignment of each known
+  key wins. `order` is the only membership list. It accepts Claude folder keys and `codex:<folder>`
+  keys from the two saved folder lists. Invalid orders become empty. Removing a folder clears its
+  assignment even in another mode. Closing a window leaves the folder and assignment intact.
+- `sanitizeFrame` in `group-core.ts` accepts vertical (default) or horizontal layout. Both frames and
+  cards use `sanitizePosition` in `window-core.ts` for finite coordinates rounded to whole DIPs,
+  or `null` for no saved position.
+
+**Membership API** in `src/main/group-membership.ts`
+
+- `createCustomGroup(groups, id, label)`, `renameCustomGroup(groups, id, label)` and
+  `removeCustomGroup(groups, id)` return the next definitions. Ungrouping leaves windows and
+  account data intact. `customGroupForAccount(groups, key)` includes closed members.
+- Apply `store.update({ customGroups: moveAccount(store.get(), key, destinationId, index) })`
+  once for assignment, transfer or reorder. A null destination detaches. The optional zero-based
+  index counts closed members. Omitting it appends a new member or keeps an existing slot.
+  Stale destinations and unknown or null accounts leave membership unchanged.
+- `resolveGroups(settings, liveWindows)` accepts objects with an `account` field, defaulting to
+  `settings.windows`. Each result has `id`, `mode`, `layout`, `position` and ordered open `members`,
+  plus `provider` in Auto or `name` in Custom. `groupForAccount(active, key)` returns the active
+  frame description or `undefined`. Free resolves no frames. Custom needs one open member,
+  Auto needs two per enabled provider. Empty definitions stay saved.
+
+**Verification.** On Windows with Node 22.19.0, `npm run check` passed both TypeScript configs and
+291 tests (277 existing and 14 new in `group-membership.test.ts`). `npm run build` passed.
+An isolated 2.3.0 fixture retained horizontal Claude and disabled ChatGPT through a store restart.
+The second save with custom definitions was byte-identical. Native restarts, actual window
+interactions and macOS/Linux checks remain open. No UI, screenshot or release changes.
+
+**Handoff for 15.2.** Electron still uses Phase 14 provider frames. Feed live, non-destroyed
+overlays to the resolver in `groups.ts` and `main.ts`. Key frames and delayed position saves by ID.
+Map open keys back to their overlays. Translate visible drop slots to saved indices before a move
+so closed accounts keep their assignments. Preserve inactive configurations when tearing down
+frames on a mode switch. Use the destination's desktop set before insertion, including slot zero.
+Keep D121 fitted sizing and existing mock defaults (`main.ts` sets Auto with `groupsOf(cli.group)`).
+Add the mixed five-card mock and verify the two frames and free card as specified above. Leave
+management UI for 15.3.

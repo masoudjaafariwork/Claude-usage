@@ -125,6 +125,7 @@ src/
     window.ts            Frameless transparent always-on-top window, fit-to-content, multi-monitor, lock
     groups.ts            Groups (Phase 14): a frame window behind every card of one company; keeps the cards in their slots and above the frame
     group-core.ts        A group's settings, the frame's size and slots (stacked / side by side), where a dropped card goes [pure]
+    group-membership.ts  Saved custom groups, membership edits and active groups by mode (Phase 15.1) [pure]
     window-core.ts       Where a resized window goes (edge anchoring, stays on its display); free spot for a new one; a popup at the cursor [pure]
     virtual-desktops-core.ts  Desktop list from the registry values, GUID bytes, saved set ↔ list, target desktop, adoption, checkbox menu entries (Phases 10, 11) [pure]
     virtual-desktops.ts  Windows: koffi → registry (read-only, plus a change watch) + IVirtualDesktopManager + user32 foreground; macOS / Linux: setVisibleOnAllWorkspaces
@@ -186,6 +187,9 @@ placement) makes `Groups` keep a frame window behind that company's cards once i
 (one window alone is never grouped); `groups.sync()` runs in every `updateTray()`. A
 grouped `Overlay` (`grouped`) only resizes itself — `host.fitted` → the group's layout places it —
 and the end of its drag goes to `host.dropped` (the slot it was dropped at).
+Phase 15.1 adds `settings.groupMode` and `settings.customGroups` (D125). Only a custom group's
+`order` stores its assignments, including known accounts with closed windows. `resolveGroups`
+returns open members only. Electron still uses Phase 14 provider frames until Task 15.2.
 A ChatGPT window (Phase 12, D89–D95) has an account key `codex:<CODEX_HOME>`; its
 service asks `codex` (the user's Codex binary, run hidden: `codex app-server` → `initialize` →
 `account/read` → `account/rateLimits/read`, then stdin closed) and falls back to `codex-logs` (the

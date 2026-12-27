@@ -2,7 +2,7 @@
 // accounts — packed into one frame, stacked or side by side at fixed gaps. The frame is a window of its
 // own behind the cards (groups.ts); this module is the math and the settings, without Electron.
 import type { GroupLayout, Provider } from '../shared/types';
-import type { Rect } from './window-core';
+import { sanitizePosition, type Rect } from './window-core';
 
 /** One company's group: whether its windows are packed, how, where the frame is, and the order of its windows. */
 export interface GroupSettings {
@@ -21,7 +21,7 @@ export type GroupsSettings = Record<Provider, GroupSettings>;
 
 export const GROUP_PROVIDERS: readonly Provider[] = ['claude', 'codex'];
 export const GROUP_LAYOUTS: readonly GroupLayout[] = ['vertical', 'horizontal'];
-/** A group is two windows or more: one window alone gets no frame and is placed freely (D122). */
+/** An Auto group is two windows or more (D122). Custom groups can have a single window. */
 export const GROUP_MIN_WINDOWS = 2;
 
 /** Every company's windows packed as `layout`, or — null — placed freely. */
@@ -40,7 +40,13 @@ export const defaultGroups = (): GroupsSettings => groupsOf('vertical');
  */
 export const GROUP_METRICS = { header: 28, padding: 8, gap: 8, minWidth: 150 } as const;
 
-const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** Layout and screen coordinates use the same format in Auto and Custom. */
+export function sanitizeFrame(g: Record<string, unknown>): Pick<GroupSettings, 'layout' | 'position'> {
+  return {
+    layout: GROUP_LAYOUTS.find((layout) => layout === g.layout) ?? 'vertical',
+    position: sanitizePosition(g.position),
+  };
+}
 
 /**
  * A missing or unreadable entry is the default — on, stacked: only `on: false` turns a group off. (A
@@ -49,12 +55,10 @@ const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Num
  */
 function sanitizeGroup(v: unknown): GroupSettings {
   const g = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
-  const pos = (typeof g.position === 'object' ? g.position : null) as Record<string, unknown> | null;
   const order = Array.isArray(g.order) ? g.order.filter((key): key is string => typeof key === 'string' && key.length > 0 && key.length <= 1100) : [];
   return {
     on: g.on !== false,
-    layout: GROUP_LAYOUTS.find((layout) => layout === g.layout) ?? 'vertical',
-    position: pos && isFiniteNumber(pos.x) && isFiniteNumber(pos.y) ? { x: Math.round(pos.x), y: Math.round(pos.y) } : null,
+    ...sanitizeFrame(g),
     order: [...new Set(order)].slice(0, 50),
   };
 }

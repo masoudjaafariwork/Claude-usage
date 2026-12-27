@@ -285,6 +285,7 @@ function start(): void {
       locked: mock.locked,
       // Groups only with --group, unlike the real app, where they are the default: a scenario's
       // windows are rendered one by one (a group made in an earlier mock run doesn't carry over either).
+      groupMode: 'auto',
       groups: groupsOf(cli.group),
       claudeCodeDirs: folders.filter((folder) => !isCodexKey(folder.dir)).map((folder) => folder.dir),
       codexHomes: folders.flatMap((folder) => {
