@@ -31,9 +31,10 @@ the user's own Codex.
    `site/index.html` gets its Persian in `scripts/site-fa.mjs` too (D124; the build fails without it). Then update `docs/PROGRESS.md` (status, session-log entry, new decisions as D-numbers,
    known issues), the phase file (tick Scope items, set Status, fill in **Result**; a phase that is
    now done: `git mv` its plan to `docs/archive/phases/` and point the PROGRESS / BACKLOG links
-   there, D88) and the phase table in `docs/BACKLOG.md`, and update the **Electron book** (next section). Commit only when the
-   user asks — but whenever work is left for the user to commit, give them a ready-to-paste commit
-   message (Conventional Commits, English).
+   there, D88) and the phase table in `docs/BACKLOG.md`, and update the **Electron book** (next section).
+   After checking each completed task, commit its changes using Conventional Commits in English
+   and push the task branch to origin unless the user asks otherwise. Verify the remote commit
+   and report the branch and commit hash. Merges and releases require a separate request.
 4. **New larger features** get their own plan file created from `docs/phases/_TEMPLATE.md` and a
    row in `docs/BACKLOG.md` before implementation starts.
 

@@ -20,6 +20,7 @@ Living record of where the project stands. Update it at the end of every session
 | [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); fix D113 (sign-in with a one-time code) in 2.1.2, D115 (free port 1455) in 2.2.0, D117 (a sign-in Codex couldn't check is kept) in 2.2.1; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 | [13 — Claude usage through Claude Code's own `/usage`](phases/phase-13-usage-through-claude-code.md) | Planned |
 | [14 — Groups: every window of one company in one frame](archive/phases/phase-14-groups.md) | ✅ Done (2026-12-22) — released as 2.3.0; real dragging (the frame, a window inside it), a restart with a group, virtual desktops with a group, macOS / Linux: owner's manual tests |
+| [15 — Custom account groups](phases/phase-15-custom-groups.md) | Planned — next task 15.1 on `feature/custom-groups` |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
@@ -1364,3 +1365,11 @@ entries go below and keep numbering on.
   added text: it failed and named both. Fixed on the way: "107 MB" reversed in the Persian download
   button, and `--no-sandbox` shown with one dash (a font ligature, now off for code).
 - Only the site changed: no app release needed. The Persian page was not read by a second person yet.
+
+### 2026-12-27 — Session 63 — Phase 15 planning
+
+- Created `feature/custom-groups` from `main` at `1927650`. The [plan](phases/phase-15-custom-groups.md)
+  splits implementation into seven sessions. Start with 15.1, settings compatibility and membership.
+- Auto keeps the existing provider rules. The proposed Custom mode allows named mixed groups and
+  independent layouts. Free leaves all cards movable. Saved layout profiles remain a future idea.
+- Planning only. The baseline passed `npm run check` with 277 tests. No application or UI changes.
