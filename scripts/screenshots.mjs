@@ -26,6 +26,7 @@ const ALL = [
   'other-account',
   'update-ready',
   'several-accounts',
+  'custom-groups',
   'first-run',
   'renewing',
   'renew-offline',
@@ -41,8 +42,8 @@ const VARIANTS = [
   { name: 'first-run-light', scenario: 'first-run', flags: ['--theme=light'] },
   { name: 'normal-150', scenario: 'normal', flags: ['--scale=1.5'] },
   { name: 'forecast-90', scenario: 'forecast', flags: ['--scale=0.9'] },
-  // Groups (Phase 14): a group is one picture — its frame with its windows on it. (Mock runs group
-  // only with --group; a company with one window has no frame.)
+  // One picture per frame, then one per free window. Ordinary mocks group only with --group.
+  { name: 'custom-groups-light', scenario: 'custom-groups', flags: ['--theme=light'] },
   { name: 'group-stacked', scenario: 'several-accounts', flags: ['--group=vertical'] },
   { name: 'group-side-by-side', scenario: 'several-accounts', flags: ['--group=horizontal'] },
   { name: 'group-light', scenario: 'several-accounts', flags: ['--group=vertical', '--theme=light'] },
@@ -78,7 +79,9 @@ if (args[0] === '--readme') {
   const [outArg, ...scenarioArgs] = args;
   outDir = resolve(outArg ?? join(root, 'screenshots'));
   const named = scenarioArgs.length > 0;
-  const runs = (named ? scenarioArgs : [...ALL, 'claude-and-chatgpt']).map((scenario) => ({ name: scenario, scenario, flags: [] }));
+  const runs = (named ? scenarioArgs : [...ALL, 'claude-and-chatgpt']).map((scenario) =>
+    VARIANTS.find((variant) => variant.name === scenario) ?? { name: scenario, scenario, flags: [] },
+  );
   if (!named) runs.push(...VARIANTS);
   if (!named) runs.push(...TRAY_ONLY.map((scenario) => ({ name: scenario, scenario, flags: [], trayOnly: true })));
   shots = runs.flatMap(({ name, scenario, flags, trayOnly }) =>
@@ -104,7 +107,10 @@ delete env.ELECTRON_RUN_AS_NODE;
 const mtime = (file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
 
 for (const { scenario, view, flags, label, file } of shots) {
-  const before = mtime(file);
+  const files = scenario === 'custom-groups' && view !== 'tray'
+    ? [file, file.replace(/\.png$/, '-2.png'), file.replace(/\.png$/, '-3.png')]
+    : [file];
+  const before = files.map(mtime);
   const viewFlag = view === 'tray' ? '--tray-card' : `--${view}`;
   const run = spawnSync(electronPath, [root, `--mock=${scenario}`, viewFlag, ...flags, `--screenshot=${file}`], {
     stdio: 'inherit',
@@ -114,9 +120,9 @@ for (const { scenario, view, flags, label, file } of shots) {
   if (run.status !== 0) {
     console.error(`✗ ${label} failed (exit ${run.status})`);
     process.exitCode = 1;
-  } else if (mtime(file) === before) {
+  } else if (files.some((target, i) => mtime(target) === before[i])) {
     // Mock runs share one userData folder and so one single-instance lock: a second one quits at once.
-    console.error(`✗ ${label}: no image written (is another mock or screenshot run open?)`);
+    console.error(`✗ ${label}: missing or stale image (is another mock or screenshot run open?)`);
     process.exitCode = 1;
   }
 }

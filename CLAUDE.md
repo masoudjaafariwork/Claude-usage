@@ -71,14 +71,22 @@ The book is local only: do **not** publish or republish it to claude.ai (owner's
 **Releasing:** always through the `/release` skill ([.claude/skills/release/SKILL.md](.claude/skills/release/SKILL.md), D83) —
 SemVer, checks, docs, commit, annotated tag, CI, release notes; the owner publishes the draft by hand.
 
-Mock scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`,
+To exercise Phase 15.2, run `npm run build` then `node scripts/start.mjs --mock=custom-groups`.
+The five fake accounts start in two frames (Work across, Personal stacked) and one free window.
+This fixture starts with clean in-memory settings and ignores previous mock settings. Close the mock
+before running `npm run screenshot -- screenshots custom-groups custom-groups-light group-stacked group-side-by-side group-light`.
+For each custom view the first PNG is Work, `-2.png` is Personal and `-3.png` is the free card.
+Named scenarios also render the tray card. A restart test needs a separate scratch settings file
+and a harness that bypasses fixture initialization.
+
+Mock scenarios: `custom-groups` (above), `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`,
 `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`,
 `several-accounts` (two windows), `first-run` (no Claude Code installed), `renewing`, `renew-offline` (the renewal can't reach Anthropic), `sign-in-again`, `leftover-sign-in` (expired sign-in, no Claude Code),
 `chatgpt` (ChatGPT Pro through Codex, per-model limit, banked reset, pace), `claude-and-chatgpt` (two windows), `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`,
 `many-accounts` (six windows: the tray card's list scrolls; default screenshot runs render only its tray card)
 (defined in `src/main/mock.ts`). Mock runs never start Claude Code or Codex (sign-in, install, renewal only log).
 Extra flags: `--compact`, `--expanded`, `--theme=<system|dark|light>`, `--scale=<0.9|1|1.15|1.3|1.5>`,
-`--group=<vertical|horizontal>` (mock runs: every company's windows — two or more — packed into a group, Phase 14; without it a mock run places them freely, unlike the real app, where groups are the default, D122; a screenshot shows a group as one picture),
+`--group=<vertical|horizontal>` (mock runs: every company's windows — two or more — packed into a group, Phase 14; without it ordinary mocks place them freely, unlike the real app, where groups are the default, D122; a screenshot shows a group as one picture),
 `--screenshot=<file>` (render, save PNG, quit; more windows → `<file>-2.png` …), `--tray-card` (with `--screenshot`: the tray card instead), `--keep-occlusion` (Windows: leave Chromium's window
 occlusion tracker on, to test the blank-overlay watchdog, D60). Mock runs use a separate userData dir and keep
 notification records and usage history in memory; screenshot runs never notify or grab shortcuts.
@@ -123,7 +131,8 @@ src/
     login-item-core.ts   Reconcile setting ↔ OS, Task Manager flag parsing, Linux .desktop entry  [pure]
     snapshot-cache.ts    last-usage.json — last good snapshot, shown as stale on startup
     window.ts            Frameless transparent always-on-top window, fit-to-content, multi-monitor, lock
-    groups.ts            Groups (Phase 14): a frame window behind every card of one company; keeps the cards in their slots and above the frame
+    groups.ts            One frame per resolved ID, slot placement, stacking, desktops, recovery and capture order
+    group-lifecycle.ts   Live frame plan, desktop inheritance, visible drops, frame positions and DPI rounding [pure]
     group-core.ts        A group's settings, the frame's size and slots (stacked / side by side), where a dropped card goes [pure]
     group-membership.ts  Saved custom groups, membership edits and active groups by mode (Phase 15.1) [pure]
     window-core.ts       Where a resized window goes (edge anchoring, stays on its display); free spot for a new one; a popup at the cursor [pure]
@@ -182,14 +191,16 @@ into it). Switching a window moves its credentials watch, cached snapshot, pace 
 notification records to that account (`userData/accounts/<key>/`) and discards a request still
 running for the old one. Look, lock, source, interval and notifications settings are global. Claude
 Desktop's samples count only for the shown account's org (D51).
-Groups (Phase 14, D119–D122): `settings.groups[provider]` (`on` — the default; `on: false` = free
-placement) makes `Groups` keep a frame window behind that company's cards once it has two windows
-(one window alone is never grouped); `groups.sync()` runs in every `updateTray()`. A
-grouped `Overlay` (`grouped`) only resizes itself — `host.fitted` → the group's layout places it —
-and the end of its drag goes to `host.dropped` (the slot it was dropped at).
-Phase 15.1 adds `settings.groupMode` and `settings.customGroups` (D125). Only a custom group's
-`order` stores its assignments, including known accounts with closed windows. `resolveGroups`
-returns open members only. Electron still uses Phase 14 provider frames until Task 15.2.
+Groups (Phases 14–15, D119–D122, D125–D129): `Groups.sync()` in `updateTray()` reconciles frame
+windows by resolved ID. Construct all restored overlays before starting services, since a poll
+updates the tray synchronously. `framePlan` uses `resolveGroups` with live overlays. Auto groups an
+enabled provider from two windows, Custom shows a named frame from one open assignment and Free
+shows no frames. Only Auto exposes grouping menus until 15.3. A custom group's saved `order` is
+the assignment list, including closed accounts. `reorderGroup` translates the visible destination
+before `moveAccount`. Never save a resolved subset as custom membership. Grouped cards send
+`host.fitted` and `host.dropped` to their frame. Keep the last planned frame size for edge anchoring
+(D129). Desktop sets live on the windows. A surviving member supplies the destination set to
+joiners even at slot zero. `Groups.adoptDesktop` shares a picker or Task View change with peers.
 A ChatGPT window (Phase 12, D89–D95) has an account key `codex:<CODEX_HOME>`; its
 service asks `codex` (the user's Codex binary, run hidden: `codex app-server` → `initialize` →
 `account/read` → `account/rateLimits/read`, then stdin closed) and falls back to `codex-logs` (the
@@ -319,7 +330,7 @@ the user's browser → `account/login/completed`.
   show / hide with `isVisibleHere()`. `MoveWindowToDesktop` works only inside the app's own process
   (`E_ACCESSDENIED` from a helper; reading the desktop from outside works). Activating a window
   (`focus()`) switches the user's desktop: only on the user's request, and never in a test without the
-  owner's OK. Mock runs keep a chosen desktop in `mock-data/settings.json`, so a mock window may open
+  owner's OK. Ordinary mock runs keep a chosen desktop in `mock-data/settings.json`, so a mock window may open
   on another desktop. Windows knows only "one desktop" or "all": a window on several desktops (Phase
   11, D85) follows the user — a registry watch (`RegNotifyChangeKeyValue`, waited for with a koffi
   `.async` call) runs while such a window exists and moves it on every switch into its set.

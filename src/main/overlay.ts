@@ -80,6 +80,8 @@ export interface OverlayHost {
   renewSignIn(overlay: Overlay, started: () => void): Promise<RenewalResult | null>;
   /** The renderer's first size report fitted (and showed) the window. */
   shownFirstTime(overlay: Overlay): void;
+  /** Windows adopted a desktop change in Task View. Keep the rest of the group with it. */
+  desktopChanged(overlay: Overlay, set: DesktopSet): void;
   /** A grouped window (Phase 14) was fitted to its content: its group's frame and slots follow. */
   fitted(overlay: Overlay): void;
   /** The user dropped a grouped window after dragging it: it snaps into the slot it was dropped at. */
@@ -121,7 +123,7 @@ export class Overlay {
   /** `let`-like: rebuilt in place after the GPU process dies or the page went blank (recreateWindow). */
   win: BrowserWindow;
   /**
-   * Packed into its company's group (Phase 14; groups.ts sets it): the group's frame decides where the
+   * Packed into a resolved group (groups.ts sets it): the group's frame decides where the
    * window is — it only resizes itself, and a drag ends in one of the group's slots.
    */
   grouped = false;
@@ -341,7 +343,10 @@ export class Overlay {
   switchAccount(account: string | null): void {
     if (account === this.account) return;
     const before = this.logName;
-    this.updateView({ account });
+    if (this.moveTimer) clearTimeout(this.moveTimer);
+    this.moveTimer = null;
+    const { x, y } = this.win.getBounds();
+    this.updateView({ account, position: { x, y } });
     this.account = account;
     this.location = this.host.locationOf(account);
     this.stopWatchingCredentials();
@@ -722,6 +727,7 @@ export class Overlay {
     if (!actual) return;
     this.host.log.info(`[${this.logName}] The overlay is on ${desktopLogName(actual)} now (moved in Task View, or its desktop was removed)`);
     this.updateView({ desktops: actual });
+    this.host.desktopChanged(this, actual);
   }
 
   setCompact(compact: boolean): void {
@@ -843,6 +849,7 @@ export class Overlay {
     win.on('move', () => {
       if (this.moveTimer) clearTimeout(this.moveTimer);
       this.moveTimer = setTimeout(() => {
+        this.moveTimer = null;
         if (win.isDestroyed() || this.disposed) return;
         const [x, y] = win.getPosition();
         if (x !== undefined && y !== undefined) this.updateView({ position: { x, y } });
@@ -894,7 +901,11 @@ export class Overlay {
     this.syncDesktop(); // the new window goes to the desktop the old one is on
     const old = this.win;
     const bounds = old.getBounds();
-    this.showWhenFitted = old.isVisible();
+    this.showWhenFitted = this.shown ? old.isVisible() : this.showWhenFitted;
+    this.dragging = false;
+    if (this.moveTimer) clearTimeout(this.moveTimer);
+    this.moveTimer = null;
+    if (this.blankTimer) clearTimeout(this.blankTimer);
     this.hover.setActive(false);
     old.removeAllListeners(); // destroy() skips 'close' anyway; nothing else of the old window matters now
     old.destroy();
@@ -951,6 +962,11 @@ export class Overlay {
   stop(): void {
     this.stopWatchingCredentials();
     this.stopWatchingLogs();
+    if (this.moveTimer && !this.disposed && !this.win.isDestroyed()) {
+      const { x, y } = this.win.getBounds();
+      this.updateView({ position: { x, y } });
+    }
+    for (const timer of [this.firstShowTimer, this.moveTimer, this.blankTimer, this.activateCheckTimer]) if (timer) clearTimeout(timer);
     if (this.signInTimer) clearInterval(this.signInTimer);
     this.signInTimer = null;
     this.hover.setActive(false);
@@ -961,7 +977,6 @@ export class Overlay {
   dispose(): void {
     this.disposed = true;
     this.stop();
-    for (const timer of [this.firstShowTimer, this.moveTimer, this.blankTimer, this.activateCheckTimer]) if (timer) clearTimeout(timer);
     this.service.removeAllListeners(); // a request still running ends unseen
     if (!this.win.isDestroyed()) {
       this.win.removeAllListeners();

@@ -20,13 +20,19 @@ Living record of where the project stands. Update it at the end of every session
 | [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); fix D113 (sign-in with a one-time code) in 2.1.2, D115 (free port 1455) in 2.2.0, D117 (a sign-in Codex couldn't check is kept) in 2.2.1; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 | [13 — Claude usage through Claude Code's own `/usage`](phases/phase-13-usage-through-claude-code.md) | Planned |
 | [14 — Groups: every window of one company in one frame](archive/phases/phase-14-groups.md) | ✅ Done (2026-12-22) — released as 2.3.0; real dragging (the frame, a window inside it), a restart with a group, virtual desktops with a group, macOS / Linux: owner's manual tests |
-| [15 — Custom account groups](phases/phase-15-custom-groups.md) | In Progress — 15.1 complete (2026-12-27), next 15.2 on `feature/custom-groups` |
+| [15 — Custom account groups](phases/phase-15-custom-groups.md) | In Progress — 15.1–15.2 complete (2026-12-27), next 15.3 on `feature/custom-groups` |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
 [`archive/phases/`](archive/phases/) (D88). Index and general prompts: [`BACKLOG.md`](BACKLOG.md).
 
-## What works today (Phases 1–12, 14)
+## What works today (Phases 1–12, 14 and 15.1–15.2)
+
+- **Custom account groups (15.2, internal settings and mocks)** — independent frames by group ID,
+  including mixed accounts, one-member groups and free cards. In Free all cards move independently.
+  Configurations survive mode switches. The public controls still cover Auto only. For the
+  [five-card fixture and verification](phases/phase-15-custom-groups.md#result) use
+  `node scripts/start.mjs --mock=custom-groups` after a build.
 
 - **Groups (Phase 14):** two or more windows of one company are packed into one frame — the default,
   stacked (D122); menu → *Group Claude windows* / *Group ChatGPT windows* (shown for a company with
@@ -39,7 +45,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
   frame's menu (⋯, right-click) switches the layout and has *Ungroup*; *Off — place each window
   freely* leaves every window where it is, free as before. Lock, always on top, Size, Opacity (with
   opaque on hover), show / hide, *Move to display*, *Reset position* and virtual desktops (one set
-  per group) apply to the frame with its windows. Mock runs group only with
+  per group) apply to the frame with its windows. Ordinary mocks group only with
   `--group=<vertical|horizontal>`; screenshots show a group as one picture (D119–D122).
 - **Accounts of the app's own, no default account (D104):** every account is a folder the app
   signs in (or one the user adds): Claude Code's `~/.claude` and Codex's `~/.codex` — the computer's
@@ -332,6 +338,9 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D124 | **The website has a Persian page at `/fa/`, generated from the English one.** `site/index.html` stays the only page source; `toPersian()` in `scripts/site.mjs` replaces its texts with the pairs of `scripts/site-fa.mjs` and sets `lang="fa" dir="rtl"`, canonical, `og:locale` and paths. A pair that no longer matches or a text left in English fails the build. A plain link in the top bar switches the language; `hreflang` and the sitemap name both. No redirect by browser language, nothing stored. The app's labels (`<em>`) and the overlay pictures stay English. The headline shows Claude's and OpenAI's marks before the names | Owner (2026-12-23): the site in Persian and English, and each company's logo before its name. Two hand-written pages drift apart; one source plus a build that refuses gaps keeps D76 (the site is as true as the README) for both. A URL per language and a visible link is what search engines recommend; an automatic redirect hides one version and breaks shared links. The app has no Persian UI, so a translated menu name would point at something that isn't there |
 | D125 | **Grouping mode selects between independent saved configurations.** `groupMode` defaults to `auto` with the 2.3.0 provider settings in `groups` (D120, D122). `free` resolves no frames. Each entry in `customGroups` has a stable ID, name, layout, position and an ordered list of account keys. Auto frame IDs use the reserved `auto:` prefix. | A mode switch or rename must preserve both configurations. Names can repeat, and a provider can appear in several frames. |
 | D126 | **Custom membership lives only in the saved order.** On read and update, the first valid definition per ID and first assignment per known account win. Resolve open members separately, with one or more for Custom and two or more per enabled provider for Auto. | The folder lists survive closing a window. Checking assignments against those lists preserves a closed account's slot and removes a forgotten account even in Free or Auto. A transfer changes both lists in one settings update. |
+| D127 | **Reconcile live frames by resolved ID.** Plan each frame from live overlays and keep the last resolved group on that frame. Use the same partition for captures, in definition order followed by free windows. Only an Auto group dissolving in Auto resets its position (D122). | A provider may now appear in several frames. Each frame guards its own layout, callbacks, hover watch and debounced writes. Flush a pending move on controlled teardown and merge into current settings by ID. A delayed callback from an old window cannot affect its replacement. |
+| D128 | **The first open member establishes the desktop set.** On subsequent syncs the first surviving member of the previous layout supplies the set to joiners. Share explicit desktop choices and adopted Task View changes with the other members and frame. | Insertion at zero and reorder must preserve the destination. A card leaving keeps its set. D79–D86 still own placement and fallback. Windows remembers the last desktop within a set, which new members and the frame can inherit with `carryOver`. No desktop field on group definitions. |
+| D129 | **Use the previous planned size for edge anchoring within D121's one-DIP tolerance.** Keep the actual origin while moving. Place frames and cards with fitted bounds for display changes and reset. | On Windows at 125%, toggling both Personal cards five times moved the frame 19 DIPs right. A height change was anchoring against the rounded-up width. With `frameBounds` the same sequence returned to its original coordinates. |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -792,8 +801,8 @@ Kept for the record in case Anthropic ever offers an official way.
     left; cards of different heights side by side are aligned at the top.
   - With Opacity below 100 % the frame's background shows through the cards, so a grouped card
     looks a little darker than a free one.
-  - A grouped window moved alone to another desktop in Task View is brought back to its group's
-    desktops (its first window's) at the next tray update.
+  - Since 15.2 a desktop change adopted from any grouped account propagates to its peers (D128).
+    Real Task View movement with groups still needs a Windows test.
   - A group is never wrapped: stacked windows that are together higher than the display (three
     expanded cards on a 1080-pixel-high one), or side by side wider than it, reach past its edge —
     the other layout, compact windows or *Off* are the ways out. Since groups are the default
@@ -805,8 +814,9 @@ Kept for the record in case Anthropic ever offers an official way.
     group. The owner grouped the real ChatGPT windows on 2026-12-23 (side by side, then stacked;
     nothing in the log but the two choices). Otherwise mock runs driven through the inspector,
     screenshots and unit tests only (sessions 59, 60).
-- **Custom account groups (15.1)** — settings and pure resolution only. Electron still groups by
-  provider. Multiple frames and desktop propagation are due in 15.2, management UI in 15.3.
+- **Custom account groups (15.2)** — management UI is pending 15.3. The `custom-groups` fixture
+  resets on launch. Real pointer drags, physical monitor removal, native virtual desktop changes,
+  macOS, X11 and Wayland remain manual checks. Large linear groups can exceed the work area.
 
 ## Session log
 
@@ -1389,3 +1399,21 @@ entries go below and keep numbering on.
   unavailable on this machine (no D drive).
 - [15.2 handoff](phases/phase-15-custom-groups.md#result) covers frame identity, active membership
   and position saves. The phase plan stays active through the final integration task.
+
+### 2026-12-27 — Session 65 — Phase 15.2 frame lifecycle
+
+- Connected the 15.1 resolver to Electron. Added `group-lifecycle.ts`, ID-based frame management,
+  named headers, desktop propagation and `custom-groups` (D127–D129). The settings schema and
+  public Auto controls are unchanged. Closing preserves assignments and forgetting prunes them.
+- Windows with Node 22.19.0 and Electron 44.4.5. Both type checks and 305/305 unit tests passed
+  (14 new). Build, full screenshot run and targeted captures passed. Reviewed light and dark
+  Work, Personal and free card PNGs in both sizes, tray cards and Auto groups in both layouts.
+- Isolated Electron tests checked stacking, movement, refits, repeated sync, close/reopen, mock
+  account switching and removal, synthetic drops, rapid mode changes, concurrent Auto providers,
+  radio choices, display reset, off-screen recovery, lock and topmost, hide/show, frame replacement
+  and simulated renderer/GPU recovery. A scratch restart restored frame positions and order.
+  A previous mock file remained byte-identical. Fixed cumulative right-edge drift at 125% (D129).
+- Virtual desktop propagation used stand-ins for native placement. Real pointer drags, desktop
+  switches, physical monitor removal, macOS and Linux remain open. No access to the Electron book
+  at its configured path. See the [15.3 handoff](phases/phase-15-custom-groups.md#result).
+  Phase 15 stays in progress. Management UI and public documentation are next.

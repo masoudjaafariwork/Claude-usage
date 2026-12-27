@@ -1,22 +1,21 @@
-// Groups (Phase 14): every overlay window of one company packed into one frame. A group is a setting
-// per company (menu → Group Claude windows / Group ChatGPT windows), on by default (D122): while it is
-// on and the company has two windows or more, a frame window of
-// the app's own lies behind that company's cards — a background and a header strip — and the cards sit
-// in it at fixed slots, one under another or side by side (group-core.ts). Dragging the frame moves
-// every card along; a card dragged inside its group snaps into the slot it was dropped at (the others
-// make room); a card can't leave its group other than by ungrouping. The cards stay the windows they
-// are (overlay.ts): the frame only places them, and keeps them above itself.
-import { BrowserWindow, ipcMain, screen, type Display, type Rectangle } from 'electron';
+// One frame behind each active group. Cards keep their own windows, services and provider.
+// Only sync reconciles membership. A frame's last resolved group identifies its previous occupants
+// during that transition, while the settings retain the full order (including closed accounts).
+import { BrowserWindow, ipcMain, screen, type Display, type IpcMainEvent, type Rectangle } from 'electron';
 import { join } from 'node:path';
 import type { GroupFrameState, Provider } from '../shared/types';
-import { GROUP_METRICS, GROUP_MIN_WINDOWS, GROUP_PROVIDERS, dropIndex, groupPlan, movedKey, orderedKeys, type GroupSettings } from './group-core';
+import { GROUP_METRICS, dropIndex, groupPlan } from './group-core';
+import { frameBounds, framePlan, framePosition, groupDesktops, reorderGroup, resetOnRemoval } from './group-lifecycle';
+import { groupForAccount, type ResolvedGroup } from './group-membership';
 import { HoverWatch } from './hover';
 import type { RotatingLog } from './log';
 import type { Overlay } from './overlay';
+import { AttemptBudget, isCleanExit } from './recovery-core';
 import type { SettingsStore } from './settings';
 import type { VirtualDesktops } from './virtual-desktops';
+import type { DesktopSet } from './virtual-desktops-core';
 import { APP_ICON_PATH, applyAlwaysOnTop, applyLocked, isReachable } from './window';
-import { freeSpot, resizedBounds, type Rect } from './window-core';
+import { freeSpot } from './window-core';
 
 export interface GroupsHost {
   readonly settings: SettingsStore;
@@ -32,7 +31,10 @@ export interface GroupsHost {
 }
 
 interface Frame {
-  readonly provider: Provider;
+  group: ResolvedGroup;
+  /** Ignore only this frame's own setBounds events. */
+  laying: boolean;
+  size: { width: number; height: number };
   readonly win: BrowserWindow;
   readonly hover: HoverWatch;
   /** The page is there: the frame may be shown, and gets its state. */
@@ -50,163 +52,179 @@ interface Frame {
   saveTimer: NodeJS.Timeout | null;
 }
 
-const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-
 export class Groups {
-  private readonly frames = new Map<Provider, Frame>();
-  /** True while a layout moves the frame itself: its 'move' events then need no answer. */
-  private laying = false;
+  private readonly frames = new Map<string, Frame>();
+  private disposed = false;
 
   constructor(private readonly host: GroupsHost) {
-    ipcMain.on('group:menu', (event) => {
-      const frame = [...this.frames.values()].find((f) => !f.win.isDestroyed() && event.sender === f.win.webContents);
-      if (frame) host.showMenu(frame.provider, frame.win);
-    });
+    ipcMain.on('group:menu', this.onMenu);
   }
 
-  /** A company's group while it is on; null while its windows are placed freely. */
-  private group(provider: Provider): GroupSettings | null {
-    const group = this.host.settings.get().groups[provider];
-    return group.on ? group : null;
+  private readonly onMenu = (event: IpcMainEvent) => {
+    const frame = [...this.frames.values()].find((f) => !f.win.isDestroyed() && event.sender === f.win.webContents);
+    if (frame) this.showMenu(frame);
+  };
+
+  private showMenu(frame: Frame): void {
+    if (this.current(frame) && frame.group.mode === 'auto' && !frame.locked) {
+      this.host.showMenu(frame.group.provider, frame.win);
+    }
   }
 
-  private update(provider: Provider, patch: Partial<GroupSettings>): void {
-    const { groups } = this.host.settings.get();
-    this.host.settings.update({ groups: { ...groups, [provider]: { ...groups[provider], ...patch } } });
+  private current(frame: Frame): boolean {
+    return this.frames.get(frame.group.id) === frame && !frame.win.isDestroyed() && !this.host.isQuitting();
   }
 
-  /**
-   * The windows packed in a company's group, in the group's order; none while it isn't grouped — the
-   * group is off, or the company has one window only (nothing to pack: no frame, D122). A window
-   * without an account is never in one.
-   */
-  members(provider: Provider): Overlay[] {
-    const group = this.group(provider);
-    if (!group) return [];
-    const windows = this.host.overlays().filter((o) => o.account !== null && o.provider === provider && !o.win.isDestroyed());
-    if (windows.length < GROUP_MIN_WINDOWS) return [];
-    const keys = orderedKeys(windows.map((o) => o.account ?? ''), group.order);
-    return keys.flatMap((key) => windows.find((o) => o.account === key) ?? []);
+  private frameFor(overlay: Overlay): Frame | undefined {
+    if (!overlay.grouped || overlay.win.isDestroyed()) return;
+    const group = groupForAccount([...this.frames.values()].map((f) => f.group), overlay.account);
+    return group && this.frames.get(group.id);
   }
 
-  /** A company's frame window, while it is grouped and has two windows or more. */
-  frame(provider: Provider): BrowserWindow | null {
-    const win = this.frames.get(provider)?.win;
-    return win && !win.isDestroyed() ? win : null;
+  private members(frame: Frame): Overlay[] {
+    const live = this.host.overlays().filter((o) => !o.win.isDestroyed());
+    return frame.group.members.flatMap((key) => live.find((o) => o.account === key) ?? []);
   }
 
-  /** The frame windows (arranging windows on a display; new windows keep clear of them). */
+  /** A desktop picker change or a move in Task View affects just this window's current group. */
+  adoptDesktop(overlay: Overlay, set: DesktopSet): void {
+    const frame = this.frameFor(overlay);
+    if (!frame) return;
+    const members = this.members(frame);
+    for (const member of members) {
+      if (member === overlay) continue;
+      this.host.desktops.carryOver(overlay.win, member.win);
+      member.setDesktops(set);
+    }
+    if (this.current(frame) && frame.win.isVisible()) this.placeOnDesktop(frame, members);
+  }
+
   windows(): BrowserWindow[] {
     return [...this.frames.values()].map((f) => f.win).filter((win) => !win.isDestroyed());
   }
 
-  /**
-   * Brings the frames in line with the settings and the open windows: a frame per grouped company that
-   * has two windows or more, its look (Size, lock, always on top, desktops), its windows in their
-   * slots, shown while one of them is. Called after every change of the windows or the settings
-   * (main's tray update).
-   */
+  /** Capture in resolution order even when frames finished loading or were reopened in another order. */
+  screenshots() {
+    const { packed, free } = framePlan(this.host.settings.get(), this.host.overlays());
+    return [
+      ...[...packed.values()].map(({ group, members }) => {
+        const frame = this.frames.get(group.id);
+        if (!frame?.loaded || !this.current(frame)) throw new Error('Group frame is not ready');
+        return { frame: frame.win, members: members.map((o) => o.win) };
+      }),
+      ...free.map((o) => o.win),
+    ];
+  }
+
+  /** Reconcile once per tray update. No inactive configuration is cleared on a mode switch. */
   sync(): void {
-    if (this.host.isQuitting()) return;
-    const packed = new Map<Provider, Overlay[]>();
-    for (const provider of GROUP_PROVIDERS) packed.set(provider, this.members(provider));
-    const grouped = new Set([...packed.values()].flat());
-    for (const overlay of this.host.overlays()) overlay.grouped = grouped.has(overlay);
-    for (const [provider, members] of packed) {
-      const existing = this.frames.get(provider);
-      if (members.length === 0) {
-        if (existing) {
-          this.destroy(existing);
-          // Its windows stay where they are and are free: the next group forms around the first of
-          // them, wherever that one is by then — not where this frame was.
-          this.update(provider, { position: null });
-        }
-        continue;
+    if (this.disposed || this.host.isQuitting()) return;
+    const { settings } = this.host;
+    const { packed, free } = framePlan(settings.get(), this.host.overlays());
+    for (const overlay of free) overlay.grouped = false;
+    for (const frame of this.frames.values()) {
+      if (packed.has(frame.group.id) && !frame.win.isDestroyed()) continue;
+      const reset = !packed.has(frame.group.id) && resetOnRemoval(settings.get(), frame.group);
+      this.destroy(frame, reset);
+    }
+    for (const [id, { group, members }] of packed) {
+      const existing = this.frames.get(id);
+      const { source, set, changes } = groupDesktops(members, existing?.group);
+      for (const member of members) member.grouped = true;
+      for (const member of changes) {
+        this.host.desktops.carryOver(source.win, member.win);
+        member.setDesktops(set);
       }
-      const frame = existing ?? this.create(provider, members);
+      const frame = existing ?? this.create(group, members);
+      frame.group = group;
       this.applyLook(frame, members);
-      this.layout(provider);
+      this.layout(frame, members);
       this.applyVisibility(frame, members);
       this.send(frame, members.length);
     }
   }
 
-  /** A grouped window was fitted to its content: the frame and the slots after it follow. */
   fitted(overlay: Overlay): void {
-    if (overlay.grouped) this.layout(overlay.provider);
+    const frame = this.frameFor(overlay);
+    if (frame) this.layout(frame);
   }
 
-  /**
-   * The user dropped a grouped window after dragging it: it goes into the slot it was dropped at — its
-   * centre decides between which of the others — and every window snaps (back) into place.
-   */
+  /** A drop stays within the current frame. The other slots' centres determine its new index. */
   dropped(overlay: Overlay): void {
-    if (!overlay.grouped || overlay.account === null) return;
-    const provider = overlay.provider;
-    const group = this.group(provider);
-    const frame = this.frames.get(provider);
-    if (!group || !frame || frame.win.isDestroyed()) return;
-    const members = this.members(provider);
+    const frame = this.frameFor(overlay);
+    if (!frame || !this.current(frame) || frame.laying) return;
+    const { group } = frame;
+    const members = this.members(frame);
     const from = members.indexOf(overlay);
-    if (from < 0) return;
+    if (from < 0 || members.length !== group.members.length) return;
     const origin = frame.win.getBounds();
-    const plan = groupPlan(group.layout, members.map((m) => m.size), this.host.settings.get().scale);
+    const { settings } = this.host;
+    const plan = groupPlan(group.layout, members.map((m) => m.size), settings.get().scale);
     const slots = plan.slots.map((slot) => ({ ...slot, x: slot.x + origin.x, y: slot.y + origin.y }));
     const to = dropIndex(group.layout, slots, from, overlay.win.getBounds());
     if (to !== from) {
-      this.update(provider, { order: movedKey(members.map((m) => m.account ?? ''), from, to) });
+      settings.update(reorderGroup(settings.get(), group, from, to));
       this.host.log.info(`[${overlay.logName}] Moved to place ${to + 1} of ${members.length} in its group`);
+      this.sync();
+    } else {
+      this.layout(frame, members);
     }
-    this.layout(provider);
   }
 
-  /** A desktop switch (Phase 11): a frame of several desktops follows the user like its windows. */
+  /** A frame follows its cards on a virtual desktop switch (Phase 11). */
   followDesktop(): void {
     for (const frame of this.frames.values()) {
-      if (!frame.win.isDestroyed() && frame.win.isVisible()) this.placeOnDesktop(frame, this.members(frame.provider));
+      if (this.current(frame) && frame.win.isVisible()) this.placeOnDesktop(frame, this.members(frame));
     }
   }
 
-  /** Puts a company's group at the top of `display`: its top-right corner, or left of the `others` there. */
-  moveToDisplay(provider: Provider, display: Display, others: readonly Rectangle[]): void {
-    const frame = this.frames.get(provider);
-    if (!frame || frame.win.isDestroyed()) return;
-    const { x, y } = freeSpot(display.workArea, frame.win.getBounds(), others);
-    frame.win.setPosition(x, y);
-    this.layout(provider);
+  /** One unit per frame or free card for display moves, monitor removal and the tray's reset. */
+  private units() {
+    const frames = [...this.frames.values()].filter((f) => this.current(f));
+    return [...frames, ...this.host.overlays().filter((o) => !o.grouped && !o.win.isDestroyed())];
   }
 
-  /** Brings a group back when its display was unplugged or rearranged. */
-  ensureOnScreen(): void {
-    for (const frame of this.frames.values()) {
-      if (frame.win.isDestroyed() || isReachable(frame.win.getBounds())) continue;
-      const inGroup = new Set(this.members(frame.provider));
-      const others = this.host.overlays().filter((o) => !inGroup.has(o) && !o.win.isDestroyed()).map((o) => o.win.getBounds());
-      this.moveToDisplay(frame.provider, screen.getPrimaryDisplay(), others);
+  moveToDisplay(display: Display, target: Overlay | null): void {
+    const units = this.units();
+    const wanted = target && (this.frameFor(target)?.win ?? target.win);
+    const others: Rectangle[] = wanted ? units.filter((u) => u.win !== wanted).map((u) => u.win.getBounds()) : [];
+    for (const { win, size } of units) {
+      if (wanted && win !== wanted) continue;
+      const position = freeSpot(display.workArea, size, others);
+      win.setBounds({ ...position, ...size });
+      others.push(win.getBounds());
     }
-  }
-
-  /** After the GPU process died a transparent window can stay blank: new frame windows at the same place (D60). */
-  recreate(): void {
-    for (const frame of [...this.frames.values()]) this.destroy(frame);
     this.sync();
   }
 
-  /** Quit: the frames go. */
+  ensureOnScreen(): void {
+    for (const frame of this.frames.values()) {
+      if (!this.current(frame) || isReachable(frame.win.getBounds())) continue;
+      const first = this.members(frame)[0];
+      if (first) this.moveToDisplay(screen.getPrimaryDisplay(), first);
+    }
+  }
+
+  /** GPU recovery replaces every frame. A single lost frame is replaced by the next sync. */
+  recreate(): void {
+    for (const frame of this.frames.values()) this.destroy(frame);
+    this.sync();
+  }
+
   dispose(): void {
-    for (const frame of [...this.frames.values()]) this.destroy(frame);
+    this.disposed = true;
+    ipcMain.removeListener('group:menu', this.onMenu);
+    for (const frame of this.frames.values()) this.destroy(frame);
   }
 
   // --- A frame -----------------------------------------------------------------------------------------
 
-  private create(provider: Provider, members: readonly Overlay[]): Frame {
+  private create(group: ResolvedGroup, members: readonly Overlay[]): Frame {
     const { host } = this;
-    const current = host.settings.get();
-    const scale = current.scale;
-    const group = this.group(provider);
-    const plan = groupPlan(group?.layout ?? 'vertical', members.map((m) => m.size), scale);
+    const { scale } = host.settings.get();
+    const plan = groupPlan(group.layout, members.map((m) => m.size), scale);
     // Where it was; a new group goes around its first window, where that one is.
-    const saved = group?.position ?? null;
+    const saved = group.position;
     const first = members[0]?.win.getBounds();
     const around = first
       ? { x: first.x - Math.round(GROUP_METRICS.padding * scale), y: first.y - Math.round(GROUP_METRICS.header * scale) }
@@ -251,14 +269,16 @@ export class Groups {
     // As for the cards (overlay.ts): physical pixels on Windows and Linux.
     const physical = process.platform !== 'darwin';
     const frame: Frame = {
-      provider,
+      group,
+      laying: false,
+      size: { width: plan.width, height: plan.height },
       win,
       hover: new HoverWatch({
         cursor: () => (physical ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : screen.getCursorScreenPoint()),
         bounds: () => (physical ? screen.dipToScreenRect(win, win.getBounds()) : win.getBounds()),
         onThisDesktop: () => host.desktops.isOnCurrentDesktop(win),
         onChange: (hovered) => {
-          if (!win.isDestroyed()) win.webContents.send('group:hover', hovered);
+          if (frame.loaded && this.current(frame)) win.webContents.send('group:hover', hovered);
         },
       }),
       loaded: false,
@@ -271,57 +291,87 @@ export class Groups {
       above: '',
       saveTimer: null,
     };
-    this.frames.set(provider, frame);
+    this.frames.set(group.id, frame);
+    if (position !== saved) host.settings.update(framePosition(host.settings.get(), group, position));
 
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (event) => event.preventDefault());
     // Chromium's remembered zoom level would win over zoomFactor (D38).
-    win.webContents.on('did-navigate', () => win.webContents.setZoomFactor(host.settings.get().scale));
+    win.webContents.on('did-navigate', () => {
+      if (this.current(frame)) win.webContents.setZoomFactor(host.settings.get().scale);
+    });
     win.webContents.on('did-finish-load', () => {
+      if (!this.current(frame)) return;
       frame.loaded = true;
       frame.sent = null;
       this.sync(); // shown now, with its state
     });
-    win.webContents.on('render-process-gone', () => {
-      if (host.isQuitting() || win.isDestroyed()) return;
-      host.log.warn(`The ${provider} group's frame page is gone; reloading it`);
+    const reloadBudget = new AttemptBudget(3, 10 * 60_000);
+    win.webContents.on('render-process-gone', (_event, details) => {
+      if (!this.current(frame) || isCleanExit(details)) return;
       frame.loaded = false;
+      frame.hover.setActive(false);
+      if (!reloadBudget.take()) {
+        host.log.error('Group frame keeps crashing, stopping automatic reloads');
+        return;
+      }
+      host.log.warn('Group frame page is gone, reloading it');
       win.webContents.reload();
     });
     // The user drags the frame: its windows go along, step by step. (A layout moves them itself.)
     win.on('move', () => {
-      if (!this.laying) this.layout(provider);
+      if (!this.current(frame)) return;
+      if (!frame.laying) this.layout(frame);
       if (frame.saveTimer) clearTimeout(frame.saveTimer);
       frame.saveTimer = setTimeout(() => {
-        frame.saveTimer = null;
-        if (win.isDestroyed()) return;
-        const [x, y] = win.getPosition();
-        if (x !== undefined && y !== undefined) this.update(provider, { position: { x, y } });
+        if (this.current(frame)) this.savePosition(frame);
       }, 400);
     });
-    // A click on the frame brings it to the front — above its own windows: they go back on top of it.
-    win.on('focus', () => this.raise(this.members(provider)));
+    win.on('focus', () => {
+      if (this.current(frame)) this.raise(this.members(frame));
+    });
+    win.on('closed', () => {
+      if (this.frames.get(group.id) !== frame) return;
+      this.destroy(frame);
+      queueMicrotask(() => this.sync());
+    });
     win.on('show', () => this.updateHover(frame));
     win.on('hide', () => this.updateHover(frame));
     // Right-clicking the drag area on Windows opens the native system menu; show the group's instead.
     win.on('system-context-menu', (event) => {
       event.preventDefault();
-      host.showMenu(provider, win);
+      this.showMenu(frame);
     });
     // Alt+F4 on the frame: a group goes away only by ungrouping (or when one window is left of it).
     win.on('close', (event) => {
       if (!host.isQuitting()) event.preventDefault();
     });
 
-    void win.loadFile(join(__dirname, '../renderer/group.html'));
-    host.log.info(`${provider === 'codex' ? 'ChatGPT' : 'Claude'} windows are grouped (${group?.layout ?? 'vertical'}): frame window created`);
+    void win.loadFile(join(__dirname, '../renderer/group.html')).catch((err) => {
+      if (this.current(frame)) host.log.error(`Group frame failed to load: ${err}`);
+    });
+    host.log.info(`Group frame created (${group.mode}, ${group.layout})`);
     return frame;
   }
 
-  private destroy(frame: Frame): void {
-    this.frames.delete(frame.provider);
-    frame.hover.setActive(false);
+  /** Flush a pending move before teardown, including a fast mode switch, GPU rebuild or quit. */
+  private savePosition(frame: Frame, reset = false): void {
     if (frame.saveTimer) clearTimeout(frame.saveTimer);
+    frame.saveTimer = null;
+    const { settings } = this.host;
+    if (reset) {
+      settings.update(framePosition(settings.get(), frame.group, null));
+    } else if (!frame.win.isDestroyed()) {
+      const { x, y } = frame.win.getBounds();
+      settings.update(framePosition(settings.get(), frame.group, { x, y }));
+    }
+  }
+
+  private destroy(frame: Frame, reset = false): void {
+    if (this.frames.get(frame.group.id) !== frame) return;
+    if (reset || frame.saveTimer) this.savePosition(frame, reset);
+    this.frames.delete(frame.group.id);
+    frame.hover.setActive(false);
     if (frame.win.isDestroyed()) return;
     frame.win.removeAllListeners();
     frame.win.destroy();
@@ -349,26 +399,17 @@ export class Groups {
   }
 
   /** Sizes the frame around its windows and puts each window into its slot. */
-  private layout(provider: Provider): void {
-    const frame = this.frames.get(provider);
-    const group = this.group(provider);
-    if (!frame || !group || frame.win.isDestroyed() || this.laying) return;
-    const members = this.members(provider);
+  private layout(frame: Frame, members = this.members(frame)): void {
+    if (!this.current(frame) || frame.laying || !members.length) return;
+    const { group } = frame;
     const plan = groupPlan(group.layout, members.map((m) => m.size), this.host.settings.get().scale);
     const current = frame.win.getBounds();
-    // Like a card (window.ts → fitToContent): a group parked in a right / bottom corner grows away
-    // from it. Until every window has its real size the top-left corner stays, which is what was saved.
-    // (A pixel of difference is the display scaling's rounding, not a new size.)
-    const next =
-      Math.abs(current.width - plan.width) <= 1 && Math.abs(current.height - plan.height) <= 1
-        ? current
-        : frame.settled
-          ? resizedBounds(current, screen.getDisplayMatching(current).workArea, plan.width, plan.height, true)
-          : { x: current.x, y: current.y, width: plan.width, height: plan.height };
+    const next = frameBounds(current, frame.size, plan, screen.getDisplayMatching(current).workArea, frame.settled);
+    frame.size = { width: plan.width, height: plan.height };
     frame.settled = members.every((m) => m.fitted);
-    this.laying = true;
+    frame.laying = true;
     try {
-      if (!sameRect(current, next)) frame.win.setBounds(next);
+      if (next !== current) frame.win.setBounds(next);
       members.forEach((member, i) => {
         const slot = plan.slots[i];
         // A window the user is dragging is left alone until it is dropped.
@@ -376,7 +417,7 @@ export class Groups {
         member.moveTo(next.x + slot.x, next.y + slot.y);
       });
     } finally {
-      this.laying = false;
+      frame.laying = false;
     }
   }
 
@@ -402,11 +443,12 @@ export class Groups {
     }
   }
 
-  /** A group has one set of desktops — its first window's (main keeps its windows on the same ones). */
+  /** The cards already share a set. Use their last Windows desktop when outside the set. */
   private placeOnDesktop(frame: Frame, members: readonly Overlay[]): void {
     if (this.host.screenshot || frame.win.isDestroyed()) return;
     const set = members[0]?.view.desktops ?? null;
     frame.desktops = JSON.stringify(set);
+    if (members[0]) this.host.desktops.carryOver(members[0].win, frame.win);
     this.host.desktops.place(frame.win, set);
   }
 
@@ -418,13 +460,17 @@ export class Groups {
   /** Opaque on hover (D57), as for the cards: watched only while it matters. */
   private updateHover(frame: Frame): void {
     const { opacity, locked } = this.host.settings.get();
-    frame.hover.setActive(!this.host.screenshot && !frame.win.isDestroyed() && frame.win.isVisible() && !locked && opacity < 1);
+    frame.hover.setActive(!this.host.screenshot && frame.loaded && this.current(frame) && frame.win.isVisible() && !locked && opacity < 1);
   }
 
   private send(frame: Frame, count: number): void {
     if (!frame.loaded || frame.win.isDestroyed()) return;
     const { opacity, locked } = this.host.settings.get();
-    const state: GroupFrameState = { provider: frame.provider, count, layout: this.group(frame.provider)?.layout ?? 'vertical', opacity, locked };
+    const { group } = frame;
+    const common = { count, layout: group.layout, opacity, locked };
+    const state: GroupFrameState = group.mode === 'auto'
+      ? { ...common, mode: 'auto', provider: group.provider }
+      : { ...common, mode: 'custom', name: group.name };
     const text = JSON.stringify(state);
     if (text === frame.sent) return;
     frame.sent = text;

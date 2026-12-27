@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | In Progress (2026-12-27). Task 15.1 complete. Next session — 15.2 |
+| **Status** | In Progress (2026-12-27). Tasks 15.1 and 15.2 complete. Next session — 15.3 |
 | **Depends on** | [Phase 14](../archive/phases/phase-14-groups.md), including desktop support from Phases 10–11 |
 | **Size** | Seven sequential tasks, one per session, on `feature/custom-groups` |
 
@@ -22,7 +22,7 @@ and where a drop can go. Phase 13 is independent.
 ## Scope and session order
 
 - [x] **15.1** Save and resolve groups, migrate settings and test membership rules.
-- [ ] **15.2** Run multiple independent frames and verify mixed groups with mock data.
+- [x] **15.2** Run multiple independent frames and verify mixed groups with mock data.
 - [ ] **15.3** Add mode selection, named groups and menu-based account moves.
 - [ ] **15.4** Add configurable grids and grid reordering.
 - [ ] **15.5** Drag cards across groups and between a group and the desktop.
@@ -246,3 +246,92 @@ frames on a mode switch. Use the destination's desktop set before insertion, inc
 Keep D121 fitted sizing and existing mock defaults (`main.ts` sets Auto with `groupsOf(cli.group)`).
 Add the mixed five-card mock and verify the two frames and free card as specified above. Leave
 management UI for 15.3.
+
+### 2026-12-27 — 15.2 complete
+
+**Runtime (D127–D129).** The 15.1 JSON schema is unchanged. All restored overlays exist before
+the first poll triggers a tray update. `framePlan` in `src/main/group-lifecycle.ts` resolves live
+windows into an ordered map by ID and the remaining free windows. `Groups.sync()` creates, updates
+and removes frames from this plan. Each live frame holds its last resolved description for the
+next transition. A frame's callbacks check the actual window instance, including after reload
+and replacement. Controlled teardown flushes pending movement into the latest definition, cancels
+timers and stops hover polling. Only a group that dissolves in Auto resets its Auto position.
+
+- A fit or drop looks up the overlay's own frame. `reorderGroup` finds the target key's index in
+  the saved order and uses `moveAccount` for Custom. This works with closed members on either side.
+  Closing leaves assignments intact. Removing a known folder still prunes its key in every mode.
+- `groupPlan` works from fitted card sizes. `frameBounds` uses the last planned width and height
+  within a DIP of the native size when anchoring to the nearest edge. This fixed a 19-DIP drift
+  over five compact/expanded cycles at 125%. Display moves treat each frame as one window.
+- For a new group the first open member in saved order establishes its virtual desktops. On a
+  later sync `groupDesktops` selects a surviving member from the previous layout before applying
+  the new order. A joining member inherits that set even at index zero. `carryOver` also carries the
+  last desktop within a Windows set. `Groups.adoptDesktop` shares a picker choice or an adopted
+  Task View change. Leaving a group does not write desktop settings. All persisted choices still
+  live on windows. With all members closed, the first one reopened establishes the next set.
+- `GroupFrameState` provides the provider in Auto and the saved name in Custom through the existing
+  typed preload channel. The renderer uses `textContent`, automatic text direction and ellipsis.
+  Auto keeps its mark and menu. Custom has a name and count, with no management controls yet.
+  The main process checks the sender and mode before opening an Auto menu.
+
+**Mock and screenshot commands** (close an interactive mock before starting another run)
+
+```sh
+npm run build
+node scripts/start.mjs --mock=custom-groups
+npm run screenshot -- screenshots/target custom-groups custom-groups-light group-stacked group-side-by-side group-light several-accounts claude-and-chatgpt
+```
+
+The sample uses clean in-memory settings for every launch, including interactive runs. Ordinary
+mocks keep their previous behaviour, free unless passed `--group=vertical` or `--group=horizontal`.
+For a single view use `node scripts/start.mjs --mock=custom-groups --compact --theme=light --screenshot=screenshots/sample.png`.
+The three outputs follow definition order, then free windows in opening order.
+
+| Output | Expected contents at Size 100% |
+| --- | --- |
+| `sample.png` | Work, horizontal, `work@example.com` (Claude) and `work.chat@example.com` (ChatGPT) |
+| `sample-2.png` | Personal, vertical, `home@example.com` and `study@example.com` (Claude) |
+| `sample-3.png` | Unassigned Claude card `free@example.com`, below Work |
+
+**Verification**
+
+- Windows, Node 22.19.0, Electron 44.4.5. `npm run check` passed both TypeScript configurations
+  and 305 tests (291 existing, 14 new). `npm run build` passed.
+- A scratch main-process harness used only fake accounts and separate userData. Checked the seven
+  native windows, stacking order, visibility, topmost state, global lock changes, independent
+  movement, card refits, a synthetic drop, single and zero open members, reopen, account switch,
+  forget, repeated sync, long markup-like names, rapid mode changes, Auto menu visibility,
+  layout and off, single-frame replacement, recovery of an off-screen frame, tray reset, hidden
+  rebuilds and simulated renderer/GPU recovery. Both provider frames coexisted in Auto with one
+  checked radio per menu. A seeded mock settings file remained byte-identical. Checked the
+  initial layouts at 125% on Windows and with Electron scale overrides of 100% and 150%.
+  A separate two-launch fixture bypassed the mock reset and verified order and both positions
+  after quitting immediately after moving. Desktop propagation also ran with fake placement
+  calls, including index zero, adoption from a peer, detach and independent sets.
+- `npm run screenshot` and the targeted command above passed. Inspected both custom frames,
+  the free card and tray in light and dark, expanded and compact card layouts, the stacked,
+  horizontal and light Auto frames and ordinary ungrouped samples. Each card appeared once,
+  with the right provider, title, count and spacing. Public visuals are unchanged. README and
+  bilingual site work starts with the public controls in 15.3.
+- Manual checks remain for real mouse drags, unplugging a monitor, switching native desktops,
+  moving windows in Task View, a real process crash, macOS and Linux. No owner windows were
+  activated and no native desktop switch was requested. The local Electron book was unavailable
+  at its configured path.
+
+**Handoff for 15.3**
+
+1. Keep this plan active and implement only the management task above. Add one uninterrupted
+   radio group for Auto, Free and Custom. Update just `groupMode`, then use the existing
+   `broadcast()` path so tray, picker, cards and frames agree. Keep provider actions in Auto.
+2. Build the Custom tray list from all `settings.customGroups`, including empty groups. Use IDs
+   for commands and names only for display. Recheck mode, sender, current account and destination
+   ID when a menu action or editor response arrives. Reuse 15.1 validation and atomic moves.
+3. Extend the Auto-only guards in `Groups.showMenu`, main and the frame renderer for Custom's
+   own menu. Validate editor text in main and preserve the ID across renames. Check sandbox,
+   preload and build wiring for a new page. Cancel must leave settings untouched.
+4. Save layout or membership edits against current settings. Let the following sync propagate
+   desktops from the previous frame. Do not copy the joining window's desktops into a group.
+   Test creating from a card, transfers, detach, rename, ungroup in place and empty-group recovery.
+5. Verify menu-only use, including stale targets and a persisted restart in isolated userData.
+   The standard custom mock intentionally resets. Add the README and bilingual site explanation
+   with a mixed frame image. Leave grids and cross-group dragging for 15.4 and 15.5.

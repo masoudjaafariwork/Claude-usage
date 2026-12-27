@@ -242,14 +242,12 @@ export function readJson(file: string): unknown {
 export class SettingsStore {
   private data: Settings;
   private saveTimer: NodeJS.Timeout | null = null;
-  private readonly file: string;
-  private readonly persist: boolean;
+  private readonly file: string | null;
 
-  /** @param persist false = keep changes in memory only (mock / screenshot runs). */
-  constructor(file: string, persist = true) {
-    this.file = file;
-    this.persist = persist;
-    this.data = sanitizeSettings(readJson(file));
+  /** A null file starts with clean in-memory defaults. Screenshots can also read a file without saving. */
+  constructor(file: string | null, persist = true) {
+    this.file = persist ? file : null;
+    this.data = sanitizeSettings(file === null ? undefined : readJson(file));
   }
 
   get(): Readonly<Settings> {
@@ -258,7 +256,7 @@ export class SettingsStore {
 
   update(patch: Partial<Settings>): Readonly<Settings> {
     this.data = sanitizeSettings({ ...this.data, ...patch });
-    if (this.persist) {
+    if (this.file !== null) {
       if (this.saveTimer) clearTimeout(this.saveTimer);
       this.saveTimer = setTimeout(() => this.flush(), 400);
     }
@@ -269,7 +267,7 @@ export class SettingsStore {
   flush(): void {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
-    if (!this.persist) return;
+    if (this.file === null) return;
     try {
       writeJsonAtomic(this.file, this.data);
     } catch (err) {

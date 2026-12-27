@@ -322,12 +322,8 @@ export interface TrayCardApi {
 /** How a group packs its windows (Phase 14): one under another, or side by side. */
 export type GroupLayout = 'vertical' | 'horizontal';
 
-/**
- * A group's frame (Phase 14): the window behind every overlay window of one company, with a
- * background of its own and a header strip to drag the whole group by.
- */
-export interface GroupFrameState {
-  provider: Provider;
+// A custom group has a display name and may contain several providers.
+export type GroupFrameState = ({ mode: 'auto'; provider: Provider } | { mode: 'custom'; name: string }) & {
   /** How many windows are packed in it. */
   count: number;
   layout: GroupLayout;
@@ -335,7 +331,7 @@ export interface GroupFrameState {
   opacity: number;
   /** Click-through: nothing on the frame can be clicked. */
   locked: boolean;
-}
+};
 
 /** API exposed to a group frame's page by its preload script as `window.groupFrame`. */
 export interface GroupFrameApi {

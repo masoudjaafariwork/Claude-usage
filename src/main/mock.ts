@@ -7,6 +7,7 @@ import type { CodexRead } from './codex-app-server';
 import { CodexLogsSource, CodexSource } from './codex-source';
 import { CredentialsNotFoundError, accountInfo, type ClaudeCodeAccount, type ClaudeCredentials } from './credentials';
 import { DesktopSource, desktopSnapshot } from './desktop-source';
+import type { CustomGroup } from './group-membership';
 import type { HistoryPoint } from './pace';
 import { UsageHttpError } from './usage-errors';
 import { parseUsage } from './usage-parse';
@@ -39,6 +40,7 @@ export const MOCK_SCENARIOS = [
   'chatgpt-no-codex',
   'chatgpt-logs',
   'many-accounts',
+  'custom-groups',
 ] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
@@ -121,6 +123,8 @@ interface Levels {
   weekly: number;
   fable: number;
   spend?: number;
+  /** Only the two main limits, without the per-model row and app breakdown. */
+  basic?: boolean;
 }
 
 const LEVELS: Record<'normal' | 'warning' | 'critical' | 'forecast', Levels> = {
@@ -150,8 +154,8 @@ export function mockRawUsage(now: number, levels: Levels): unknown {
         scope: { model: { id: null, display_name: 'Fable' }, surface: null },
         is_active: false,
       },
-    ],
-    seven_day_breakdown: {
+    ].slice(0, levels.basic ? 2 : undefined),
+    seven_day_breakdown: levels.basic ? undefined : {
       rows: [
         { key: 'claude_code', display_name: 'Claude Code', percent: 74 },
         { key: 'chat', display_name: 'Chats', percent: 16 },
@@ -174,6 +178,9 @@ export function isMockScenario(value: string): value is MockScenario {
 }
 
 export interface MockSetup {
+  /** The mixed five-window fixture supplies its own frames and free card position. */
+  customGroups?: CustomGroup[];
+  free?: { account: string; position: { x: number; y: number } };
   sources: Partial<Record<SourceId, UsageSource>>;
   initialSnapshot: UsageSnapshot | null;
   /** Source mode the scenario needs (Claude windows). */
@@ -205,11 +212,11 @@ export interface MockSetup {
 }
 
 /** Codex's sources with fake I/O: signed in with `levels`, not signed in (null), or nothing to read. */
-function codexSources(levels: CodexLevels | null, options: { plan?: string; logAgeMs?: number | null; installed?: boolean } = {}): Partial<Record<SourceId, UsageSource>> {
+function codexSources(levels: CodexLevels | null, options: { email?: string; plan?: string; logAgeMs?: number | null; installed?: boolean } = {}): Partial<Record<SourceId, UsageSource>> {
   const read = (): Promise<CodexRead> =>
     delay({
       account: levels
-        ? { account: { type: 'chatgpt', email: MOCK_CHATGPT.account.email, planType: options.plan ?? 'pro', workspaceName: null }, requiresOpenaiAuth: true }
+        ? { account: { type: 'chatgpt', email: options.email ?? MOCK_CHATGPT.account.email, planType: options.plan ?? 'pro', workspaceName: null }, requiresOpenaiAuth: true }
         : { account: null, requiresOpenaiAuth: true },
       limits: levels ? mockCodexLimits(Date.now(), levels, options.plan) : null,
       version: '0.171.0',
@@ -279,7 +286,7 @@ function forecastHistory(now: number): HistoryPoint[] {
 
 const delay = <T>(value: T, ms = 400) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
 
-export function createMockSource(scenario: MockScenario): MockSetup {
+export function createMockSource(scenario: MockScenario, scale = 1): MockSetup {
   const now = Date.now();
   const credentials: ClaudeCredentials = {
     accessToken: 'mock-token',
@@ -447,6 +454,34 @@ export function createMockSource(scenario: MockScenario): MockSetup {
     case 'chatgpt-logs':
       // *Codex session logs only*: the limits Codex wrote 12 minutes ago, no process, no network.
       return setup(codexSources(CODEX_LEVELS.chatgpt, { logAgeMs: 12 * MIN }), { folder: MOCK_CHATGPT, codexMode: 'codex-logs' });
+    case 'custom-groups': {
+      // Keep the five expanded cards within a 1280 × 680 DIP work area.
+      const claude = (label: string, usage: Levels) => {
+        const levels = { ...usage, basic: true };
+        const account = { ...MOCK_ACCOUNT, email: `${label}@example.com`, orgName: null };
+        // Avoid anchoring the final card to an interim loading pill's right or bottom edge.
+        const initialSnapshot = { ...parseUsage(mockRawUsage(now, levels), 'Max 20×', new Date(now)), account: accountInfo(account) };
+        return { folder: { dir: `/mock/claude/${label}`, account }, sources: { 'claude-code': withLevels(levels, account) }, initialSnapshot };
+      };
+      const work = claude('work', LEVELS.normal);
+      const chat = { dir: codexKey('/mock/chat/work'), account: { ...MOCK_CHATGPT.account, email: 'work.chat@example.com' } };
+      const home = claude('home', LEVELS.warning);
+      const study = claude('study', LEVELS.forecast);
+      const free = claude('free', { session: 31, weekly: 48, fable: 26 });
+      const position = (x: number) => ({ x: Math.round(x * scale), y: 16 });
+      return {
+        ...setup(work.sources, {
+          folder: work.folder,
+          initialSnapshot: work.initialSnapshot,
+          extraWindows: [{ folder: chat, sources: codexSources(CODEX_LEVELS.side, { email: chat.account.email }) }, home, study, free],
+        }),
+        customGroups: [
+          { id: 'work', name: 'Work', layout: 'horizontal', position: position(16), order: [work.folder.dir, chat.dir] },
+          { id: 'personal', name: 'Personal', layout: 'vertical', position: position(720), order: [home.folder.dir, study.folder.dir] },
+        ],
+        free: { account: free.folder.dir, position: { x: 16, y: Math.round(384 * scale) } },
+      };
+    }
     case 'many-accounts': {
       // Six windows: more accounts than the tray card shows at once, so its list scrolls (D108).
       const claudeWindow = (folder: { dir: string; account: ClaudeCodeAccount }, levels: Levels) => ({

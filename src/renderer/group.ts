@@ -1,5 +1,4 @@
-// A group frame's page (Phase 14): the background behind the cards of one company and a header strip
-// — the company's mark and name, how many accounts, a ⋯ button for the group's menu. The whole frame is
+// Auto frames show their product and menu. Custom frames show the saved name. The whole frame is
 // a drag region: dragging it moves the group (main moves the cards along). Sandboxed page: DOM built
 // with textContent only, styles from the stylesheets (the opacity as a CSS variable, through CSSOM).
 import type { GroupFrameApi, GroupFrameState } from '../shared/types';
@@ -38,18 +37,21 @@ function dots(): SVGElement {
   return svg;
 }
 
+let menuEnabled = false;
+
 function render(state: GroupFrameState): void {
-  const { name } = PRODUCTS[state.provider];
-  root.classList.toggle('provider-codex', state.provider === 'codex');
+  const name = state.mode === 'auto' ? PRODUCTS[state.provider].name : state.name;
+  root.classList.toggle('provider-codex', state.mode === 'auto' && state.provider === 'codex');
+  root.classList.toggle('custom', state.mode === 'custom');
   root.style.setProperty('--opacity', String(state.opacity));
-  const head = h(
-    'div',
-    'g-head',
-    productMark(state.provider, 'g-mark'),
-    h('span', 'g-title', name),
-    h('span', 'g-count', state.count === 1 ? '1 account' : `${state.count} accounts`),
-  );
-  if (!state.locked) {
+  const head = h('div', 'g-head');
+  if (state.mode === 'auto') head.append(productMark(state.provider, 'g-mark'));
+  const title = h('span', 'g-title');
+  title.textContent = name;
+  title.dir = 'auto';
+  head.append(title, h('span', 'g-count', state.count === 1 ? '1 account' : `${state.count} accounts`));
+  menuEnabled = state.mode === 'auto' && !state.locked;
+  if (menuEnabled) {
     const menu = h('button', 'icon-btn', dots());
     menu.type = 'button';
     menu.title = `${name} group`;
@@ -66,5 +68,5 @@ api.onHover((hovered) => root.classList.toggle('hovered', hovered));
 // macOS / Linux; on Windows a right-click on a drag region is the window's system menu (main shows ours).
 window.addEventListener('contextmenu', (event) => {
   event.preventDefault();
-  api.showMenu();
+  if (menuEnabled) api.showMenu();
 });

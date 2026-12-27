@@ -1,4 +1,4 @@
-/* A group's frame (Phase 14): the background behind every overlay window of one company, and the
+/* A group's frame (Phase 14): the background behind the grouped cards, and the
    header strip the whole group is dragged by. Loaded after styles.css, whose variables (dark / light
    theme, the company's accent) and #app opacity rules (Opacity, opaque on hover) it uses. The window is
    exactly the frame; main sizes it around the cards (group-core.ts → GROUP_METRICS: header 28 px,
@@ -66,6 +66,17 @@ body {
   font-size: 10.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.custom .g-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.custom .g-count {
+  flex: none;
+  padding-right: 8px;
 }
 
 .g-head .icon-btn {
