@@ -5,12 +5,13 @@
 // window may have no account yet: its card asks to sign in (D104). Everything else — look, lock,
 // source, interval, tray, menu, shortcuts, updates — is global and lives in main.ts, which reaches
 // the windows through this class.
-import { screen, shell, type BrowserWindow, type Display, type Rectangle } from 'electron';
+import { screen, shell, type BrowserWindow, type Rectangle } from 'electron';
 import type { ChildProcess } from 'node:child_process';
 import { watch, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AccountInfo, AppState, ClaudeCodeView, CodexView, Provider, SourceId, SourceMode, Status, UsageSnapshot } from '../shared/types';
+import { CardMotion } from './card-motion';
 import { accountLogName, type ClaudeCodeLocation } from './claude-accounts';
 import { CODEX_AUTH_FILE, codexLogName, providerOf } from './codex-accounts';
 import { gatherLaunchFacts, planClaudeCodeLaunch, runLaunchPlan } from './claude-code-launcher';
@@ -27,8 +28,8 @@ import { AUTO_ORDER, CODEX_AUTO_ORDER, UsageService } from './usage-service';
 import type { UsageSource } from './usage-source';
 import type { VirtualDesktops } from './virtual-desktops';
 import { desktopLogName, type DesktopSet } from './virtual-desktops-core';
-import { applyAlwaysOnTop, applyLocked, createOverlayWindow, ensureOnScreen, fitToContent, fittedSize, moveToDisplay, resetPosition } from './window';
-import { placedBounds, type Placement } from './window-core';
+import { applyAlwaysOnTop, applyLocked, createOverlayWindow, fittedSize, isReachable } from './window';
+import { freeBounds, freeSpot, placedBounds, type Placement } from './window-core';
 
 /** What a window needs from the rest of the app (main.ts). */
 export interface OverlayHost {
@@ -85,8 +86,8 @@ export interface OverlayHost {
   desktopChanged(overlay: Overlay, set: DesktopSet): void;
   /** A grouped window (Phase 14) was fitted to its content: its group's frame and slots follow. */
   fitted(overlay: Overlay): void;
-  /** The user dropped a grouped window after dragging it: it snaps into the slot it was dropped at. */
-  dropped(overlay: Overlay): void;
+  dragContext(overlay: Overlay): string | null;
+  dropped(overlay: Overlay): boolean;
   /** The blank-overlay watchdog saw a rebuilt window go blank again: restart the app (D60). */
   blankAfterRebuild(): void;
 }
@@ -125,7 +126,7 @@ export class Overlay {
   win: BrowserWindow;
   /**
    * Packed into a resolved group (groups.ts sets it): the group's frame decides where the
-   * window is — it only resizes itself, and a drag ends in one of the group's slots.
+   * window is until a completed drag changes its assignment.
    */
   grouped = false;
 
@@ -173,10 +174,8 @@ export class Overlay {
   /** Last content size reported by the renderer, in CSS pixels (the window needs it × zoom factor). */
   private contentSize: { width: number; height: number } | null = null;
   private placement?: Placement;
-  /** True through the native drag or the grouped move debounce on macOS/Linux. */
-  private dragging = false;
+  private motion!: CardMotion;
   private firstShowTimer: NodeJS.Timeout | null = null;
-  private moveTimer: NodeJS.Timeout | null = null;
   private blankTimer: NodeJS.Timeout | null = null;
   private lastBlankRebuild = 0;
   /** The watchdog found the window on another virtual desktop: once back, it waits one more round. */
@@ -271,8 +270,8 @@ export class Overlay {
   }
 
   /**
-   * Puts a grouped window into its slot (Phase 14), at its fitted size. Not `setPosition`: on a display
-   * scaled 125 % or 150 % that reads the size back in rounded DIPs and writes it again, and the window
+   * Place either kind of card at its fitted size. Calling `setPosition` on a display
+   * scaled 125 % or 150 % reads the size back in rounded DIPs and writes it again. The window
    * grows by a pixel with every move. A pixel of rounding against the wanted size is left alone.
    */
   moveTo(x: number, y: number): void {
@@ -288,14 +287,21 @@ export class Overlay {
       return;
     }
     // A native move event can arrive during setBounds or after it returns.
-    this.placement = { wanted, actual: wanted };
-    this.win.setBounds(wanted);
-    this.placement.actual = this.win.getBounds();
+    this.motion.place(wanted, () => this.win.setBounds(wanted));
+    this.placement = { wanted, actual: this.win.getBounds() };
   }
 
   /** Leave a dragged card alone until its drop has been hit-tested. */
   get isDragging(): boolean {
-    return this.dragging;
+    return this.motion.active;
+  }
+
+  cancelDrag(): void {
+    this.motion.cancel();
+  }
+
+  revalidateDrag(): void {
+    this.motion.revalidate();
   }
 
   /** This window's own settings: position and view. */
@@ -355,8 +361,7 @@ export class Overlay {
   switchAccount(account: string | null): void {
     if (account === this.account) return;
     const before = this.logName;
-    if (this.moveTimer) clearTimeout(this.moveTimer);
-    this.moveTimer = null;
+    this.cancelDrag();
     const { x, y } = this.win.getBounds();
     this.updateView({ account, position: { x, y } });
     this.account = account;
@@ -652,7 +657,7 @@ export class Overlay {
       this.showWhenFitted = true; // the first fit shows it
       return;
     }
-    if (!this.grouped) ensureOnScreen(this.win, this.host.otherBounds(this)); // a group brings its windows back itself
+    if (!this.grouped) this.ensureOnScreen(); // a group brings its windows back itself
     this.win.showInactive();
     this.placeOnDesktop(); // a hidden window has lost its desktop (Windows)
     applyAlwaysOnTop(this.win, this.host.settings.get().alwaysOnTop); // a fresh HWND_TOPMOST: above windows that came later
@@ -660,6 +665,7 @@ export class Overlay {
   }
 
   hide(): void {
+    this.cancelDrag();
     if (!this.shown) this.showWhenFitted = false;
     this.syncDesktop(); // once hidden, Windows no longer says which desktop it was on
     this.win.hide();
@@ -694,6 +700,7 @@ export class Overlay {
 
   /** Menu → *Show on desktop*: all desktops (null) or some (Phase 11); the window goes there now. */
   setDesktops(set: DesktopSet): void {
+    this.cancelDrag();
     this.updateView({ desktops: set });
     this.host.log.info(`[${this.logName}] Show on desktop → ${desktopLogName(set)}`);
     this.placeOnDesktop();
@@ -709,6 +716,7 @@ export class Overlay {
    * new current desktop when that is one of its own, and stays where it is otherwise (Phase 11).
    */
   followDesktop(): void {
+    this.cancelDrag();
     if (this.host.screenshot || this.disposed || !this.isVisible() || !this.onSeveralDesktops) return;
     this.syncDesktop(); // first adopt a Task View drag or a removed desktop
     this.placeOnDesktop();
@@ -748,6 +756,7 @@ export class Overlay {
   }
 
   applyLocked(locked: boolean): void {
+    if (locked) this.cancelDrag();
     applyLocked(this.win, locked);
     this.updateHover();
   }
@@ -773,35 +782,32 @@ export class Overlay {
     this.hover.setActive(!this.host.screenshot && !this.disposed && this.isVisible() && !locked && opacity < 1);
   }
 
-  moveToDisplay(display: Display): void {
-    moveToDisplay(this.win, display, this.host.otherBounds(this));
-  }
-
-  resetPosition(): void {
-    resetPosition(this.win, this.host.otherBounds(this));
-  }
-
-  /** Brings the window back if its display was unplugged or rearranged. */
+  /** Recover only when the grab strip is unreachable on every display. */
   ensureOnScreen(): void {
-    ensureOnScreen(this.win, this.host.otherBounds(this));
+    if (isReachable(this.win.getBounds())) return;
+    const { x, y } = freeSpot(screen.getPrimaryDisplay().workArea, this.size, this.host.otherBounds(this));
+    this.moveTo(x, y);
   }
 
   /** The renderer reported its content size (CSS pixels). */
   resized(width: number, height: number): void {
     this.contentSize = { width, height };
-    // Before the first show, a restored position keeps its top-left corner (see fitToContent).
+    // Before the first show, a restored position keeps its top-left corner.
     this.fit(this.shown || !this.restoredPosition);
     if (!this.shown) this.showFirstTime();
   }
 
   /** Fits the window to the content at the current size setting (CSS pixels × zoom factor = DIPs). */
   private fit(keepNearestEdge: boolean): void {
-    if (!this.contentSize || this.dragging) return;
-    const { scale } = this.host.settings.get();
-    // A group sets the fitted size and origin together. Avoid an intermediate
-    // native move at the old slot, which can look like a drop on macOS/Linux.
-    if (this.grouped) this.host.fitted(this);
-    else fitToContent(this.win, this.contentSize.width * scale, this.contentSize.height * scale, keepNearestEdge);
+    if (!this.contentSize || this.isDragging) return;
+    if (this.grouped) return this.host.fitted(this);
+    const now = this.win.getBounds();
+    const current = placedBounds(now, this.placement);
+    const { width, height } = this.size;
+    if (current.width === width && current.height === height) return;
+    const area = screen.getDisplayMatching(now).workArea;
+    const { x, y } = freeBounds(current, area, { width, height }, keepNearestEdge);
+    this.moveTo(x, y);
   }
 
   private showFirstTime(): void {
@@ -844,43 +850,33 @@ export class Overlay {
       if (!this.shown && this.win === target) this.showFirstTime();
     }, 2500);
 
-    // No resizing while the user drags the overlay. Crossing onto a display with another scale factor
-    // makes the renderer report a slightly different size mid-drag, and a setBounds then made the
-    // overlay jump back to where it crossed once it was dropped (D44). Fit after the drop instead.
-    // Windows sends 'will-move' throughout the drag and 'moved' once at its end; on macOS 'moved' is an
-    // alias of 'move'. Grouped cards there and on Linux wait for the quiet period below.
-    win.on('will-move', () => {
-      this.dragging = true;
-    });
-    win.on('moved', () => {
-      if (this.grouped && process.platform !== 'win32') return;
-      this.dragging = false;
-      // The end of a drag (Windows; on macOS this fires at every step, see below): a grouped window
-      // goes into the slot it was dropped at — before the fit, whose layout would put it back.
-      if (process.platform === 'win32') host.dropped(this);
-      this.fit(true);
-    });
-    win.on('move', () => {
-      if (process.platform !== 'win32' && this.grouped && this.placement) {
+    // Never resize across a display boundary during the native move loop (D44).
+    const motion = new CardMotion(process.platform, {
+      current: () => this.win === win && !win.isDestroyed() && !this.disposed && !host.isQuitting(),
+      bounds: () => win.getBounds(),
+      context: () => host.dragContext(this),
+      settle: (drop) => {
+        // A successful grouped drop already fitted the frame in broadcast().
+        if (drop && host.dropped(this) && this.grouped) return;
+        if (!this.grouped && drop) this.ensureOnScreen();
+        // Keep the native drop origin even if a pending fit crosses a DPI boundary.
+        this.fit(!drop);
+      },
+      save: () => {
         const { x, y } = win.getBounds();
-        const { actual } = this.placement;
-        this.dragging = x !== actual.x || y !== actual.y;
-      }
-      if (this.moveTimer) clearTimeout(this.moveTimer);
-      this.moveTimer = setTimeout(() => {
-        this.moveTimer = null;
-        if (win.isDestroyed() || this.disposed) return;
-        const [x, y] = win.getPosition();
-        if (x !== undefined && y !== undefined) this.updateView({ position: { x, y } });
-        // macOS and Linux don't say when a drag ends: a window that has stood still for a moment
-        // counts as dropped (a grouped one then snaps into its slot, Phase 14).
-        if (process.platform !== 'win32' && this.dragging) {
-          this.dragging = false;
-          if (this.grouped) host.dropped(this);
-          else this.fit(true);
-        }
-      }, 400);
+        if (this.view.position?.x !== x || this.view.position.y !== y) this.updateView({ position: { x, y } });
+      },
     });
+    this.motion = motion;
+    win.on('will-move', () => motion.willMove());
+    win.on('moved', () => motion.moved());
+    win.on('move', () => {
+      if (process.platform !== 'linux' || host.desktops.support === 'wayland' || win.isDestroyed()) return motion.move();
+      const p = screen.getCursorScreenPoint();
+      const b = win.getBounds();
+      motion.move(p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height);
+    });
+    win.on('hide', () => motion.cancel());
 
     // Right-clicking the drag area on Windows opens the native system menu; show ours instead.
     win.on('system-context-menu', (event) => {
@@ -900,6 +896,7 @@ export class Overlay {
     // shows nothing at all, and Electron doesn't reload by itself.
     win.webContents.on('render-process-gone', (_event, details) => {
       if (this.win !== target || host.isQuitting() || isCleanExit(details)) return;
+      motion.cancel();
       host.log.error(describeProcessGone(`Overlay renderer [${this.logName}]`, details));
       if (!this.reloadBudget.take()) {
         host.log.error('The overlay page keeps crashing; not reloading it again (quit and start the app)');
@@ -925,10 +922,8 @@ export class Overlay {
     const old = this.win;
     const bounds = old.getBounds();
     this.showWhenFitted = this.shown ? old.isVisible() : this.showWhenFitted;
-    this.dragging = false;
+    this.motion.stop();
     this.placement = undefined;
-    if (this.moveTimer) clearTimeout(this.moveTimer);
-    this.moveTimer = null;
     if (this.blankTimer) clearTimeout(this.blankTimer);
     this.hover.setActive(false);
     old.removeAllListeners(); // destroy() skips 'close' anyway; nothing else of the old window matters now
@@ -986,11 +981,8 @@ export class Overlay {
   stop(): void {
     this.stopWatchingCredentials();
     this.stopWatchingLogs();
-    if (this.moveTimer && !this.disposed && !this.win.isDestroyed()) {
-      const { x, y } = this.win.getBounds();
-      this.updateView({ position: { x, y } });
-    }
-    for (const timer of [this.firstShowTimer, this.moveTimer, this.blankTimer, this.activateCheckTimer]) if (timer) clearTimeout(timer);
+    this.motion.stop(!this.disposed && !this.win.isDestroyed());
+    for (const timer of [this.firstShowTimer, this.blankTimer, this.activateCheckTimer]) if (timer) clearTimeout(timer);
     if (this.signInTimer) clearInterval(this.signInTimer);
     this.signInTimer = null;
     this.hover.setActive(false);

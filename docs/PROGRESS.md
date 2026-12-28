@@ -20,19 +20,21 @@ Living record of where the project stands. Update it at the end of every session
 | [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); fix D113 (sign-in with a one-time code) in 2.1.2, D115 (free port 1455) in 2.2.0, D117 (a sign-in Codex couldn't check is kept) in 2.2.1; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 | [13 — Claude usage through Claude Code's own `/usage`](phases/phase-13-usage-through-claude-code.md) | Planned |
 | [14 — Groups: every window of one company in one frame](archive/phases/phase-14-groups.md) | ✅ Done (2026-12-22) — released as 2.3.0; real dragging (the frame, a window inside it), a restart with a group, virtual desktops with a group, macOS / Linux: owner's manual tests |
-| [15 — Custom account groups](phases/phase-15-custom-groups.md) | In Progress — 15.1–15.4 complete (2026-12-28), next 15.5 on `feature/custom-groups` |
+| [15 — Custom account groups](phases/phase-15-custom-groups.md) | In Progress — 15.1–15.5 complete (2026-12-28), next 15.6 on `feature/custom-groups` |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
 [`archive/phases/`](archive/phases/) (D88). Index and general prompts: [`BACKLOG.md`](BACKLOG.md).
 
-## What works today (Phases 1–12, 14 and 15.1–15.4)
+## What works today (Phases 1–12, 14 and 15.1–15.5)
 
-- **Custom account groups (15.4)** — *Grouping* on a card or in the tray selects Auto, Free
+- **Custom account groups (15.5)** — *Grouping* on a card or in the tray selects Auto, Free
   or Custom. In Custom, the card's *Grouping* menu creates, moves and detaches. *Custom Groups*
   in the tray creates empty groups and manages every saved group. The tray and frame both offer
   rename, layout and ungroup. Each frame has independent positioning and a shared set of desktops.
   *Grid* adds *Grid Columns* (1–40, default two). Drag within a grid to reorder by cell.
+  Drop a card's centre in a visible Custom frame to join, transfer or reorder. Drop outside
+  all frames to detach at the release position. Try `--mock=custom-drag` after a build.
   Configurations survive mode switches. For the
   [five-card fixture and verification](phases/phase-15-custom-groups.md#result) use
   `node scripts/start.mjs --mock=custom-groups` or `--mock=custom-grid` after a build.
@@ -352,6 +354,10 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D135 | **Share Grid and Grid Columns between the frame and tray.** Grid follows the two layout radios. Only Grid shows the count menu, with 1–8 directly and larger choices in ranges of eight. Validate the previous choice and patch the current definition. | Native menus can show a false check when no radio is selected. Only the range containing the preference uses radios. Other ranges offer normal commands. No new editor or IPC. |
 | D136 | **Use the displayed row-major slots for grid drops.** Maximum fitted widths by column and heights by row define top-left-aligned cells. The dragged centre selects each axis independently, splitting gaps halfway (ties left/up), extending boundary cells and clamping a partial row to its last member. | Removing the dragged card before hit testing would change the axes. Moving to the visible target's saved index preserves closed keys and D128 desktop ownership. |
 | D137 | **Set grouped size and position together.** Keep D121 and D129. Recognize an exact unchanged native result from the last placement when rounding adds up to two DIPs. A different origin or size invalidates it. Keep a reachable header on oversized reset and shrink. | At native 125% with Size 90%, Windows consistently reported 282 × 235 for 281 × 233 at (23, 41). Reapplying bounds did nothing. Matching that readback avoids repeated writes without widening the normal tolerance. Anchoring to an oversized trailing edge could push the header off the display. |
+| D138 | **One transient gesture per overlay window.** `CardMotion` requires a manual start on Windows/macOS. Windows completes on `moved`. macOS and X11 settle after 400 ms. X11 requires motion under the pointer outside known placements. Check current windows, assignments, layout, mode and eligibility at sync and completion. | Both free and grouped cards can join. A fit, late callback, recovery, cancellation or mode change must never manufacture a transfer. Defer fitting until after hit testing. No renderer changes or global hook. |
+| D139 | **Contain the final card centre before selecting a Custom slot.** Include left/top, exclude right/bottom. Use the whole visible eligible frame on this desktop. On overlap prefer native Windows frame order, then latest frame activation and finally saved order. | The original frame also competes. Independent cards change stacking while dragging. Electron enumeration cannot identify the top frame. A stale target must cancel instead of becoming open space. |
+| D140 | **Separate incoming boundaries from final same-group indices.** Split linear slots by centre, Grid by the full cell’s horizontal centre (vertical with one occupied column). Ties go before. Keep D136 for gaps. Insert before the next visible key or append to the saved list. | Incoming cards have N + 1 choices. One `moveAccount` patch preserves closed keys and both definitions. Include the native position when detaching. Broadcast once and keep D128 desktop propagation. |
+| D141 | **Keep a reachable restored or detached origin and a settled frame’s resize anchor.** Remember the fitted rectangle until a move or work-area change. Reopening a member cannot reset a settled frame to provisional sizing. | First fit could pull a straddling free card up six DIPs. A temporary clamp at Size 150% could switch edges, and a provisional reopen could move a frame ten DIPs per cycle. Keep D44, D121, D129, D133 and D137. |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -825,10 +831,11 @@ Kept for the record in case Anthropic ever offers an official way.
     group. The owner grouped the real ChatGPT windows on 2026-12-23 (side by side, then stacked;
     nothing in the log but the two choices). Otherwise mock runs driven through the inspector,
     screenshots and unit tests only (sessions 59, 60).
-- **Custom account groups (15.4)** — Custom fixtures reset on launch. Real pointer drags,
+- **Custom account groups (15.5)** — Custom fixtures reset on launch. Real pointer drags,
   physical monitor removal, native virtual desktop changes, macOS, X11 and Wayland remain manual
   checks. Large grids can exceed the work area. Use tray reset and adjust columns, card compactness,
-  Size or display. Until 15.5 all drops stay inside the source group.
+  Size or display. On macOS and X11 a 400 ms pause may end a drag early. Frame stacking
+  outside Windows is approximate. Use menu moves on Wayland or restricted desktops.
 
 ## Session log
 
@@ -1460,4 +1467,21 @@ entries go below and keep numbering on.
   See the [15.4 results and 15.5 handoff](phases/phase-15-custom-groups.md#2026-12-28--154-complete)
   for manual checks and platform gaps. The external Electron book was unavailable.
 - Phase 15 remains in progress on `feature/custom-groups`. Cross-group dragging is next.
+  No merge, release or deployment.
+
+### 2026-12-28 — Session 68 — Phase 15.5 cross-group drag and drop
+
+- Added Custom join, transfer and detach through the existing membership and desktop paths.
+  Protected manual drops from refits and stale events. Fixed free-position persistence and
+  frame drift after temporary clamping and reopening a member (D138–D141).
+- Both type checks and 370/370 tests passed (333 existing, 37 new). Build, full and targeted
+  screenshots, README and site images, bilingual build and nine site captures passed.
+  Retried slow Electron exits and intermittent capture failures in isolation. Reviewed both
+  languages, themes, group layouts and mock transfers. Added two public mock images.
+- Isolated Windows Electron verification used real windows, saved restarts, menu callbacks
+  and renderer IPC. Four cycles per scale at native 125% and forced 100% and 150% showed
+  stable equivalent bounds. Drag events, desktop changes and recovery triggers were simulated.
+  See the [15.5 results and 15.6 handoff](phases/phase-15-custom-groups.md#2026-12-28--155-complete)
+  for manual checks and platform limitations. The external Electron book was unavailable.
+- Phase 15 remains in progress on `feature/custom-groups`. Presentation and Visibility is next.
   No merge, release or deployment.

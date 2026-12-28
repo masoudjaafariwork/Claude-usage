@@ -3,7 +3,7 @@
 import { BrowserWindow, screen, type Display, type Rectangle } from 'electron';
 import { join } from 'node:path';
 import type { Settings } from './settings';
-import { freeSpot, resizedBounds } from './window-core';
+import { freeSpot } from './window-core';
 
 /** Initial size before the renderer reports its real content size (the card; no margin around it). */
 const INITIAL_SIZE = { width: 312, height: 248 };
@@ -127,32 +127,20 @@ export function fittedSize(contentWidth: number, contentHeight: number): { width
   };
 }
 
-/**
- * Resizes the window to the renderer's content (in DIPs: CSS size × zoom factor). With `keepNearestEdge` the edge nearest to the screen
- * border stays put, so an overlay parked in a right/bottom corner grows and shrinks away from that
- * corner. Without it the top-left corner stays put — used for the first fit at a restored position,
- * which was saved at the real size (anchoring there would shift the overlay on every start).
- */
-export function fitToContent(win: BrowserWindow, contentWidth: number, contentHeight: number, keepNearestEdge = true): void {
-  const { width, height } = fittedSize(contentWidth, contentHeight);
-  const current = win.getBounds();
-  if (current.width === width && current.height === height) return;
-
-  const area = screen.getDisplayMatching(current).workArea;
-  win.setBounds(resizedBounds(current, area, width, height, keepNearestEdge));
-}
-
-/** Puts the window at the top of `display`: its top-right corner, or next to the other overlay windows there. */
-export function moveToDisplay(win: BrowserWindow, display: Display, others: readonly Rectangle[] = []): void {
-  const { x, y } = spotOn(display, win.getBounds(), others);
-  win.setPosition(x, y);
-}
-
-export function resetPosition(win: BrowserWindow, others: readonly Rectangle[] = []): void {
-  moveToDisplay(win, screen.getPrimaryDisplay(), others);
-}
-
-/** Brings the window back if its display was unplugged or rearranged. */
-export function ensureOnScreen(win: BrowserWindow, others: readonly Rectangle[] = []): void {
-  if (!isReachable(win.getBounds())) resetPosition(win, others);
+/** Windows exposes the native frame order. Never infer it from BrowserWindow enumeration.
+ * Bound the walk in case windows disappear or the order changes while walking it. */
+export function topFrame<T extends { win: BrowserWindow }>(matches: T[]): T | undefined {
+  if (process.platform !== 'win32') return;
+  try {
+    const koffi = require('koffi') as typeof import('koffi');
+    const getWindow = koffi.load('user32.dll').func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t cmd)');
+    const frames = new Map(matches.map((m) => [Number(m.win.getNativeWindowHandle().readBigUInt64LE()), m]));
+    let handle = Number(getWindow(frames.keys().next().value, 0 /* GW_HWNDFIRST */));
+    for (let i = 0; handle && i < 512; i++) {
+      if (frames.has(handle)) return frames.get(handle);
+      handle = Number(getWindow(handle, 2 /* GW_HWNDNEXT */));
+    }
+  } catch {
+    // No native order available. The caller also has activation and definition order.
+  }
 }

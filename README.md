@@ -405,7 +405,8 @@ immediately. The app remembers the mode and keeps the Auto and Custom arrangemen
 - **Auto** (default) brings two or more open accounts of the same provider into one frame.
   Use **Group Claude windows** or **Group ChatGPT windows** to choose **Stacked, one under another**,
   **Side by side** or **Off** for that provider. A single remaining card is free. **Ungroup** on
-  an Auto frame turns grouping off for that provider.
+  an Auto frame turns grouping off for that provider. Drag a card to reorder it. Even if you
+  drop it outside, it snaps back into a slot in its own provider’s frame.
 - **Free** releases every card where it is. Move them independently and switch back whenever you like.
 - **Custom** restores your named groups. On the first switch all cards are free. You can mix
   providers, have several groups for one provider, or keep just one card in a frame.
@@ -434,9 +435,26 @@ immediately. The app remembers the mode and keeps the Auto and Custom arrangemen
 
 <img src="docs/images/group-editor.png" alt="Rename Group with Work selected for editing" width="344">
 
-Drag the header to move a frame or drag a card within it to reorder. On macOS and Linux the
-card snaps into place shortly after you stop dragging. Compact and expanded cards fit together.
-**Move to display** and **Reset position** move the frame as a unit.
+#### Drag cards between groups
+
+In **Custom**, aim the **centre of the card** inside a visible frame, including its header,
+padding and gaps. Drag the header itself to move the whole group. **Move to display** and
+**Reset position** also move the frame as a unit.
+
+- Drag a free card into Work to join it, or drag a card from Personal into Work to transfer it.
+  Both frames refit. Compact and expanded cards keep their views.
+- In **Stacked**, aim at the top half of a card to insert before it or the bottom half to
+  insert after. In **Side by side** and multi-column **Grid**, use the left or right half
+  of the slot. The exact middle goes before. A single occupied column works like Stacked.
+- Within the same frame, drag to reorder. To detach, drop the card’s centre on open desktop
+  space. The card stays open where you dropped it. If the last open card leaves, the frame
+  disappears. Its settings and closed assignments remain under **Custom Groups** in the tray.
+  Use **Move to Group** to assign a card when there is no visible frame.
+
+If frames overlap, Windows uses the upper frame when it can determine their order. Otherwise
+the last activated frame takes priority, with tray order breaking ties. On macOS and Linux
+a pause of 400 ms can finish a move. Window managers can restrict positioning, especially
+on Wayland. Use **Move to Group** and **Remove from Group** when dragging is unavailable.
 
 Each frame shares one virtual desktop selection. The first open member sets it. Joining cards
 inherit it and leaving cards keep it. Changing desktops for one member moves the entire group.
@@ -457,8 +475,9 @@ Each column fits its widest card and each row fits its tallest. Compact and expa
 keep their own sizes. The frame refits as usage details change.
 
 Drag a card’s centre onto another cell to take that place. The other cards shift in order.
-The empty end of the last row moves a card to the end. Dropping outside still keeps it in
-the group. Closing a card keeps its assignment, and reordering keeps the shared desktops.
+The empty end of the last row moves a card to the end. For example, with three cards in
+two columns, drop a free card in the lower right to fill the row. Closing a card keeps
+its assignment, and reordering keeps the shared desktops.
 
 On a small display, a large grid can extend past the edge. Use **Reset position** in the tray
 to recover the header. Try fewer columns for a wide grid, more for a tall one, compact cards,
@@ -502,6 +521,7 @@ installed app.
 | `npm start` | Build and run with real data |
 | `npm run start:mock` | Run with fake data |
 | `node scripts/start.mjs --mock=critical` | Other scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`, `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`, `several-accounts` (two windows), `first-run`, `renewing`, `sign-in-again`, `leftover-sign-in`, `chatgpt`, `claude-and-chatgpt` (two windows), `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`; add `--theme=light` or `--scale=1.5` to try those |
+| `node scripts/start.mjs --mock=custom-drag` | After a build, try dragging a free card into Work, moving it to Personal and dropping it on the desktop. |
 | `node scripts/start.mjs --mock=custom-grid` | Five mock accounts in two columns. Try `custom-grid-3`, `custom-grid-four` (another frame and a free card) or `custom-grid-single` after a build. |
 | `npm run screenshot` | Render every mock scenario (plus light-theme and size variants) to `screenshots/` |
 | `npm run screenshot:readme` | Re-render the screenshots at the top of this README (`docs/images/`) |

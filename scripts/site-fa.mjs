@@ -225,6 +225,42 @@ export const FA = [
     'گروه‌بندی خودکار بر اساس سرویس را نگه دارید، Claude و ChatGPT را در <a href="#custom-groups">گروه‌های دلخواه</a> کنار هم بگذارید یا با <em>Free</em> هر کارت را جداگانه جابه‌جا کنید.',
   ],
   [
+    'Drag cards between groups',
+    'کارت‌ها را بین گروه‌ها جابه‌جا کنید',
+  ],
+  [
+    'Set <em>Work</em> to <em>Grid</em>. Drag the Study card from <em>Personal</em> until its centre is over the right half of the ChatGPT card. Release it to start a new row in <em>Work</em>.',
+    'چیدمان <em>Work</em> را روی <em>Grid</em> بگذارید. کارت مطالعه را از <em>Personal</em> بکشید تا مرکز آن روی نیمهٔ راست کارت ChatGPT قرار بگیرد. رهایش کنید تا ردیف تازه‌ای در <em>Work</em> شروع شود.',
+  ],
+  [
+    'Work now has three cards, with Study below the Claude and ChatGPT cards.',
+    'حالا گروه کاری سه کارت دارد و کارت مطالعه زیر کارت‌های Claude و ChatGPT است.',
+  ],
+  [
+    '<b>Work</b> Study starts the second row.',
+    '<b>کاری</b> کارت مطالعه در ابتدای ردیف دوم قرار گرفت.',
+  ],
+  [
+    'Personal now has just the Home card.',
+    'در گروه شخصی فقط کارت خانه مانده است.',
+  ],
+  [
+    '<b>Personal</b> The frame shrinks to fit Home.',
+    '<b>شخصی</b> قاب به اندازهٔ کارت خانه کوچک شد.',
+  ],
+  [
+    '<b>Join</b> Drag the free card into the empty cell to complete the row. It inherits the group’s virtual desktops.',
+    '<b>پیوستن</b> کارت آزاد را به خانهٔ خالی بکشید تا ردیف پر شود. کارت روی همان دسکتاپ‌های مجازی گروه نمایش داده می‌شود.',
+  ],
+  [
+    '<b>Insert</b> Aim for the left or right half of a slot to insert before or after it. In a stack, use the upper or lower half.',
+    '<b>درج</b> برای گذاشتن کارت قبل یا بعد از یک خانه، نیمهٔ چپ یا راست آن را هدف بگیرید. در چیدمان ستونی، نیمهٔ بالا یا پایین را انتخاب کنید.',
+  ],
+  [
+    '<b>Detach</b> Drop a card on open desktop space. It stays there and keeps its desktop selection. Only <em>Custom</em> changes membership by dragging.',
+    '<b>جدا کردن</b> کارت را در فضای خالی دسکتاپ رها کنید. همان‌جا می‌ماند و انتخاب دسکتاپ‌هایش حفظ می‌شود. فقط در حالت <em>Custom</em> می‌توانید با کشیدن کارت، گروهش را تغییر دهید.',
+  ],
+  [
     'Custom groups',
     'گروه‌های دلخواه',
   ],

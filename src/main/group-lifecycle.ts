@@ -79,13 +79,14 @@ type Size = Pick<Rect, 'width' | 'height'>;
  */
 export function frameBounds(
   current: Rect, previous: Size, wanted: Size, area: Rect, settled: boolean,
-  reachable?: (bounds: Rect) => boolean, placement?: Placement,
+  reachable?: (bounds: Rect) => boolean, placement?: Placement, anchor?: Rect,
 ): Rect {
   const { width, height } = wanted;
   if (Math.abs(current.width - width) <= 1 && Math.abs(current.height - height) <= 1) return current;
   const applied = placedBounds(current, placement);
   if (applied.width === width && applied.height === height) return current;
-  const logical = {
+  // A temporary clamp (for example a large grid) must not choose a new edge on shrink.
+  const logical = anchor ?? {
     x: current.x, y: current.y,
     width: Math.abs(applied.width - previous.width) <= 1 ? previous.width : applied.width,
     height: Math.abs(applied.height - previous.height) <= 1 ? previous.height : applied.height,

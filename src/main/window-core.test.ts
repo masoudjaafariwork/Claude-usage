@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { freeSpot, placedBounds, popupBounds, resizedBounds, type Rect } from './window-core';
+import { freeBounds, freeSpot, placedBounds, popupBounds, resizedBounds, type Rect } from './window-core';
 
 test('a repeated 125% readback at Size 90% is stable and cannot mask a move or an external resize', () => {
   const wanted = { x: 23, y: 41, width: 281, height: 233 };
@@ -115,4 +115,12 @@ test('popupBounds: below and right of the cursor, else above / left, inside the 
   assert.deepEqual(popupBounds({ x: 50, y: 100 }, { width: 2000, height: 160 }, area), { x: 0, y: 100, width: 2000, height: 160 }, 'wider than the area: its left edge');
   const second: Rect = { x: -1280, y: 0, width: 1280, height: 1000 };
   assert.deepEqual(popupBounds({ x: -100, y: 990 }, size, second), { x: -500, y: 830, width: 400, height: 160 });
+});
+
+test('a reachable detached origin survives restart even when the provisional height fits and the final height straddles', () => {
+  const area = { x: 0, y: 0, width: 1536, height: 816 };
+  const initial = { x: 1175, y: 567, width: 312, height: 248 };
+  const fitted = { width: 312, height: 255 };
+  assert.deepEqual(freeBounds(initial, area, fitted, false), { ...initial, ...fitted });
+  assert.equal(freeBounds(initial, area, fitted, true).y, 560);
 });

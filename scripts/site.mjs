@@ -92,6 +92,8 @@ const SITE_IMAGES = [
   { file: 'pill-claude-chatgpt.png', scenario: 'claude-and-chatgpt', view: 'compact', theme: 'dark' },
   // Groups (Phase 14): one picture per group, the frame with its windows on it.
   { file: 'group-work.png', scenario: 'custom-groups', view: 'expanded', theme: 'dark', shot: 'work' },
+  { file: 'group-transfer.png', scenario: 'custom-drag-transfer', view: 'mixed', theme: 'dark', shot: 'work' },
+  { file: 'group-after.png', scenario: 'custom-drag-transfer', view: 'mixed', theme: 'dark', shot: 'personal' },
   { file: 'group-grid.png', scenario: 'custom-grid', view: 'mixed', theme: 'dark' },
   { file: 'group-personal.png', scenario: 'custom-groups', view: 'compact', theme: 'dark', shot: 'personal' },
   { file: 'group-side-by-side.png', scenario: 'several-accounts', view: 'expanded', theme: 'dark', group: 'horizontal' },

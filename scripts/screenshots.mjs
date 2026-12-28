@@ -47,6 +47,10 @@ const VARIANTS = [
   ...['custom-grid', 'custom-grid-3', 'custom-grid-four', 'custom-grid-single'].map((scenario) => ({
     name: scenario, scenario, flags: ['--theme=dark'], single: 'mixed',
   })),
+  ...['custom-drag', 'custom-drag-transfer', 'custom-drag-joined', 'custom-drag-detached'].map((scenario) => ({
+    name: scenario, scenario, flags: ['--theme=dark'], single: 'mixed',
+  })),
+  { name: 'custom-drag-light', scenario: 'custom-drag', flags: ['--theme=light'], single: 'mixed' },
   { name: 'custom-grid-light', scenario: 'custom-grid', flags: ['--theme=light'], single: 'mixed' },
   ...['create', 'rename', 'invalid', 'single'].map((shot) => ({
     name: `group-${shot}`, scenario: 'custom-groups', flags: [`--group-shot=${shot}`, '--theme=dark'], single: 'compact',
@@ -118,9 +122,10 @@ delete env.ELECTRON_RUN_AS_NODE;
 const mtime = (file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
 
 for (const { scenario, view, flags, label, file } of shots) {
-  const files = (scenario === 'custom-groups' || scenario === 'custom-grid-four') && view !== 'tray' && !flags.some((f) => f.startsWith('--group-shot='))
-    ? [file, file.replace(/\.png$/, '-2.png'), file.replace(/\.png$/, '-3.png')]
-    : [file];
+  const multiple = view !== 'tray' && !flags.some((f) => f.startsWith('--group-shot=')) &&
+    (scenario === 'custom-groups' || scenario === 'custom-grid-four' || scenario.startsWith('custom-drag'));
+  const count = multiple ? (scenario === 'custom-drag-joined' ? 2 : 3) : 1;
+  const files = Array.from({ length: count }, (_, i) => i ? file.replace(/\.png$/, `-${i + 1}.png`) : file);
   const before = files.map(mtime);
   const viewFlag = view === 'tray' ? '--tray-card' : `--${view}`;
   const viewArgs = view === 'mixed' ? [] : [viewFlag];

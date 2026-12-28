@@ -173,27 +173,44 @@ export function dropIndex(layout: CustomGroupLayout, slots: readonly Rect[], fro
   if (layout === 'grid' && slots.length) {
     // The full cell belongs to its slot. Split gaps halfway (ties go left/up) and
     // extend edge cells through padding and beyond the frame. Origins occur in order.
-    function track(axis: 'x' | 'y', size: 'width' | 'height') {
-      const ends = new Map<number, number>();
-      for (const slot of slots) {
-        const start = slot[axis];
-        ends.set(start, Math.max(ends.get(start) ?? start, start + slot[size]));
-      }
-      const at = dropped[axis] + dropped[size] / 2;
-      let index = 0;
-      let previous: number | undefined;
-      for (const [start, end] of ends) {
-        if (previous !== undefined && at > (previous + start) / 2) index++;
-        previous = end;
-      }
-      return { index, count: ends.size };
-    }
-    const col = track('x', 'width');
-    const row = track('y', 'height');
+    const { index } = gridCell(slots, dropped);
     // The unoccupied tail of a partial row appends to the visible order.
-    return Math.min(slots.length - 1, row.index * col.count + col.index);
+    return Math.min(slots.length - 1, index);
   }
-  const centre = (r: Rect) => (layout === 'vertical' ? r.y + r.height / 2 : r.x + r.width / 2);
-  const at = centre(dropped);
-  return slots.filter((slot, i) => i !== from && centre(slot) < at).length;
+  return insertionIndex(layout, slots.filter((_, i) => i !== from), dropped);
+}
+
+function gridCell(slots: readonly Rect[], dropped: Rect) {
+  function track(axis: 'x' | 'y', size: 'width' | 'height') {
+    const ends = new Map<number, number>();
+    for (const slot of slots) {
+      const start = slot[axis];
+      ends.set(start, Math.max(ends.get(start) ?? start, start + slot[size]));
+    }
+    const at = dropped[axis] + dropped[size] / 2;
+    let index = 0;
+    let previous: number | undefined;
+    for (const [start, end] of ends) {
+      if (previous !== undefined && at > (previous + start) / 2) index++;
+      previous = end;
+    }
+    const [start, end] = [...ends][index]!;
+    return { index, count: ends.size, after: at > (start + end) / 2 };
+  }
+  const col = track('x', 'width');
+  const row = track('y', 'height');
+  return { index: row.index * col.count + col.index, after: col.count === 1 ? row.after : col.after };
+}
+
+/** Incoming cards have N + 1 choices. Compare against the tracks before the new card resizes them. */
+export function insertionIndex(layout: CustomGroupLayout, slots: readonly Rect[], dropped: Rect): number {
+  if (!slots.length) return 0;
+  if (layout !== 'grid') {
+    const vertical = layout === 'vertical';
+    const centre = (r: Rect) => vertical ? r.y + r.height / 2 : r.x + r.width / 2;
+    const at = centre(dropped);
+    return slots.filter((slot) => centre(slot) < at).length;
+  }
+  const { index, after } = gridCell(slots, dropped);
+  return Math.min(slots.length, index + Number(after));
 }

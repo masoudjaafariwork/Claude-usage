@@ -168,7 +168,8 @@ function parseArgs(argv: string[]): CliOptions {
       if (scale !== undefined) options.scale = scale;
     }
   }
-  if (options.mock !== 'custom-groups' || !options.screenshot || options.trayCard) options.groupShot = null;
+  const dragFrame = options.mock?.startsWith('custom-drag') && (options.groupShot === 'work' || options.groupShot === 'personal');
+  if ((!dragFrame && options.mock !== 'custom-groups') || !options.screenshot || options.trayCard) options.groupShot = null;
   return options;
 }
 
@@ -430,6 +431,7 @@ function start(): void {
     },
     desktopChanged: (overlay, set) => groups.adoptDesktop(overlay, set),
     fitted: (overlay) => groups.fitted(overlay),
+    dragContext: (overlay) => groups.dragContext(overlay),
     dropped: (overlay) => groups.dropped(overlay),
     blankAfterRebuild: () => {
       if (!relaunchBudget.take()) {
@@ -466,6 +468,7 @@ function start(): void {
     desktops,
     overlays: () => overlays,
     frameRemoved: () => editor.refresh(),
+    broadcast,
     showMenu: (frame, win, current) => {
       const state = settings.get();
       if (frame.mode === 'auto') {
@@ -1860,7 +1863,10 @@ function start(): void {
   const onDisplaysChanged = (what: string) => () => {
     if (displaysLogTimer) clearTimeout(displaysLogTimer);
     displaysLogTimer = setTimeout(() => log.info(`Displays changed (${what}): ${screen.getAllDisplays().length} display(s)`), 1000);
-    for (const overlay of overlays) if (!overlay.grouped) overlay.ensureOnScreen();
+    for (const overlay of overlays) {
+      overlay.cancelDrag();
+      if (!overlay.grouped) overlay.ensureOnScreen();
+    }
     groups.ensureOnScreen();
     updateTray();
   };

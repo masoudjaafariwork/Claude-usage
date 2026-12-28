@@ -54,6 +54,13 @@ export function resizedBounds(current: Rect, area: Rect, width: number, height: 
   return { x, y, width, height };
 }
 
+/** Restored or just detached cards already have a reachable origin. Their provisional
+ * startup size must not pull them onto a single display on the first content report. */
+export function freeBounds(current: Rect, area: Rect, size: Pick<Rect, 'width' | 'height'>, anchor: boolean): Rect {
+  return anchor ? resizedBounds(current, area, size.width, size.height, true)
+    : { x: current.x, y: current.y, width: size.width, height: size.height };
+}
+
 /** Gap from the display edge for a window placed in a corner. */
 export const EDGE_MARGIN = 16;
 /** Gap between overlay windows placed side by side. */

@@ -42,6 +42,10 @@ export const MOCK_SCENARIOS = [
   'chatgpt-logs',
   'many-accounts',
   'custom-groups',
+  'custom-drag',
+  'custom-drag-transfer',
+  'custom-drag-joined',
+  'custom-drag-detached',
   'custom-grid',
   'custom-grid-3',
   'custom-grid-four',
@@ -464,6 +468,10 @@ export function createMockSource(scenario: MockScenario, scale = 1): MockSetup {
     case 'custom-grid-3':
     case 'custom-grid-four':
     case 'custom-grid-single':
+    case 'custom-drag':
+    case 'custom-drag-transfer':
+    case 'custom-drag-joined':
+    case 'custom-drag-detached':
     case 'custom-groups': {
       // Keep the five expanded cards within a 1280 × 680 DIP work area.
       const claude = (label: string, usage: Levels) => {
@@ -481,7 +489,8 @@ export function createMockSource(scenario: MockScenario, scale = 1): MockSetup {
       const position = (x: number) => ({ x: Math.round(x * scale), y: 16 });
       const columns = DEFAULT_GRID_COLUMNS;
       const chatWindow = { folder: chat, sources: codexSources(CODEX_LEVELS.side, { email: chat.account.email }) };
-      if (scenario !== 'custom-groups') {
+      const drag = scenario.startsWith('custom-drag');
+      if (!drag && scenario !== 'custom-groups') {
         const single = scenario === 'custom-grid-single';
         const four = scenario === 'custom-grid-four';
         const three = scenario === 'custom-grid-3';
@@ -504,6 +513,12 @@ export function createMockSource(scenario: MockScenario, scale = 1): MockSetup {
           ...(four ? { free: { account: free.folder.dir, position: { x: position(780).x, y: Math.round(360 * scale) } } } : {}),
         };
       }
+      // Study moves from Personal into Work. Free fills the last cell, then Study detaches.
+      const transferred = drag && scenario !== 'custom-drag';
+      const joined = scenario === 'custom-drag-joined' || scenario === 'custom-drag-detached';
+      const workOrder = [work.folder.dir, chat.dir];
+      if (transferred && scenario !== 'custom-drag-detached') workOrder.push(study.folder.dir);
+      if (joined) workOrder.push(free.folder.dir);
       return {
         ...setup(work.sources, {
           folder: work.folder,
@@ -511,10 +526,11 @@ export function createMockSource(scenario: MockScenario, scale = 1): MockSetup {
           extraWindows: [chatWindow, home, study, free],
         }),
         customGroups: [
-          { id: 'work', name: 'Work', layout: 'horizontal', columns, position: position(16), order: [work.folder.dir, chat.dir] },
-          { id: 'personal', name: 'Personal', layout: 'vertical', columns, position: position(720), order: [home.folder.dir, study.folder.dir] },
+          { id: 'work', name: 'Work', layout: drag ? 'grid' : 'horizontal', columns, position: position(16), order: workOrder },
+          { id: 'personal', name: 'Personal', layout: 'vertical', columns, position: position(720), order: transferred ? [home.folder.dir] : [home.folder.dir, study.folder.dir] },
         ],
-        free: { account: free.folder.dir, position: { x: 16, y: Math.round(384 * scale) } },
+        ...(drag ? { compactAccounts: [home.folder.dir, study.folder.dir, free.folder.dir] } : {}),
+        free: { account: joined ? study.folder.dir : free.folder.dir, position: { x: 16, y: Math.round((drag ? 480 : 384) * scale) } },
       };
     }
     case 'many-accounts': {

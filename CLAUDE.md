@@ -90,6 +90,14 @@ writes one PNG per name. The light variant runs `custom-grid --theme=light`. The
 fixture leaves one empty cell, the four-member fixture also writes Research (`-2`) and a free card
 (`-3`), and the single compact card has a long Persian title and four configured columns.
 
+For 15.5 build, then run `node scripts/start.mjs --mock=custom-drag`. Work starts with two
+expanded cards in Grid, Personal with two compact cards stacked. Drag Study to Work and fill
+the empty cell with Free. Close the interactive mock first, then run
+`npm run screenshot -- screenshots/target custom-drag custom-drag-transfer custom-drag-joined custom-drag-detached custom-drag-light`.
+Each writes Work, Personal (`-2`) and, where present, a free card (`-3`). Light is a screenshot
+variant. Use `--group-shot=work` or `--group-shot=personal` for one frame. These renders illustrate
+placement. Exercise native movement separately.
+
 Mock scenarios: the Custom fixtures above, `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`,
 `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`,
 `several-accounts` (two windows), `first-run` (no Claude Code installed), `renewing`, `renew-offline` (the renewal can't reach Anthropic), `sign-in-again`, `leftover-sign-in` (expired sign-in, no Claude Code),
@@ -143,6 +151,8 @@ src/
     snapshot-cache.ts    last-usage.json — last good snapshot, shown as stale on startup
     window.ts            Frameless transparent always-on-top window, fit-to-content, multi-monitor, lock
     groups.ts            One frame per resolved ID, slot placement, stacking, desktops, recovery and capture order
+    card-motion.ts       Per-window manual movement, placement guards, cancellation and quiet timer [pure]
+    group-drop.ts        Frame containment, overlap fallback and validated drop patch [pure]
     group-lifecycle.ts   Live frame plan, desktop inheritance, visible drops, frame positions and DPI rounding [pure]
     group-core.ts        Auto settings, grid column limits, fitted linear/grid plans and drop targets [pure]
     group-membership.ts  Saved custom groups, membership edits and active groups by mode (Phase 15.1) [pure]
@@ -206,7 +216,7 @@ into it). Switching a window moves its credentials watch, cached snapshot, pace 
 notification records to that account (`userData/accounts/<key>/`) and discards a request still
 running for the old one. Look, lock, source, interval and notifications settings are global. Claude
 Desktop's samples count only for the shown account's org (D51).
-Groups (Phases 14–15, D119–D122, D125–D137): `Groups.sync()` in `updateTray()` reconciles frame
+Groups (Phases 14–15, D119–D122, D125–D141): `Groups.sync()` in `updateTray()` reconciles frame
 windows by resolved ID. Construct all restored overlays before starting services, since a poll
 updates the tray synchronously. `framePlan` uses `resolveGroups` with live overlays. Auto groups an
 enabled provider from two windows, Custom shows a named frame from one open assignment and Free
@@ -214,9 +224,9 @@ shows no frames. The tray and cards offer *Grouping*. Auto keeps provider menus.
 *Grouping* on a card handles assignments and *Custom Groups* in the tray manages all definitions,
 even with one card open. Frame and tray actions share `customItems`. A custom group's saved `order` is
 the assignment list, including closed accounts. `reorderGroup` translates the visible destination
-before `moveAccount`. Never save a resolved subset as custom membership. Grouped cards send
-`host.fitted` and `host.dropped` to their frame. Keep the last planned frame size for edge anchoring
-(D129). Desktop sets live on the windows. A surviving member supplies the destination set to
+before `moveAccount`. Never save a resolved subset as custom membership. Cards defer fitting during
+a drag. Route both free and grouped drops through `Groups.dropped`. Keep the last planned frame
+size for edge anchoring (D129). Desktop sets live on the windows. A surviving member supplies the destination set to
 joiners even at slot zero. `Groups.adoptDesktop` shares a picker or Task View change with peers.
 Group commands recheck the original window, mode and saved targets. Compose create + assignment
 before one store update. The editor sends only a name or cancel through its own `webContents.ipc`.
@@ -227,9 +237,15 @@ Every custom definition keeps `columns` (1–40, default 2). The native Grid Col
 in Grid only, including for empty definitions. Validate the previous choice again before changing it.
 `groupPlan` uses each occupied column's widest card and each row's tallest card. Store the visible
 slots on the live frame. `dropIndex` uses those slots in screen DIPs, with gap midpoints going
-left/up and a final empty cell going to the last member. On macOS/Linux a move away from the last
-placement waits for the 400 ms debounce before settling. Keep the one-DIP tolerance and reuse a
-confirmed native readback only while unchanged (`placedBounds`, D137).
+left/up and a final empty cell going to the last member. For incoming members, use
+`insertionIndex` on those original slots and insert before the next visible key or append.
+Custom tests the final card centre against visible frame bounds before choosing a slot. Check
+`Groups.eligible` and `dragContext` whenever adding a visibility or interaction state. Native
+Windows frame order takes precedence on overlaps, then frame activation and saved order.
+`CardMotion` consumes one manual move per window. On Windows send `will-move` before changing
+bounds and `moved` afterwards in a test. macOS and X11 wait 400 ms. X11 also requires an
+unexplained move under the pointer. Keep all overlay placements on `Overlay.moveTo` and fit
+using the anchored plan, the one-DIP tolerance and unchanged native readback (D137, D141).
 A ChatGPT window (Phase 12, D89–D95) has an account key `codex:<CODEX_HOME>`; its
 service asks `codex` (the user's Codex binary, run hidden: `codex app-server` → `initialize` →
 `account/read` → `account/rateLimits/read`, then stdin closed) and falls back to `codex-logs` (the
@@ -296,7 +312,7 @@ the user's browser → `account/login/completed`.
 - Windows drag regions (`-webkit-app-region: drag`) swallow mouse events: no `:hover` or
   `contextmenu` on the card; interactive elements need `no-drag`. Right-click on the drag area
   arrives as the window's `system-context-menu` event (handled in `main.ts`).
-- The window is sized by the renderer (`fitWindow()` in `renderer.ts` → `window:resize`); `fitToContent` keeps
+- The window is sized by the renderer (`fitWindow()` in `renderer.ts` → `window:resize`); `freeBounds` keeps
   the edge nearest the screen border fixed, so a corner-parked overlay grows away from the corner.
   The renderer reports exact (fractional) CSS pixels; the window gets them × the Size zoom factor,
   rounded up once (a zoom change doesn't fire the `ResizeObserver`, so `main.ts` re-fits from the
@@ -370,7 +386,7 @@ the user's browser → `account/login/completed`.
   it — `Groups.raise()` (`moveTop()`, only for shown windows: it also shows a hidden one). To test
   main-process behaviour without a mouse, start a mock run with `--inspect=<port>` before the app
   path and evaluate in the main process (`process.mainModule.require('electron')`); a window's
-  `emit('moved')` / `emit('focus')` runs the real handlers.
+  `emit('will-move')`, `setBounds(…)`, `emit('moved')` exercise the Windows drag handlers.
 - Radio menu items on either side of a separator are two radio groups, and Electron shows the first
   item of a group as checked when none is: never put a separator inside one set of choices (the
   group menu showed *Stacked* and *Off* both checked, session 60).

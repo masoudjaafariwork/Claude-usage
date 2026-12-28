@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | In Progress (2026-12-28). Tasks 15.1–15.4 complete. Next session — 15.5 |
+| **Status** | In Progress (2026-12-28). Tasks 15.1–15.5 complete. Next session — 15.6 |
 | **Depends on** | [Phase 14](../archive/phases/phase-14-groups.md), including desktop support from Phases 10–11 |
 | **Size** | Seven sequential tasks, one per session, on `feature/custom-groups` |
 
@@ -25,7 +25,7 @@ and where a drop can go. Phase 13 is independent.
 - [x] **15.2** Run multiple independent frames and verify mixed groups with mock data.
 - [x] **15.3** Add mode selection, named groups and menu-based account moves.
 - [x] **15.4** Add configurable grids and grid reordering.
-- [ ] **15.5** Drag cards across groups and between a group and the desktop.
+- [x] **15.5** Drag cards across groups and between a group and the desktop.
 - [ ] **15.6** Add group appearance, compact/expanded actions, collapse, hide and lock.
 - [ ] **15.7** Verify the complete workflow, fix regressions and finish documentation.
 
@@ -178,7 +178,7 @@ specified below. Follow its completion criteria and the shared behaviour in the 
 Run npm run check and the applicable UI, screenshot and documentation checks from CLAUDE.md.
 For visible changes update README and the English and Persian site with matching pictures.
 Record results, checks, remaining gaps and the next task in the plan and project trackers.
-Keep the plan active through 15.6. Commit the task changes and push feature/custom-groups to
+Keep the plan active until 15.7 is complete. Commit the task changes and push feature/custom-groups to
 origin. Verify the remote commit. Report in Persian with manual test steps and the commit hash.
 Leave main unchanged. Merge or release only on explicit request.
 ```
@@ -480,7 +480,7 @@ shows Work and Personal together, with English and Persian instructions.
   at intersections. Header, padding and points outside extend the nearest row and column.
   Empty cells in the last row select the last visible member. Dropping back settles without
   a write. Moving inserts at that final visible index and shifts the intervening cards.
-  Linear drops keep D120. All drops still stay within their frame.
+  Linear drops keep D120. At the end of 15.4 all drops stayed within their frame.
 - Member fits (including content changes), assignment, close, reopen, display changes and
   Size all use the fitted plan. Grouped fits go through `Overlay.moveTo` for one bounds
   change. Dragged members are skipped until completion. Position and size remain in DIPs.
@@ -590,3 +590,175 @@ above produce the following Grid views.
    have no equivalent grouping placement guard yet. Do not treat every delayed move as
    a user drop. Verify real drags, pauses, cancelled drags, mixed-DPI displays, macOS
    event ordering, X11 and Wayland restrictions alongside tests with synthetic events.
+
+### 2026-12-28 — 15.5 complete
+
+**Native movement and cancellation (D138)**
+
+- Each overlay binds a fresh `CardMotion` to its BrowserWindow. On Windows the first manual
+  `will-move` records the origin and live drag context. Repeated starts are part of the same
+  gesture. Only `moved` consumes it, before applying deferred fits. An isolated completion,
+  an unchanged origin (including returning to the start), a cancelled gesture or a duplicate
+  completion cannot change membership. A header drag continues through the frame's own layout.
+- macOS uses the manual start and waits for 400 ms without movement because `moved` aliases
+  `move`. X11 infers a start from a changed origin under the pointer outside an app placement.
+  It remembers requests and native readbacks through the quiet period, including intermediate
+  placements. These are heuristics. A pause can finish a gesture and a window manager can move
+  or constrain a window independently. Wayland has no reliable global coordinates here.
+  Use the grouping menus on restricted desktops.
+- Free and grouped cards share fitted `moveTo` for layout, free fit, recovery and display moves.
+  No global hook or renderer-supplied identity or coordinates. A moving card stays assigned and
+  its window is skipped by layout. Content reports still update the wanted size. A successful
+  grouped drop fits via one broadcast. A no-op settles through the ordinary fit without an
+  order write. An independent drop uses the native origin and the latest size.
+- `Groups.dragContext` checks the current overlay, visible desktop, lock, mode, account,
+  live frame IDs and windows, layouts, columns, eligible state and ordered open member windows
+  against `framePlan`. Recheck during sync and before consuming the drop. A structural change
+  in any live frame conservatively cancels the gesture, even if a later sync reverses it.
+  Renames, content updates, frame motion and ordinary refits use the current geometry.
+  Hide, lock, display recovery, account changes, desktop moves and renderer loss invalidate
+  pending drops. Stopping or replacing the window retires its events and timer.
+
+**Picking a frame (D139)**
+
+Use the final native rectangle in screen DIPs, with no rounding of its centre. Custom considers
+only current, loaded, shown, interactive frames on this desktop. A destroyed, replaced or
+disappearing destination cancels the operation. Already hidden and off-desktop windows have
+no footprint. An empty definition has no window. The full rectangle includes the header,
+padding, gaps, cell slack and unused cells. Include left and top, exclude right and bottom.
+A shared edge therefore belongs to the frame starting on it.
+
+The source is a candidate too. For overlapping hits, Windows checks the relative z-order of
+the **frame windows** with a bounded public `GetWindow` walk. Separate cards can be raised
+individually and are ignored, including the dragged window. If native order is unavailable,
+prefer the most recently focused or manually moved frame and break ties in definition order.
+This fallback may differ from compositor order. The existing desktop check is best effort
+outside Windows and when the Windows API cannot supply an answer.
+
+**Ordering and persistence (D140)**
+
+- Same frame uses D120/D136. Compare linear centres excluding the source, or select an
+  existing Grid cell in the original plan. `reorderGroup` maps that final slot to the saved
+  target index. Auto always takes this path within its provider, even outside. Free never
+  considers frames. An accountless window cannot join.
+- An incoming account has N + 1 choices. Subtract the frame origin from the native card
+  rectangle and use the original fitted slots. Count centres strictly above the incoming
+  centre in Stacked and strictly to its left in Side by side. Equality inserts before.
+  Padding extends the nearest slots within the frame. A linear gap inserts between neighbours.
+- Grid uses D136 track maxima. Split gaps halfway on each axis, with exact ties left and up.
+  Divide the full selected column at its middle, including space beside narrower cards.
+  Insert before on the left or middle and after on the right. With one occupied column use
+  the row's vertical middle. The header uses the first row. Empty tail cells append. For
+  two columns and A B / C, the right half of B and the left half of C both insert at 2.
+  The empty cell inserts at 3. Only after resolving the destination does the grid refit.
+- Insert immediately before the next visible key, or append after all saved keys. With
+  A, closed-1, B, closed-2, C, closed-3, dropping before B produces A, closed-1, X, B,
+  closed-2, C, closed-3. Leading closed keys also retain precedence. `validAction` and
+  `moveAccount` use the latest settings. One patch updates both lists. A detach includes
+  the final free position in that patch. Only an unreachable grab strip needs recovery.
+- `broadcast` updates overlays, tray, frames and desktop picker. D128 uses a surviving
+  destination member's set and last desktop even at index zero. Departing cards retain
+  their set. Frames refit without restarting services. The last departure retires the
+  frame while preserving the name, ID, layout, columns, position and closed assignments.
+  Use the tray to manage it and Move to Group to repopulate it.
+
+**Position regressions (D141)**
+
+1. A free card at (1175, 567) reopened at (1175, 561) when a provisional 248-DIP window
+   grew across a display edge. Keep an already reachable origin on first restored fit and
+   on release. Ordinary subsequent fits keep the nearest edge.
+2. On the 1020-DIP work area a temporary 1012-DIP Grid at Size 150% clamped from y=16 to 8.
+   Shrinking then selected the opposite edge. Keep the last user anchor across refits until
+   movement or a work-area change. On the 680-DIP work area reopening a member could also
+   reset that anchor during its provisional fit. A settled frame now stays settled.
+   Keep the D121/D129/D137 fitted sizes, tolerance, readback and oversized-header recovery.
+
+**Mock and manual checks**
+
+```sh
+npm run build
+node scripts/start.mjs --mock=custom-drag
+# Close the interactive mock first.
+npm run screenshot -- screenshots/target custom-drag custom-drag-transfer custom-drag-joined custom-drag-detached custom-drag-light
+```
+
+The clean fixture shows Work (Claude and ChatGPT in Grid), Personal (Home and Study stacked)
+and Free. Drag Study to the right half of ChatGPT, Free to the empty fourth cell, then Study
+to open desktop space. The three suffixes show the successive results. Light is a screenshot
+variant of the start. Each output starts with Work, then Personal (`-2`) and any free card
+(`-3`). Also try inserting first, dragging back to Personal, moving the header across Work,
+transferring the last member and repopulating the empty frame from a card menu.
+
+**Verification**
+
+- Windows, Node 22.19.0, Electron 44.4.5. Both TypeScript projects and 370/370 tests passed
+  (333 baseline and 37 new). Pure tests cover all nine layout pairs, all incoming boundaries,
+  negative coordinates, midpoint ties, closed assignments, transient movement and regression
+  cases. No settings schema, preload, authentication or dependency change.
+- A scratch main-process harness used five fake accounts, separate userData, disabled
+  shortcuts and intercepted native menus. Real menu callbacks and renderer IPC created,
+  assigned, configured and renamed Work and Personal. Synthetic `will-move` and `moved`
+  surrounded actual BrowserWindow placements. Verified free join, both transfer directions,
+  index zero, partial rows, reorder, detach, rejoin, last departure, menu reassignment,
+  close/transfer/reopen, rename, Free/Auto/Custom round trips, restart with saved settings
+  instead of mock reset, ungroup and subsequent movement. Checked unique overlays, service
+  identity during transfers and native bounds. No physical or automated pointer input.
+- Also exercised overlapping windows, header motion, independent free placement, content
+  changes during a gesture, repeated sync, lock/click-through, opacity, simulated hover,
+  topmost toggles, hide/show, reset, stale completions and simulated renderer/frame loss.
+  The real picker used simulated desktops including multi-selection and off-desktop exclusion.
+  Simulated display movement/removal and a 460 × 350 work area. No activation of owner
+  windows or real desktop switch.
+- Four cycles per scale included Size 90/100/115/130/150%, all layouts, compact changes,
+  moves, close/reopen, visibility, rebuilds and mode switches. Five extra syncs at each Size
+  made no redundant native placement calls. Equivalent end states at Size 100% were stable.
+
+  | Display scale | Work area in DIPs | Grid origin | Grid size in DIPs |
+  | --- | --- | --- | --- |
+  | Electron override 100% | 1920 × 1020 | (16, 16) | 648 × 678 |
+  | Native Windows 125% | 1536 × 816 | (16, 16) | 648 × 676 |
+  | Electron override 150% | 1280 × 680 | (16, 5) | 648 × 676 |
+
+- Build, full and targeted screenshots, README and site images, bilingual build and nine
+  site captures passed. Slow Electron exits and intermittent capture failures required
+  isolated retries with a longer timeout. Reviewed the Auto, linear, Grid, editor, transfer,
+  free and detached views, both themes, README and English/Persian desktop and mobile layouts.
+  Only the two new mock group images are included. No social preview change or deployment.
+  The external Electron book was absent at its configured path.
+- Still manual on target hardware: physical dragging, interruption during an OS move loop,
+  native menu input, Task View, mixed-DPI displays and unplugging, real crashes, macOS,
+  X11 and Wayland. The Windows overlay check exercised application handlers and native
+  geometry. It cannot establish physical input behaviour on other systems.
+
+**Handoff for 15.6 — Presentation and Visibility**
+
+1. Implement only 15.6 next on `feature/custom-groups`. Keep this plan active through 15.7.
+   `CustomGroup` is the saved definition. Extend its sanitizer and creation defaults with
+   validated presentation choices, testing old and malformed files. Keep `order` as the sole
+   assignment list. `resolveGroups` supplies ordered open accounts and `framePlan` maps them
+   to live overlays. A frame exists from one open member. An empty definition has no frame.
+   Keep hidden or collapsed members in that partition, out of the free window list.
+2. Project only validated preferences into Custom frame state. A small palette of tokens
+   can select predefined CSS classes in the sandboxed header. Use plain text for titles,
+   typed preload data, no raw CSS or renderer-selected IDs. Keep Auto unchanged.
+3. Compute effective opacity from an explicit group value or global inheritance. Share it
+   between `Groups.send`, `Overlay` state, both hover watches and lock handling. Restore
+   global values on release or mode switch. Keep account compactness in `settings.windows`.
+   Apply Compact/Expanded to the current members in one update and broadcast, then let
+   fitted content reports drive layout. Avoid replacing services or storing a second view flag.
+4. Collapse needs a reachable labelled header with its own geometry. Hide members, skip
+   their normal slots and preserve their latest fitted sizes for expansion. Hide suppresses
+   frame and cards. Neither changes assignments or stops polling. Centralize visibility so
+   first fit, `showAll`, desktop placement, hover, raises, GPU rebuild and mode changes cannot
+   reveal suppressed cards. Reapply desktop placement on a real show. Remember that
+   `moveTop()` can show hidden windows.
+5. Compose global lock with group lock on the frame and every card, using click-through,
+   menu checks and hover policy. Keep tray actions for Show, Expand and Unlock available
+   without interacting with that group. Recheck stable IDs and mode on stale clicks and
+   retain access to empty definitions.
+6. Extend `Groups.eligible` and drag start checks to exclude hidden, collapsed and locked
+   groups as targets and their cards as sources. Invalidate gestures on state transitions.
+   Test the intersection of group visibility, global hide/show, desktop switches, lock
+   shortcuts, menu moves, release, mode switches, rebuild and restart. Verify pointer pauses
+   and cancellations on Windows, macOS and X11, actual native stacking, Task View, mixed-DPI
+   monitors and the Wayland menu fallback. Keep physical checks separate from synthetic ones.

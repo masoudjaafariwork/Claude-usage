@@ -4,8 +4,9 @@
 import { BrowserWindow, ipcMain, screen, type Display, type IpcMainEvent, type Rectangle } from 'electron';
 import { join } from 'node:path';
 import type { GroupFrameState } from '../shared/types';
-import { GROUP_METRICS, dropIndex, groupPlan, type GroupPlan } from './group-core';
-import { frameBounds, framePlan, framePosition, groupDesktops, reorderGroup, resetOnRemoval } from './group-lifecycle';
+import { GROUP_METRICS, groupPlan, type GroupPlan } from './group-core';
+import { destination, dropPatch, validBounds } from './group-drop';
+import { frameBounds, framePlan, framePosition, groupDesktops, resetOnRemoval } from './group-lifecycle';
 import { groupForAccount, type ResolvedGroup } from './group-membership';
 import { HoverWatch } from './hover';
 import type { RotatingLog } from './log';
@@ -14,7 +15,7 @@ import { AttemptBudget, isCleanExit } from './recovery-core';
 import type { SettingsStore } from './settings';
 import type { VirtualDesktops } from './virtual-desktops';
 import type { DesktopSet } from './virtual-desktops-core';
-import { APP_ICON_PATH, applyAlwaysOnTop, applyLocked, isReachable } from './window';
+import { APP_ICON_PATH, applyAlwaysOnTop, applyLocked, isReachable, topFrame } from './window';
 import { freeSpot, type Placement } from './window-core';
 
 export interface GroupsHost {
@@ -29,6 +30,7 @@ export interface GroupsHost {
   showMenu(group: ResolvedGroup, win: BrowserWindow, current: () => boolean): void;
   /** Invalidate an editor tied to the old frame even on a standalone rebuild. */
   frameRemoved(): void;
+  broadcast(): void;
   isQuitting(): boolean;
 }
 
@@ -36,10 +38,13 @@ interface Frame {
   group: ResolvedGroup;
   /** Ignore only this frame's own setBounds events. */
   laying: boolean;
+  activation: number;
   size: { width: number; height: number };
   /** The slots actually laid out, including the member being dragged. */
   slots: GroupPlan['slots'];
   placement?: Placement;
+  /** Last user placement at its fitted size, before growth can clamp it to a different edge. */
+  anchor?: { bounds: Rectangle; area: Rectangle };
   readonly win: BrowserWindow;
   readonly hover: HoverWatch;
   /** The page is there: the frame may be shown, and gets its state. */
@@ -64,6 +69,7 @@ function planFor(group: ResolvedGroup, members: readonly Overlay[], scale: numbe
 export class Groups {
   private readonly frames = new Map<string, Frame>();
   private disposed = false;
+  private activation = 0;
 
   constructor(private readonly host: GroupsHost) {
     ipcMain.on('group:menu', this.onMenu);
@@ -129,6 +135,7 @@ export class Groups {
     if (this.disposed || this.host.isQuitting()) return;
     const { settings } = this.host;
     const { packed, free } = framePlan(settings.get(), this.host.overlays());
+    for (const overlay of this.host.overlays()) overlay.revalidateDrag();
     for (const overlay of free) overlay.grouped = false;
     for (const frame of this.frames.values()) {
       if (packed.has(frame.group.id) && !frame.win.isDestroyed()) continue;
@@ -157,25 +164,57 @@ export class Groups {
     if (frame) this.layout(frame);
   }
 
-  /** Hit-test the displayed arrangement before the drop triggers another fit. */
-  dropped(overlay: Overlay): void {
-    const frame = this.frameFor(overlay);
-    if (!frame || !this.current(frame) || frame.laying) return;
-    const { group } = frame;
-    const members = this.members(frame);
-    const from = members.indexOf(overlay);
-    if (from < 0 || members.length !== group.members.length) return;
-    const origin = frame.win.getBounds();
-    const { settings } = this.host;
-    const slots = frame.slots.map((slot) => ({ ...slot, x: slot.x + origin.x, y: slot.y + origin.y }));
-    const to = dropIndex(group.layout, slots, from, overlay.win.getBounds());
-    if (to !== from) {
-      settings.update(reorderGroup(settings.get(), group, from, to));
-      this.host.log.info(`[${overlay.logName}] Moved to place ${to + 1} of ${members.length} in its group`);
-      this.sync();
-    } else {
-      this.layout(frame, members);
+  /** Compare identities and assignments, never labels, content sizes or moving origins.
+   * Check on sync as well as release so a mode round trip cannot revive an old gesture. */
+  dragContext(overlay: Overlay): string | null {
+    const { host } = this;
+    const state = host.settings.get();
+    const live = host.overlays();
+    if (this.disposed || host.isQuitting() || host.screenshot || state.locked || !live.includes(overlay) ||
+        !overlay.isVisibleHere() || !overlay.fitted) return null;
+    const { packed } = framePlan(state, live);
+    if (packed.size !== this.frames.size) return null;
+    const frames = [];
+    for (const [id, { group, members }] of packed) {
+      const frame = this.frames.get(id);
+      if (!frame || !this.current(frame) || frame.laying || frame.group.layout !== group.layout ||
+          (group.mode === 'custom' && (frame.group.mode !== 'custom' || frame.group.columns !== group.columns)) ||
+          frame.group.members.length !== members.length || frame.group.members.some((k, i) => k !== group.members[i])) return null;
+      if (!frame.loaded && frame.win.isVisible()) return null;
+      frames.push([id, frame.win.id, group.layout, group.mode === 'custom' && group.columns,
+        this.eligible(frame), members.map((o) => [o.account, o.win.id])]);
     }
+    return JSON.stringify([state.groupMode, overlay.account, overlay.win.id, frames]);
+  }
+
+  private eligible(frame: Frame): boolean {
+    return this.current(frame) && frame.loaded && !frame.laying && frame.locked === false &&
+      frame.win.isVisible() && this.host.desktops.isOnCurrentDesktop(frame.win);
+  }
+
+  /** Resolve from final native bounds before applying deferred sizes or changing either frame. */
+  dropped(overlay: Overlay): boolean {
+    const { host } = this;
+    const state = host.settings.get();
+    if (!overlay.account || state.groupMode === 'free' || this.dragContext(overlay) === null) return false;
+    const source = this.frameFor(overlay);
+    if (source && !this.eligible(source)) return false;
+    const card = overlay.win.getBounds();
+    const frames = state.groupMode === 'custom' ? state.customGroups.flatMap(({ id }) => this.frames.get(id) ?? [])
+      : [...this.frames.values()];
+    const candidates = frames.map((f) => ({
+      group: f.group, win: f.win, bounds: f.win.getBounds(), slots: f.slots,
+      eligible: this.eligible(f), activation: f.activation,
+    }));
+    if (candidates.some((f) => f.eligible && !validBounds(f.bounds))) return false;
+    const target = state.groupMode === 'auto'
+      ? candidates.find((f) => f.win === source?.win)
+      : destination(candidates, card, topFrame);
+    const patch = dropPatch(state, overlay.account, source?.group.id ?? null, target, card);
+    if (!patch) return false;
+    host.settings.update(patch);
+    host.broadcast();
+    return true;
   }
 
   /** A frame follows its cards on a virtual desktop switch (Phase 11). */
@@ -195,10 +234,18 @@ export class Groups {
     const units = this.units();
     const wanted = target && (this.frameFor(target)?.win ?? target.win);
     const others: Rectangle[] = wanted ? units.filter((u) => u.win !== wanted).map((u) => u.win.getBounds()) : [];
-    for (const { win, size } of units) {
+    for (const unit of units) {
+      const { win, size } = unit;
       if (wanted && win !== wanted) continue;
       const position = freeSpot(display.workArea, size, others);
-      win.setBounds({ ...position, ...size });
+      if ('group' in unit) {
+        unit.anchor = undefined;
+        for (const member of this.members(unit)) member.cancelDrag();
+        win.setBounds({ ...position, ...size });
+      } else {
+        unit.cancelDrag();
+        unit.moveTo(position.x, position.y);
+      }
       others.push(win.getBounds());
     }
     this.sync();
@@ -278,6 +325,7 @@ export class Groups {
     const frame: Frame = {
       group,
       laying: false,
+      activation: 0,
       size: { width: plan.width, height: plan.height },
       slots: plan.slots,
       win,
@@ -318,6 +366,7 @@ export class Groups {
     win.webContents.on('render-process-gone', (_event, details) => {
       if (!this.current(frame) || isCleanExit(details)) return;
       frame.loaded = false;
+      for (const overlay of host.overlays()) overlay.revalidateDrag();
       frame.hover.setActive(false);
       if (!reloadBudget.take()) {
         host.log.error('Group frame keeps crashing, stopping automatic reloads');
@@ -335,8 +384,11 @@ export class Groups {
         if (this.current(frame)) this.savePosition(frame);
       }, 400);
     });
+    win.on('will-move', () => { frame.activation = ++this.activation; });
     win.on('focus', () => {
-      if (this.current(frame)) this.raise(this.members(frame));
+      if (!this.current(frame)) return;
+      frame.activation = ++this.activation;
+      this.raise(this.members(frame));
     });
     win.on('closed', () => {
       if (this.frames.get(group.id) !== frame) return;
@@ -414,10 +466,20 @@ export class Groups {
     const plan = planFor(group, members, this.host.settings.get().scale);
     const current = frame.win.getBounds();
     const area = screen.getDisplayMatching(current).workArea;
-    const next = frameBounds(current, frame.size, plan, area, frame.settled, isReachable, frame.placement);
+    const last = frame.placement?.actual;
+    const savedArea = frame.anchor?.area;
+    if (!frame.settled || last?.x !== current.x || last.y !== current.y ||
+        savedArea?.x !== area.x || savedArea.y !== area.y || savedArea.width !== area.width || savedArea.height !== area.height) {
+      frame.anchor = undefined;
+    }
+    const next = frameBounds(current, frame.size, plan, area, frame.settled, isReachable, frame.placement, frame.anchor?.bounds);
+    if (frame.settled && next !== current && !frame.anchor) {
+      frame.anchor = { bounds: { x: current.x, y: current.y, ...frame.size }, area };
+    }
     frame.size = { width: plan.width, height: plan.height };
     frame.slots = plan.slots;
-    frame.settled = members.every((m) => m.fitted);
+    // A reopening member reports a provisional size. Keep the existing frame's anchor.
+    frame.settled ||= members.every((m) => m.fitted);
     frame.laying = true;
     try {
       let origin = current;
