@@ -253,11 +253,20 @@
         <figcaption><b>Personal</b> Two compact Claude cards.</figcaption>
       </figure>
     </div>
-    <ul class="parts parts-row">
-      <li><b>Start with one card</b> In its <em>Grouping</em> menu, choose <em>Create New Group…</em> and enter a name. On another card, choose <em>Move to Group</em> to join it.</li>
-      <li><b>Manage every group</b> Use the frame menu or <em>Custom Groups</em> in the tray to rename, stack or place cards side by side. The tray also lists empty groups.</li>
-      <li><b>Keep your cards open</b> Choose <em>Remove from Group</em> for one card or <em>Ungroup</em> to delete a group. Cards keep their positions and shared desktop selection.</li>
-    </ul>
+    <div class="split grid-example">
+      <div class="split-copy">
+        <h2>Name a group and add cards</h2>
+        <ul class="parts">
+          <li><b>Start with one card</b> In its <em>Grouping</em> menu, choose <em>Create New Group…</em> and enter a name. On another card, choose <em>Move to Group</em> to join it.</li>
+          <li><b>Manage every group</b> Open <em>Custom Groups</em> in the tray, even with one window open. You can rename an empty group or change its layout before adding a card.</li>
+          <li><b>Keep your cards open</b> Choose <em>Remove from Group</em> for one card or <em>Ungroup</em> to delete the group. Cards keep their desktop selection. Closing a card saves its place in the group. Removing the account clears it.</li>
+        </ul>
+      </div>
+      <figure class="group-shot">
+        <img src="images/group-editor.png" {{dims:images/group-editor.png}} loading="lazy" alt="The Rename Group editor with Work selected.">
+        <figcaption>Press <kbd>Enter</kbd> to save or <kbd>Esc</kbd> to cancel. Menus number groups with matching names.</figcaption>
+      </figure>
+    </div>
     <div class="grid-example">
       <div class="section-head">
         <h2>Drag cards between groups</h2>
@@ -275,7 +284,7 @@
       </div>
       <ul class="parts parts-row">
         <li><b>Join</b> Drag the free card into the empty cell to complete the row. It inherits the group’s virtual desktops.</li>
-        <li><b>Insert</b> Aim for the left or right half of a slot to insert before or after it. In a stack, use the upper or lower half.</li>
+        <li><b>Insert</b> Aim for the left or right half of a slot, or the upper or lower half in a stack. For hidden, collapsed or locked groups, use <em>Move to Group</em> instead.</li>
         <li><b>Detach</b> Drop a card on open desktop space. It stays there and keeps its desktop selection. Only <em>Custom</em> changes membership by dragging.</li>
       </ul>
     </div>
@@ -312,7 +321,7 @@
       <ul class="parts parts-row">
         <li><b>Set the look</b> Pick an <em>Accent Color</em>. Set <em>Group Opacity</em> or inherit the global value. Hover over an unlocked group to bring the whole frame and its cards to full opacity.</li>
         <li><b>Save space</b> <em>Compact All</em> and <em>Expand All</em> change each open card’s view. <em>Collapse Group</em> keeps those sizes. <em>Hide Group</em> hides even the header. Usage keeps updating in both cases.</li>
-        <li><b>Get a group back</b> Use <em>Show Group</em>, <em>Expand Group</em> or <em>Unlock Group</em> in the tray. The global lock takes priority. Only visible, expanded, unlocked groups accept drops.</li>
+        <li><b>Get a group back</b> Showing all overlays preserves hidden and collapsed groups. Use <em>Show Group</em>, <em>Expand Group</em> or <em>Unlock Group</em> in the tray. The global lock takes priority.</li>
       </ul>
     </div>
   </div>
@@ -696,7 +705,7 @@
       </details>
       <details>
         <summary>Can I watch several Claude accounts?</summary>
-        <p>Yes. <em>Add account (sign in)…</em> makes a config folder for each account and signs it in for you — or add a folder you already use with <code>CLAUDE_CONFIG_DIR</code> — and each account can have a window of its own. Two or more sit together in <a href="#groups">one frame</a> you can drag as a whole, or switch that off and place each one freely. Each window checks only its own account; <em>Remove folder</em> takes any account out again.</p>
+        <p>Yes. Use <em>Add account (sign in)…</em> or add an existing <code>CLAUDE_CONFIG_DIR</code> folder. Each window checks its own account. <a href="#groups">Auto</a> groups two or more open accounts of the same provider. Choose <a href="#custom-groups">Custom</a> to mix providers, or <em>Free</em> to position each card independently.</p>
       </details>
       <details>
         <summary>I have one monitor — won’t it cover my work?</summary>

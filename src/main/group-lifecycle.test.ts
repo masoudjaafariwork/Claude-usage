@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { groupsOf } from './group-core';
-import { frameBounds, framePlan, framePosition, groupDesktops, reorderGroup, resetOnRemoval } from './group-lifecycle';
+import { frameBounds, framePlan, framePosition, groupDesktops, reorderGroup, resetOnRemoval, unfoldedSlots } from './group-lifecycle';
 import { groupForAccount, moveAccount, removeCustomGroup, resolveGroups } from './group-membership';
 import { createMockSource } from './mock';
 import { DEFAULT_SETTINGS, SettingsStore, sanitizeSettings } from './settings';
@@ -33,6 +33,25 @@ const live = [free, c, x, none, b, a];
 const { packed } = framePlan(settings, live);
 const first = packed.get('one')!.group;
 const second = packed.get('two')!.group;
+
+test('ungroup after Expand All while folded releases fitted cards below the moved header', () => {
+  assert(second.mode === 'custom');
+  const sizes = [{ width: 312, height: 259 }, { width: 312, height: 299 }];
+  const header = { x: 16, y: 16, width: 328, height: 40 };
+  const area = { x: 0, y: 0, width: 1536, height: 816 };
+  const slots = unfoldedSlots({ ...second, collapsed: true }, sizes, 1, header, area, () => true);
+  assert.deepEqual(slots, [{ ...sizes[0], x: 24, y: 44 }, { ...sizes[1], x: 24, y: 311 }]);
+});
+
+test('leaving a folded grid uses current occupancy and keeps the lower right corner anchored', () => {
+  assert(first.mode === 'custom');
+  const size = { width: 312, height: 220 };
+  const header = { x: -344, y: 760, width: 328, height: 40 };
+  const area = { x: -1536, y: 0, width: 1536, height: 816 };
+  const slots = unfoldedSlots({ ...first, layout: 'grid', columns: 40, collapsed: true },
+    [size, size], 1, header, area, () => true);
+  assert.deepEqual(slots, [{ ...size, x: -656, y: 572 }, { ...size, x: -336, y: 572 }]);
+});
 
 test('frame and capture order is independent of window order, with exactly one slot per live overlay', () => {
   const plan = framePlan(settings, [...live, card('closed', null, true)]);
@@ -153,6 +172,31 @@ test('custom-groups mock has stable unique keys, ordered frames and an independe
   assert.equal(mock.free?.account, keys[4]);
   assert.deepEqual(createMockSource('custom-groups').customGroups, mock.customGroups);
   assert.equal(createMockSource('several-accounts').customGroups, undefined);
+});
+
+test('a folded header accepts an unchanged native minimum height without repeated placement', () => {
+  const area = { x: 0, y: 0, width: 1920, height: 1020 };
+  const wanted = { x: 372, y: 16, width: 328, height: 40 };
+  const actual = { ...wanted, height: 47 };
+  const placement = { wanted, actual, headerOnly: true };
+  assert.equal(frameBounds(actual, wanted, wanted, area, true, undefined, placement), actual);
+  for (const change of [{ x: 373 }, { height: 48 }, { width: 333 }]) {
+    const changed = { ...actual, ...change };
+    assert.notEqual(frameBounds(changed, wanted, wanted, area, true, undefined, placement), changed);
+  }
+  assert.notEqual(frameBounds(actual, wanted, wanted, area, true, undefined, { wanted, actual }), actual);
+  const expanded = { width: 328, height: 400 };
+  assert.equal(frameBounds(actual, wanted, expanded, area, true, undefined, placement).height, 400);
+});
+
+test('a native move with two DIPs of rounding corrects size at the new origin before folding', () => {
+  const area = { x: 0, y: 0, width: 1536, height: 816 };
+  const plan = { width: 896, height: 178 };
+  const moved = { x: 616, y: 618, width: 898, height: 180 };
+  assert.deepEqual(frameBounds(moved, plan, plan, area, true), { ...moved, ...plan });
+  const folded = { width: 328, height: 40 };
+  const header = frameBounds(moved, plan, folded, area, true);
+  assert.deepEqual(frameBounds(header, folded, plan, area, true), { ...moved, ...plan });
 });
 
 test('right and bottom anchored frames do not drift over repeated fractional-DPI refits', () => {

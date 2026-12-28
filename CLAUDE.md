@@ -116,6 +116,11 @@ Extra flags: `--compact`, `--expanded`, `--theme=<system|dark|light>`, `--scale=
 occlusion tracker on, to test the blank-overlay watchdog, D60). Mock runs use a separate userData dir and keep
 notification records and usage history in memory; screenshot runs never notify or grab shortcuts.
 
+Custom mocks seed their groups on every launch. For a restart test, keep fake sources, choose
+a disposable userData path, use a disk-backed SettingsStore there and seed only the first launch.
+Disable desktop activation, shortcuts and notifications. Compare the saved state after fits settle.
+See the [Phase 15 verification and manual steps](docs/archive/phases/phase-15-custom-groups.md#2026-12-28--157-complete).
+
 ## Architecture
 
 ```
@@ -223,7 +228,7 @@ into it). Switching a window moves its credentials watch, cached snapshot, pace 
 notification records to that account (`userData/accounts/<key>/`) and discards a request still
 running for the old one. Custom groups may override global opacity and add a local lock. Size, theme, source, interval and notifications remain global. Claude
 Desktop's samples count only for the shown account's org (D51).
-Groups (Phases 14–15, D119–D122, D125–D145): `Groups.sync()` in `updateTray()` reconciles frame
+Groups (Phases 14–15, D119–D122, D125–D149): `Groups.sync()` in `updateTray()` reconciles frame
 windows by resolved ID. Construct all restored overlays before starting services, since a poll
 updates the tray synchronously. `framePlan` uses `resolveGroups` with live overlays. Auto groups an
 enabled provider from two windows, Custom shows a named frame from one open assignment and Free
@@ -259,6 +264,12 @@ members grouped and polling. `Overlay.requested` records transient global visibi
 frame and distribute it to visible members. Use `Groups.visibleHere` for header-only toggles and
 `syncHeaders` for desktop adoption before hiding. Revalidate both ends of a drag against current
 settings. Never persist a second compact preference or take group IDs or styles from a renderer.
+On release from a folded group, use `unfoldedSlots` before destroying the frame. Use
+`releaseBounds` for a covered menu removal or a pending size change, never for a user drop.
+Keep the previous logical size for edge anchoring despite two DIPs of native rounding. A minimum
+height readback applies only to a collapsed frame until the bounds change. Replay active hover on
+frame load. Number colliding menu labels and names that already look numbered (D146–D149).
+
 A ChatGPT window (Phase 12, D89–D95) has an account key `codex:<CODEX_HOME>`; its
 service asks `codex` (the user's Codex binary, run hidden: `codex app-server` → `initialize` →
 `account/read` → `account/rateLimits/read`, then stdin closed) and falls back to `codex-logs` (the

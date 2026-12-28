@@ -35,6 +35,17 @@ test('HoverWatch reports entering and leaving once each', () => {
   assert.deepEqual(changes, [true, false]);
 });
 
+test('a reloaded frame recovers an active hover without lifting an opacity hold', () => {
+  const { hover, moveTo, changes } = watch();
+  hover.replay();
+  moveTo({ x: 200, y: 100 });
+  hover.replay();
+  hover.holdUntilLeave();
+  hover.replay();
+  hover.check();
+  assert.deepEqual(changes, [true, true, false]);
+});
+
 test('HoverWatch holds after an opacity change until the cursor has left once', () => {
   const { hover, moveTo, changes } = watch();
   moveTo({ x: 200, y: 100 });

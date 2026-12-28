@@ -60,6 +60,11 @@ export class HoverWatch {
     this.set(false);
   }
 
+  /** A reloaded renderer lost the last event even if the pointer never moved. */
+  replay(): void {
+    if (this.hovered) this.deps.onChange(true);
+  }
+
   check(): void {
     const inside = containsPoint(this.deps.bounds(), this.deps.cursor()) && (this.deps.onThisDesktop?.() ?? true);
     if (!inside) this.held = false;

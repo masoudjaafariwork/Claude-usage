@@ -13,6 +13,8 @@ export interface Rect {
 export interface Placement {
   wanted: Rect;
   actual: Rect;
+  /** A header alone can be shorter than the window manager's minimum height. */
+  headerOnly?: boolean;
 }
 
 export function placedBounds(current: Rect, last?: Placement): Rect {
@@ -21,7 +23,7 @@ export function placedBounds(current: Rect, last?: Placement): Rect {
   if (current.x !== actual.x || current.y !== actual.y || current.width !== actual.width || current.height !== actual.height ||
       actual.x !== wanted.x || actual.y !== wanted.y ||
       actual.width < wanted.width || actual.width > wanted.width + 2 ||
-      actual.height < wanted.height || actual.height > wanted.height + 2) return current;
+      actual.height < wanted.height || (!last.headerOnly && actual.height > wanted.height + 2)) return current;
   return wanted;
 }
 
@@ -70,13 +72,26 @@ function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
+/** Menu removal can leave the next card in the same slot. A late size report
+ * after ungrouping can also cover a neighbour. Prefer the original position. */
+export function releaseBounds(area: Rect, card: Rect, others: readonly Rect[]): Rect {
+  if (!others.some((other) => overlaps(card, other))) return card;
+  // Two frames can fill the top row even when the rest of the display is empty.
+  const rows = new Set([area.y + EDGE_MARGIN, ...others.map((r) => r.y + r.height + WINDOW_GAP)]);
+  for (const y of [...rows].sort((a, b) => a - b)) {
+    if (y < area.y || y + card.height > area.y + area.height) continue;
+    const candidate = { ...card, ...freeSpot(area, card, others, y) };
+    if (!others.some((other) => overlaps(candidate, other))) return candidate;
+  }
+  return card;
+}
+
 /**
  * Where a window of `size` goes on a display with work area `area` (Phase 7): its top-right corner,
  * or — when other overlay windows are in the way — the first spot to their left along the top edge
  * that none of them covers. When the top row is full, the top-right corner after all.
  */
-export function freeSpot(area: Rect, size: { width: number; height: number }, others: readonly Rect[]): { x: number; y: number } {
-  const y = area.y + EDGE_MARGIN;
+export function freeSpot(area: Rect, size: { width: number; height: number }, others: readonly Rect[], y = area.y + EDGE_MARGIN): { x: number; y: number } {
   // Keep the left end of an oversized frame's header on the requested display.
   const corner = Math.max(area.x, area.x + area.width - size.width - EDGE_MARGIN);
   let x = corner;

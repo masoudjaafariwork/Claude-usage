@@ -253,8 +253,8 @@ export const FA = [
     '<b>پیوستن</b> کارت آزاد را به خانهٔ خالی بکشید تا ردیف پر شود. کارت روی همان دسکتاپ‌های مجازی گروه نمایش داده می‌شود.',
   ],
   [
-    '<b>Insert</b> Aim for the left or right half of a slot to insert before or after it. In a stack, use the upper or lower half.',
-    '<b>درج</b> برای گذاشتن کارت قبل یا بعد از یک خانه، نیمهٔ چپ یا راست آن را هدف بگیرید. در چیدمان ستونی، نیمهٔ بالا یا پایین را انتخاب کنید.',
+    '<b>Insert</b> Aim for the left or right half of a slot, or the upper or lower half in a stack. For hidden, collapsed or locked groups, use <em>Move to Group</em> instead.',
+    '<b>درج</b> نیمهٔ چپ یا راست خانه و در چیدمان ستونی نیمهٔ بالا یا پایین آن را هدف بگیرید. برای گروه‌های مخفی، جمع‌شده یا قفل‌شده از <em>Move to Group</em> استفاده کنید.',
   ],
   [
     '<b>Detach</b> Drop a card on open desktop space. It stays there and keeps its desktop selection. Only <em>Custom</em> changes membership by dragging.',
@@ -293,12 +293,24 @@ export const FA = [
     '<b>با یک کارت شروع کنید</b> از منوی <em>Grouping</em> آن، <em>Create New Group…</em> را انتخاب کنید و نامی بنویسید. کارت بعدی را با <em>Move to Group</em> به گروه اضافه کنید.',
   ],
   [
-    '<b>Manage every group</b> Use the frame menu or <em>Custom Groups</em> in the tray to rename, stack or place cards side by side. The tray also lists empty groups.',
-    '<b>گروه‌ها را مدیریت کنید</b> از منوی قاب یا <em>Custom Groups</em> در سینی سیستم، نام گروه را تغییر دهید و کارت‌ها را زیر هم یا کنار هم بچینید. گروه‌های خالی هم در سینی سیستم دیده می‌شوند.',
+    '<h2>Name a group and add cards</h2>',
+    '<h2>گروه را نام‌گذاری کنید و کارت‌ها را به آن بیفزایید</h2>',
   ],
   [
-    '<b>Keep your cards open</b> Choose <em>Remove from Group</em> for one card or <em>Ungroup</em> to delete a group. Cards keep their positions and shared desktop selection.',
-    '<b>کارت‌ها را باز نگه دارید</b> با <em>Remove from Group</em> یک کارت را جدا کنید یا با <em>Ungroup</em> گروه را حذف کنید. کارت‌ها در جای خود و روی همان دسکتاپ‌های مشترک می‌مانند.',
+    '<b>Manage every group</b> Open <em>Custom Groups</em> in the tray, even with one window open. You can rename an empty group or change its layout before adding a card.',
+    '<b>گروه‌ها را مدیریت کنید</b> حتی اگر فقط یک پنجره باز است، از منوی کنار ساعت <em>Custom Groups</em> را باز کنید. می‌توانید پیش از افزودن کارت، نام یا چیدمان گروه خالی را تغییر دهید.',
+  ],
+  [
+    '<b>Keep your cards open</b> Choose <em>Remove from Group</em> for one card or <em>Ungroup</em> to delete the group. Cards keep their desktop selection. Closing a card saves its place in the group. Removing the account clears it.',
+    '<b>کارت‌ها را باز نگه دارید</b> با <em>Remove from Group</em> یک کارت را جدا کنید یا با <em>Ungroup</em> گروه را حذف کنید. کارت‌ها روی همان دسکتاپ‌ها می‌مانند. با بستن کارت جای آن در گروه حفظ می‌شود و با حذف حساب، عضویتش پایان می‌یابد.',
+  ],
+  [
+    'alt="The Rename Group editor with Work selected."',
+    'alt="پنجرهٔ تغییر نام گروه با نام Work در حالت انتخاب."',
+  ],
+  [
+    'Press <kbd>Enter</kbd> to save or <kbd>Esc</kbd> to cancel. Menus number groups with matching names.',
+    'برای ذخیره <kbd>Enter</kbd> و برای انصراف <kbd>Esc</kbd> را بزنید. گروه‌های هم‌نام در منو شماره دارند.',
   ],
   [
     'Keep just the groups you need',
@@ -333,8 +345,8 @@ export const FA = [
     '<b>فضا آزاد کنید</b> با <em>Compact All</em> و <em>Expand All</em> اندازهٔ نمایش همهٔ کارت‌های باز را تغییر دهید. <em>Collapse Group</em> گروه را با حفظ اندازهٔ کارت‌ها جمع می‌کند. <em>Hide Group</em> سربرگ را هم پنهان می‌کند. در هر دو حالت مصرف همچنان به‌روز می‌شود.',
   ],
   [
-    '<b>Get a group back</b> Use <em>Show Group</em>, <em>Expand Group</em> or <em>Unlock Group</em> in the tray. The global lock takes priority. Only visible, expanded, unlocked groups accept drops.',
-    '<b>گروه را برگردانید</b> از منوی کنار ساعت، <em>Show Group</em>، <em>Expand Group</em> یا <em>Unlock Group</em> را انتخاب کنید. قفل سراسری اولویت دارد. فقط گروه‌های نمایان، باز و بدون قفل کارتِ کشیده‌شده را می‌پذیرند.',
+    '<b>Get a group back</b> Showing all overlays preserves hidden and collapsed groups. Use <em>Show Group</em>, <em>Expand Group</em> or <em>Unlock Group</em> in the tray. The global lock takes priority.',
+    '<b>گروه را برگردانید</b> با نمایش همهٔ پنجره‌ها، گروه‌های مخفی و جمع‌شده به همان حالت می‌مانند. از منوی کنار ساعت، <em>Show Group</em>، <em>Expand Group</em> یا <em>Unlock Group</em> را انتخاب کنید. قفل سراسری اولویت دارد.',
   ],
   [
     'Grid layout',
@@ -961,8 +973,8 @@ export const FA = [
     'می‌توانم چند حساب Claude را ببینم؟',
   ],
   [
-    'Yes. <em>Add account (sign in)…</em> makes a config folder for each account and signs it in for you — or add a folder you already use with <code>CLAUDE_CONFIG_DIR</code> — and each account can have a window of its own. Two or more sit together in <a href="#groups">one frame</a> you can drag as a whole, or switch that off and place each one freely. Each window checks only its own account; <em>Remove folder</em> takes any account out again.',
-    'بله. <em>Add account (sign in)…</em> برای هر حساب یک پوشه می‌سازد و واردش می‌کند؛ یا پوشه‌ای را که از قبل با <code>CLAUDE_CONFIG_DIR</code> استفاده می‌کنید اضافه کنید. هر حساب می‌تواند پنجرهٔ خودش را داشته باشد. دو پنجره یا بیشتر در <a href="#groups">یک قاب</a> می‌نشینند که یک‌جا کشیده می‌شود؛ یا خاموشش کنید و هر کدام را آزاد بگذارید. هر پنجره فقط حساب خودش را بررسی می‌کند و <em>Remove folder</em> هر حساب را دوباره برمی‌دارد.',
+    'Yes. Use <em>Add account (sign in)…</em> or add an existing <code>CLAUDE_CONFIG_DIR</code> folder. Each window checks its own account. <a href="#groups">Auto</a> groups two or more open accounts of the same provider. Choose <a href="#custom-groups">Custom</a> to mix providers, or <em>Free</em> to position each card independently.',
+    'بله. از <em>Add account (sign in)…</em> استفاده کنید یا پوشهٔ <code>CLAUDE_CONFIG_DIR</code> موجود را اضافه کنید. هر پنجره فقط حساب خودش را بررسی می‌کند. در حالت <a href="#groups"><em>Auto</em></a> دو یا چند حساب باز از یک سرویس در یک گروه قرار می‌گیرند. برای ترکیب سرویس‌ها <a href="#custom-groups"><em>Custom</em></a> و برای جابه‌جایی مستقل کارت‌ها <em>Free</em> را انتخاب کنید.',
   ],
   [
     'I have one monitor — won’t it cover my work?',

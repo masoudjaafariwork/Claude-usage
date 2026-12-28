@@ -20,15 +20,15 @@ Living record of where the project stands. Update it at the end of every session
 | [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); fix D113 (sign-in with a one-time code) in 2.1.2, D115 (free port 1455) in 2.2.0, D117 (a sign-in Codex couldn't check is kept) in 2.2.1; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 | [13 — Claude usage through Claude Code's own `/usage`](phases/phase-13-usage-through-claude-code.md) | Planned |
 | [14 — Groups: every window of one company in one frame](archive/phases/phase-14-groups.md) | ✅ Done (2026-12-22) — released as 2.3.0; real dragging (the frame, a window inside it), a restart with a group, virtual desktops with a group, macOS / Linux: owner's manual tests |
-| [15 — Custom account groups](phases/phase-15-custom-groups.md) | In Progress — 15.1–15.6 complete (2026-12-28), next 15.7 on `feature/custom-groups` |
+| [15 — Custom account groups](archive/phases/phase-15-custom-groups.md) | ✅ Done (2026-12-28) on `feature/custom-groups` — unreleased, physical input and platform checks pending |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
 [`archive/phases/`](archive/phases/) (D88). Index and general prompts: [`BACKLOG.md`](BACKLOG.md).
 
-## What works today (Phases 1–12, 14 and 15.1–15.6)
+## What works today (Phases 1–12, 14 and 15)
 
-- **Custom account groups (15.6)** — *Grouping* on a card or in the tray selects Auto, Free
+- **Custom account groups (Phase 15)** — *Grouping* on a card or in the tray selects Auto, Free
   or Custom. In Custom, the card's *Grouping* menu creates, moves and detaches. *Custom Groups*
   in the tray creates empty groups and manages every saved group. The tray and frame both offer
   rename, layout and ungroup. Each frame has independent positioning and a shared set of desktops.
@@ -39,8 +39,9 @@ planned and running phases in [`phases/`](phases/), finished ones in
   A collapsed group keeps its header. A hidden group keeps polling. A group lock adds click-through
   independently of the global lock. Recover from *Custom Groups* in the tray with *Show Group*,
   *Expand Group* and *Unlock Group*. Try `--mock=custom-controls` and `--mock=custom-folded`.
-  Configurations survive mode switches. For the
-  [five-card fixture and verification](phases/phase-15-custom-groups.md#result) use
+  On menu removal, a covered card looks for a free spot. Ungrouping a collapsed frame uses
+  its expanded layout. Configurations survive mode switches. For the
+  [five-card fixture and verification](archive/phases/phase-15-custom-groups.md#result) use
   `node scripts/start.mjs --mock=custom-groups` or `--mock=custom-grid` after a build.
 
 - **Auto groups (Phase 14):** two or more windows of one company are packed into one frame — the default,
@@ -366,6 +367,10 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D143 | **Separate transient global visibility from persisted group state.** Keep membership, fitted sizes and services alive. Collapse uses a 328 × 40 CSS pixel frame with no slots. Reconcile cards on sync, including first fit and rebuild. Track the collapsed frame’s desktop when cards cannot report it. | Windows loses a hidden window’s desktop. A header can be the only visible window. Reapply desktop placement on show and keep the header in global toggles. A tray Show can recover just that group. |
 | D144 | **One hover watch per Custom frame.** Apply effective opacity and the union of both locks to frame and members. Changing opacity holds hover until leave. Auto and free cards retain their own watches. | The header, gaps and cards should fade together. Global unlock cannot clear a group lock. An individually locked card cannot advertise a global shortcut as its way out. |
 | D145 | **Reject hidden, collapsed and locked drag endpoints.** Check live and saved state, including in-flight changes. If only a visible blocked frame is hit, return the grouped source to its slot. Keep explicit menu assignments available. | A locked frame was being treated as open desktop and detaching the source. Hidden and off-desktop windows have no footprint. Menu transfers inherit a surviving destination member’s temporary visibility as well as desktops. |
+| D146 | **Release cards using their current sizes.** A folded frame has no occupied slots. Project the expanded plan at the current header before releasing its members. Check again on a pending compact or lock resize. If a menu removal leaves a card under its old frame, try a clear row on that display. Keep the original position when clear or when no spot fits. Preserve explicit desktop drops. |
+| D147 | **Separate native fit from edge anchoring.** A Windows move can enclose a frame by two DIPs. Correct the size using the previous plan for anchoring. Accept a taller native minimum only for an unchanged collapsed header readback with matching origin and fitted width (D121, D141). |
+| D148 | **Replay frame hover after reload.** A stationary pointer emits no transition. Send the active state to the newly loaded page without starting another watcher. |
+| D149 | **Reserve the menu numbering prefix.** Number literal names beginning with the generated prefix as well as duplicate or equally truncated labels. IDs continue to identify commands. |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -839,11 +844,12 @@ Kept for the record in case Anthropic ever offers an official way.
     group. The owner grouped the real ChatGPT windows on 2026-12-23 (side by side, then stacked;
     nothing in the log but the two choices). Otherwise mock runs driven through the inspector,
     screenshots and unit tests only (sessions 59, 60).
-- **Custom account groups (15.6)** — Custom fixtures reset on launch. Use a separate settings file
+- **Custom account groups (Phase 15)** — Custom fixtures reset on launch. Use a separate settings file
   and skip reseeding to test persistence. Group view commands apply to open cards. Closing a window
   still removes its window settings. Membership and the group’s own preferences survive. Real pointer drags,
   physical monitor removal, native virtual desktop changes, macOS, X11 and Wayland remain manual
-  checks. Large grids can exceed the work area. Use tray reset and adjust columns, card compactness,
+  checks. A fully occupied display may leave a released card overlapping a neighbour.
+  Large grids can exceed the work area. Use tray reset and adjust columns, card compactness,
   Size or display. On macOS and X11 a 400 ms pause may end a drag early. Frame stacking
   outside Windows is approximate. Use menu moves on Wayland or restricted desktops.
 
@@ -1411,7 +1417,7 @@ entries go below and keep numbering on.
 
 ### 2026-12-27 — Session 63 — Phase 15 planning
 
-- Created `feature/custom-groups` from `main` at `1927650`. The [plan](phases/phase-15-custom-groups.md)
+- Created `feature/custom-groups` from `main` at `1927650`. The [plan](archive/phases/phase-15-custom-groups.md)
   splits implementation into seven sessions. Start with 15.1, settings compatibility and membership.
 - Auto keeps the existing provider rules. The proposed Custom mode allows named mixed groups and
   independent layouts. Free leaves all cards movable. Saved layout profiles remain a future idea.
@@ -1426,7 +1432,7 @@ entries go below and keep numbering on.
   (277 existing, 14 new). `npm run build` passed. A temporary file verified a 2.3.0 upgrade and
   stable saves. No real settings, native windows or UI changes. The local Electron book was
   unavailable on this machine (no D drive).
-- [15.2 handoff](phases/phase-15-custom-groups.md#result) covers frame identity, active membership
+- [15.2 handoff](archive/phases/phase-15-custom-groups.md#result) covers frame identity, active membership
   and position saves. The phase plan stays active through the final integration task.
 
 ### 2026-12-27 — Session 65 — Phase 15.2 frame lifecycle
@@ -1444,7 +1450,7 @@ entries go below and keep numbering on.
   A previous mock file remained byte-identical. Fixed cumulative right-edge drift at 125% (D129).
 - Virtual desktop propagation used stand-ins for native placement. Real pointer drags, desktop
   switches, physical monitor removal, macOS and Linux remain open. No access to the Electron book
-  at its configured path. See the [15.3 handoff](phases/phase-15-custom-groups.md#result).
+  at its configured path. See the [15.3 handoff](archive/phases/phase-15-custom-groups.md#result).
   Phase 15 stays in progress. Management UI and public documentation are next.
 
 ### 2026-12-28 — Session 66 — Phase 15.3 group management
@@ -1457,7 +1463,7 @@ entries go below and keep numbering on.
   The social preview's card and pill are unchanged. No deployment or release.
 - Isolated Windows Electron runs with fake accounts exercised real menu callbacks and editor IPC
   through the five-account workflow, including restarts at 100%, 125% and 150%. Desktop APIs,
-  keyboard input and recovery triggers were simulated. See the [15.4 handoff](phases/phase-15-custom-groups.md#result)
+  keyboard input and recovery triggers were simulated. See the [15.4 handoff](archive/phases/phase-15-custom-groups.md#result)
   for details and manual gaps. The external Electron book was unavailable at its configured path.
   Phase 15 remains in progress on `feature/custom-groups`.
 
@@ -1474,7 +1480,7 @@ entries go below and keep numbering on.
   five fake accounts, persisted restarts and four cycles at each of 100%, 125% and 150%
   display scaling across all five app Sizes. No cumulative drift. Only 125% was native.
   Drag events, virtual desktops, display changes and failure triggers were simulated.
-  See the [15.4 results and 15.5 handoff](phases/phase-15-custom-groups.md#2026-12-28--154-complete)
+  See the [15.4 results and 15.5 handoff](archive/phases/phase-15-custom-groups.md#2026-12-28--154-complete)
   for manual checks and platform gaps. The external Electron book was unavailable.
 - Phase 15 remains in progress on `feature/custom-groups`. Cross-group dragging is next.
   No merge, release or deployment.
@@ -1491,7 +1497,7 @@ entries go below and keep numbering on.
 - Isolated Windows Electron verification used real windows, saved restarts, menu callbacks
   and renderer IPC. Four cycles per scale at native 125% and forced 100% and 150% showed
   stable equivalent bounds. Drag events, desktop changes and recovery triggers were simulated.
-  See the [15.5 results and 15.6 handoff](phases/phase-15-custom-groups.md#2026-12-28--155-complete)
+  See the [15.5 results and 15.6 handoff](archive/phases/phase-15-custom-groups.md#2026-12-28--155-complete)
   for manual checks and platform limitations. The external Electron book was unavailable.
 - Phase 15 remains in progress on `feature/custom-groups`. Presentation and Visibility is next.
   No merge, release or deployment.
@@ -1512,6 +1518,26 @@ entries go below and keep numbering on.
   flags, menu and shortcut callbacks, polling, hover, drag cancellation, desktop propagation,
   rebuilds, mode switches, deletion, reopening and saved restarts at native 125% and forced
   100% and 150%. Physical input, desktop switching, GPU failure and other platforms remain
-  unverified. See the [15.6 results and 15.7 handoff](phases/phase-15-custom-groups.md#2026-12-28--156-complete).
+  unverified. See the [15.6 results and 15.7 handoff](archive/phases/phase-15-custom-groups.md#2026-12-28--156-complete).
 - Phase 15 remains active on `feature/custom-groups`. Integration and handoff is next.
   No merge, release or deployment.
+
+### 2026-12-28 — Session 70 — Phase 15.7 integration and handoff
+
+- Finished Phase 15 on `feature/custom-groups`. Fixed folded and menu release collisions,
+  fractional-DPI anchoring, minimum-height placement loops, hover after frame reload and
+  ambiguous menu labels (D146–D149). Added ten regression tests. `npm run check` passed
+  both type checks and 392/392 tests (382 at 15.6). `npm run build` passed.
+- Ran all five Custom fixtures with actual Electron windows and menu callbacks on Windows
+  at 125% and forced 100% and 150%. Compared complete persisted settings across two restarts
+  per scale using a disposable 2.3.0 fixture and fake accounts. Verified recovery after a real
+  mock renderer crash and scheduled polling while hidden and collapsed. Windows move events,
+  desktop and monitor changes, shortcut actions and GPU loss were simulated. See the
+  [final results, reruns and manual checklist](archive/phases/phase-15-custom-groups.md#2026-12-28--157-complete).
+- Reviewed 120 app captures per full run, 26 targeted captures, the six accents in both
+  themes, 11 README renders, 33 website assets, the social preview and nine site captures.
+  Fixed the initial Persian FAQ validation error and rebuilt successfully. No capture failures.
+  Updated help, README, the bilingual website and architecture notes. Archived the plan (D88).
+- Native input, installer upgrade, Task View, mixed monitors, real GPU loss and other OS checks
+  remain open. No D: drive for the local Electron book. The owner still needs to upload the
+  regenerated social preview (D58). Version stays at 2.3.0. No merge or publication.

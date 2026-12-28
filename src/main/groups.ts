@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { GroupFrameState } from '../shared/types';
 import { collapsedPlan, GROUP_METRICS, groupPlan, type GroupPlan } from './group-core';
 import { containsCard, destination, dropPatch, validBounds } from './group-drop';
-import { frameBounds, framePlan, framePosition, groupDesktops, resetOnRemoval } from './group-lifecycle';
+import { frameBounds, framePlan, framePosition, groupDesktops, resetOnRemoval, unfoldedSlots } from './group-lifecycle';
 import { groupForAccount, type ResolvedGroup } from './group-membership';
 import { presentation } from './group-presentation';
 import { HoverWatch } from './hover';
@@ -17,7 +17,7 @@ import type { SettingsStore } from './settings';
 import type { VirtualDesktops } from './virtual-desktops';
 import type { DesktopSet } from './virtual-desktops-core';
 import { APP_ICON_PATH, applyAlwaysOnTop, applyLocked, isReachable, topFrame } from './window';
-import { freeSpot, type Placement } from './window-core';
+import { freeSpot, releaseBounds, type Placement } from './window-core';
 
 export interface GroupsHost {
   readonly settings: SettingsStore;
@@ -168,12 +168,22 @@ export class Groups {
     const { settings } = this.host;
     const { packed, free } = framePlan(settings.get(), this.host.overlays());
     for (const overlay of this.host.overlays()) overlay.revalidateDrag();
-    for (const overlay of free) overlay.applyPresentation(false);
     for (const frame of this.frames.values()) {
       if (packed.has(frame.group.id) && !frame.win.isDestroyed()) continue;
+      const { group } = frame;
+      if (group.mode === 'custom' && group.collapsed && this.current(frame)) {
+        const released = this.members(frame).filter((o) => free.includes(o));
+        if (released.length) {
+          const header = frame.win.getBounds();
+          const slots = unfoldedSlots(group, released.map((o) => o.size), settings.get().scale,
+            header, screen.getDisplayMatching(header).workArea, isReachable, frame.anchor?.bounds);
+          slots.forEach(({ x, y }, i) => released[i]!.moveTo(x, y));
+        }
+      }
       const reset = !packed.has(frame.group.id) && resetOnRemoval(settings.get(), frame.group);
       this.destroy(frame, reset);
     }
+    for (const overlay of free) overlay.applyPresentation(false);
     for (const [id, { group, members }] of packed) {
       const existing = this.frames.get(id);
       const { source, set, changes } = groupDesktops(members, existing?.group);
@@ -201,6 +211,19 @@ export class Groups {
   fitted(overlay: Overlay): void {
     const frame = this.frameFor(overlay);
     if (frame) this.layout(frame);
+  }
+
+  /** After a menu detach the remaining members may have filled the old slot.
+   * Never adjust an explicit drag-to-desktop position this way. */
+  clearReleasedSlot(account: string, source: string): void {
+    const frame = this.frames.get(source);
+    const card = this.host.overlays().find((o) => o.account === account);
+    if (!frame || !card || card.grouped || !card.isVisible()) return;
+    const current = card.win.getBounds();
+    const area = screen.getDisplayMatching(current).workArea;
+    const others = this.units().filter((u) => u !== card && u.win.isVisible()).map((u) => u.win.getBounds());
+    const next = releaseBounds(area, current, others);
+    if (next !== current) card.moveTo(next.x, next.y);
   }
 
   /** Compare identities and assignments, never labels, content sizes or moving origins.
@@ -431,6 +454,7 @@ export class Groups {
       if (!this.current(frame)) return;
       frame.loaded = true;
       frame.sent = null;
+      frame.hover.replay();
       this.sync(); // shown now, with its state
     });
     const reloadBudget = new AttemptBudget(3, 10 * 60_000);
@@ -473,7 +497,7 @@ export class Groups {
       event.preventDefault();
       this.showMenu(frame);
     });
-    // Alt+F4 on the frame: a group goes away only by ungrouping (or when one window is left of it).
+    // Alt+F4 must not close a frame. Auto needs two open members, Custom only one.
     win.on('close', (event) => {
       if (!host.isQuitting()) event.preventDefault();
     });
@@ -558,7 +582,7 @@ export class Groups {
       if (next !== current) {
         frame.win.setBounds(next);
         origin = frame.win.getBounds();
-        frame.placement = { wanted: next, actual: origin };
+        frame.placement = { wanted: next, actual: origin, headerOnly: !plan.slots.length };
       }
       members.forEach((member, i) => {
         const slot = plan.slots[i];

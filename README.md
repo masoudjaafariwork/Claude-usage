@@ -49,7 +49,7 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   mix Claude and ChatGPT in named groups, or move every card freely. Drag a frame to move its
   cards together and drag a card within the frame to reorder it.
 
-  <img src="docs/images/overlay-group.png" alt="A group: two Claude accounts as compact pills, stacked in one frame with the header “Claude · 2 accounts”" width="400">
+  <img src="docs/images/overlay-group.png" alt="A group: two Claude accounts as compact pills, stacked in one frame with the header “Claude · 2 accounts”" width="402">
 - **ChatGPT limits too**: *Sign in to ChatGPT* (on a new window, or menu → *ChatGPT account* → *Add
   account (sign in)…*) shows
   the 5-hour and weekly limits of your ChatGPT plan (shared by Codex, ChatGPT Work, ChatGPT for
@@ -62,7 +62,7 @@ Windows · macOS · Linux — Electron + TypeScript. **Website:**
   many accounts the card stays within the screen and scrolls: move the mouse onto it and it stays
   open.
 
-  <img src="docs/images/tray-card.png" alt="The tray card: a Claude account with its session and weekly limits and a ChatGPT account with its 5-hour and weekly limits, each with a bar, the percentage, the time left and the clock time of the reset" width="391">
+  <img src="docs/images/tray-card.png" alt="The tray card: a Claude account with its session and weekly limits and a ChatGPT account with its 5-hour and weekly limits, each with a bar, the percentage, the time left and the clock time of the reset" width="386">
 - **Notifications** when a limit reaches 75 %, 90 % and 100 % — once per limit and usage window —
   and, optionally, when it resets (menu → *Notifications*). Clicking one brings up the overlay.
 - **Pace forecast**: "At this pace: limit in ~1h 15m" under the session (and a weekly limit) when
@@ -425,14 +425,19 @@ immediately. The app remembers the mode and keeps the Auto and Custom arrangemen
 #### Change the arrangement
 
 - **Move to Group** appends the card to its destination. The current group is checked.
-  **Remove from Group** leaves that card open at its current position. Closing a card keeps its
-  slot for reopening. Forgetting the account removes its assignment.
+  **Remove from Group** leaves the card open. If the remaining frame covers its slot,
+  the app looks for a free spot on that display. Drag to open space to pick the exact spot.
+  Closing a card keeps its assignment and order for reopening. Forgetting the account
+  removes its assignment.
 - Use **Custom Groups** in the tray to create an empty group or manage any group, even when
   all its cards are closed. Its frame appears when the first member opens.
 - In that list or on a frame’s ⋯ or right-click menu, choose **Rename Group…**, **Stacked, one
   under another**, **Side by side**, **Grid** or **Ungroup**. Enter saves a name and Escape cancels.
-  **Ungroup** deletes the group and its assignments, including closed ones. Open cards stay in
-  place and keep their account data.
+  **Ungroup** deletes the group and its assignments, including closed ones. Open cards keep
+  their account data. A collapsed group uses its expanded layout at the header. If a card
+  finishes resizing later and covers a neighbour, the app looks for a free spot.
+- Names can repeat. Menus number matching labels, including long names that look the same
+  when shortened. Renaming a group keeps its members, position and preferences.
 
 <img src="docs/images/group-editor.png" alt="Rename Group with Work selected for editing" width="344">
 
@@ -547,7 +552,9 @@ installed app.
 | `npm start` | Build and run with real data |
 | `npm run start:mock` | Run with fake data |
 | `node scripts/start.mjs --mock=critical` | Other scenarios: `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`, `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`, `several-accounts` (two windows), `first-run`, `renewing`, `sign-in-again`, `leftover-sign-in`, `chatgpt`, `claude-and-chatgpt` (two windows), `chatgpt-sign-in`, `chatgpt-no-codex`, `chatgpt-logs`; add `--theme=light` or `--scale=1.5` to try those |
+| `node scripts/start.mjs --mock=custom-groups` | After a build, try two mixed layouts and a free card. Custom mocks reset on each launch. |
 | `node scripts/start.mjs --mock=custom-drag` | After a build, try dragging a free card into Work, moving it to Personal and dropping it on the desktop. |
+| `node scripts/start.mjs --mock=custom-controls` | Recover locked Work, collapsed Personal and hidden Archive from the tray. Try `custom-folded` for header-only windows. |
 | `node scripts/start.mjs --mock=custom-grid` | Five mock accounts in two columns. Try `custom-grid-3`, `custom-grid-four` (another frame and a free card) or `custom-grid-single` after a build. |
 | `npm run screenshot` | Render every mock scenario (plus light-theme and size variants) to `screenshots/` |
 | `npm run screenshot:readme` | Re-render the screenshots at the top of this README (`docs/images/`) |
@@ -679,6 +686,11 @@ Project guide for AI-assisted development: [CLAUDE.md](CLAUDE.md). Status and de
   needs the button to tie it to one. Menu → *Show on desktops…* → *All desktops* removes it.
 - **"Show on desktop: Not available on this computer"** (Windows): the virtual-desktop calls failed
   (the log says why, e.g. on Windows Server without Task View); the overlay stays on every desktop.
+- **A group is missing or only its header is visible.** Select *Grouping → Custom* and open
+  *Custom Groups* in the tray. Check the open count. Reopen an assigned account if it is zero.
+  Choose *Show Group* and then *Expand Group* if offered. Check *Show on desktops…* on Windows
+  and use *Reset position* after disconnecting a monitor. The global shortcut preserves local
+  hide and collapse settings.
 - **The overlay ignores clicks**: it is locked (a lock icon replaces its buttons). Unlock it from
   the tray menu (*Lock (click-through)*) or press `Ctrl+Alt+Shift+U`. For an individually locked
   group use *Custom Groups → the group name → Unlock Group* too.

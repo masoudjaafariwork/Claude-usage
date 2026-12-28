@@ -69,6 +69,24 @@ test('2.3.0 settings retain both provider choices and their order and position a
   assert.equal(readFileSync(file, 'utf8'), saved);
 });
 
+test('a missing or truncated file recovers and a partial group survives a disk round trip', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'claude-usage-partial-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'settings.json');
+  const defaults = new SettingsStore(null).get();
+  assert.deepEqual(new SettingsStore(file).get(), defaults);
+  writeFileSync(file, '{"groupMode":"custom","customGroups":[');
+  assert.deepEqual(new SettingsStore(file).get(), defaults);
+  writeFileSync(file, JSON.stringify({
+    ...legacy, groupMode: 'custom', customGroups: [{ id: 'g1', name: 'Work', order: [x, a] }],
+  }));
+  const store = new SettingsStore(file);
+  assert.deepEqual(store.get().groups, legacy.groups);
+  assert.deepEqual(store.get().customGroups, [{ ...work, layout: 'vertical', position: null }]);
+  store.flush();
+  assert.deepEqual(new SettingsStore(file).get(), store.get());
+});
+
 test('fresh, missing and malformed group settings default to Auto with no custom groups', () => {
   for (const raw of [DEFAULT_SETTINGS, undefined, null, {}, { groupMode: 'Custom', customGroups: {} },
     { groupMode: 1, customGroups: [null, [], false, 'bad', {}, { name: 'No ID' }, { id: 'missing-name' }] }]) {

@@ -466,6 +466,9 @@ function start(): void {
       }
     }
     broadcast();
+    if (action.kind === 'move' && action.destination === null && action.card.source) {
+      groups.clearReleasedSlot(action.card.account, action.card.source);
+    }
   }
 
   const groups = new Groups({
@@ -2043,6 +2046,7 @@ async function showAbout(): Promise<void> {
     message: `Claude Usage ${app.getVersion()}`,
     detail: [
       'Always-on-top overlay for your Claude and ChatGPT plan usage limits.',
+      'Choose Grouping → Custom to mix accounts. Use Custom Groups in the tray to show, expand or unlock a group.',
       `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
       '',
       'License: MIT. Not affiliated with Anthropic or OpenAI.',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { freeBounds, freeSpot, placedBounds, popupBounds, resizedBounds, type Rect } from './window-core';
+import { freeBounds, freeSpot, placedBounds, popupBounds, releaseBounds, resizedBounds, type Rect } from './window-core';
 
 test('a repeated 125% readback at Size 90% is stable and cannot mask a move or an external resize', () => {
   const wanted = { x: 23, y: 41, width: 281, height: 233 };
@@ -98,6 +98,28 @@ test('freeSpot: the top-right corner, else side by side to the left of the other
   // The top row is full: back to the corner.
   const row = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 1592 - i * 320, y: 16, width: 312, height: 400 }));
   assert.deepEqual(freeSpot(area, size, row), { x: 1592, y: 16 });
+});
+
+test('menu removal only relocates a released card when its slot is covered and another spot is free', () => {
+  const released = { x: 24, y: 44, width: 312, height: 259 };
+  assert.equal(releaseBounds(area, released, []), released);
+  assert.equal(releaseBounds(area, released, [area]), released);
+  assert.deepEqual(releaseBounds(area, released, [released]), { ...released, x: 1592, y: 16 });
+});
+
+test('a late expanded size after ungrouping clears the next former pill', () => {
+  const pill = { x: 24, y: 44, width: 288, height: 67 };
+  const peer = { ...pill, y: 119 };
+  assert.equal(releaseBounds(area, pill, [peer]), pill);
+  const expanded = { ...pill, width: 312, height: 259 };
+  assert.deepEqual(releaseBounds(area, expanded, [peer]), { ...expanded, x: 1592, y: 16 });
+});
+
+test('a removed card can fit below the shorter of two frames blocking the top row', () => {
+  const display = { x: 0, y: 0, width: 1536, height: 816 };
+  const card = { x: 24, y: 44, width: 312, height: 259 };
+  const frames = [{ x: 16, y: 16, width: 624, height: 335 }, { x: 710, y: 16, width: 601, height: 104 }];
+  assert.deepEqual(releaseBounds(display, card, frames), { ...card, x: 1208, y: 128 });
 });
 
 test('recovering a released card checks each new spot even when given its previous bounds', () => {

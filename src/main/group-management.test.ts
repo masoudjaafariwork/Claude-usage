@@ -53,6 +53,14 @@ test('labels include empty and closed groups, distinguishing duplicate and trunc
   assert.equal(new Set(labels.map((e) => e.label)).size, 4);
 });
 
+test('a name containing a menu ordinal cannot collide with disambiguated groups', () => {
+  const names = ['Work', 'Work', '#1 · Work', '#3 · #1 · Work'];
+  const groups = names.map((name, i) => ({ ...work, id: String(i), name, order: [] }));
+  const labels = groupLabels(groups, new Set());
+  assert.equal(new Set(labels.map((e) => e.label)).size, names.length);
+  assert.deepEqual(labels.map((e) => e.group.name), names);
+});
+
 test('tray creation allows a duplicate name and no members or active frame', () => {
   const state = fixture();
   const result = new GroupEdit({ kind: 'create', card: null }).submit(state, ' Work ', id);

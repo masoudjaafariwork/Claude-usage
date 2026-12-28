@@ -82,7 +82,7 @@ export function renameCustomGroup(groups: CustomGroup[], id: string, label: stri
   return groups.map((g) => g.id === id ? { ...g, name } : g);
 }
 
-/** Ungrouping frees the accounts in place. Window and account settings are independent. */
+/** Remove assignments without changing the accounts or closing any windows. */
 export function removeCustomGroup(groups: CustomGroup[], id: string): CustomGroup[] {
   return groups.filter((g) => g.id !== id);
 }

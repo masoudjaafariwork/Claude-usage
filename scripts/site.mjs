@@ -90,7 +90,8 @@ const SITE_IMAGES = [
   { file: 'pill-locked.png', scenario: 'locked', view: 'compact', theme: 'dark' },
   { file: 'card-chatgpt.png', scenario: 'chatgpt', view: 'expanded', theme: 'dark' },
   { file: 'pill-claude-chatgpt.png', scenario: 'claude-and-chatgpt', view: 'compact', theme: 'dark' },
-  // Groups (Phase 14): one picture per group, the frame with its windows on it.
+  // Auto and Custom groups, including the sandboxed name editor.
+  { file: 'group-editor.png', scenario: 'custom-groups', view: 'expanded', theme: 'light', shot: 'rename' },
   { file: 'group-controls.png', scenario: 'custom-controls', view: 'mixed', theme: 'dark', shot: 'work' },
   { file: 'group-collapsed.png', scenario: 'custom-controls', view: 'mixed', theme: 'light', shot: 'personal' },
   { file: 'group-work.png', scenario: 'custom-groups', view: 'expanded', theme: 'dark', shot: 'work' },

@@ -1,5 +1,5 @@
 // Frame decisions shared by the Electron lifecycle and tests. Only live windows occupy slots.
-import { movedKey } from './group-core';
+import { collapsedPlan, groupPlan, movedKey } from './group-core';
 import { customGroupForAccount, moveAccount, resolveGroups, type ResolvedGroup } from './group-membership';
 import type { Settings } from './settings';
 import type { DesktopSet } from './virtual-desktops-core';
@@ -72,9 +72,20 @@ export function resetOnRemoval(settings: Readonly<Settings>, group: ResolvedGrou
 
 type Size = Pick<Rect, 'width' | 'height'>;
 
+/** A folded frame has no live slots. Release its cards where expanding the current
+ * header would put them, even if they were resized or joined while it was folded. */
+export function unfoldedSlots(
+  group: Extract<ResolvedGroup, { mode: 'custom' }>, sizes: readonly Size[], scale: number,
+  header: Rect, area: Rect, reachable: (bounds: Rect) => boolean, anchor?: Rect,
+): Rect[] {
+  const plan = groupPlan(group.layout, sizes, scale, group.columns);
+  const origin = frameBounds(header, collapsedPlan(scale), plan, area, true, reachable, undefined, anchor);
+  return plan.slots.map((slot) => ({ ...slot, x: origin.x + slot.x, y: origin.y + slot.y }));
+}
+
 /**
- * Windows can report an extra DIP on either axis. When the other axis changes, anchoring
- * against that rounded width or height would move the frame by another DIP every time (D121).
+ * A native move can add up to two DIPs on either axis. Correct the size at the
+ * new origin without letting that enclosing rectangle shift a trailing edge (D121).
  * Keep the native origin so a drag always wins.
  */
 export function frameBounds(
@@ -88,8 +99,8 @@ export function frameBounds(
   // A temporary clamp (for example a large grid) must not choose a new edge on shrink.
   const logical = anchor ?? {
     x: current.x, y: current.y,
-    width: Math.abs(applied.width - previous.width) <= 1 ? previous.width : applied.width,
-    height: Math.abs(applied.height - previous.height) <= 1 ? previous.height : applied.height,
+    width: Math.abs(applied.width - previous.width) <= 2 ? previous.width : applied.width,
+    height: Math.abs(applied.height - previous.height) <= 2 ? previous.height : applied.height,
   };
   const next = settled ? resizedBounds(logical, area, width, height, true) : { x: current.x, y: current.y, width, height };
   // An oversized frame can have a trailing edge far beyond this display. Anchoring

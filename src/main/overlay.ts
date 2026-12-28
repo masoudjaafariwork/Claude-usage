@@ -30,7 +30,7 @@ import type { UsageSource } from './usage-source';
 import type { VirtualDesktops } from './virtual-desktops';
 import { desktopLogName, type DesktopSet } from './virtual-desktops-core';
 import { applyAlwaysOnTop, applyLocked, createOverlayWindow, fittedSize, isReachable } from './window';
-import { freeBounds, freeSpot, placedBounds, type Placement } from './window-core';
+import { freeBounds, freeSpot, placedBounds, releaseBounds, type Placement } from './window-core';
 
 /** What a window needs from the rest of the app (main.ts). */
 export interface OverlayHost {
@@ -176,7 +176,8 @@ export class Overlay {
   private hovered = false;
   private ownHover = false;
   /** Last content size reported by the renderer, in CSS pixels (the window needs it × zoom factor). */
-  private contentSize: { width: number; height: number } | null = null;
+  private contentSize: { width: number; height: number; compact: boolean } | null = null;
+  private pendingReleaseFit = false;
   private placement?: Placement;
   private motion!: CardMotion;
   private firstShowTimer: NodeJS.Timeout | null = null;
@@ -673,6 +674,13 @@ export class Overlay {
     const released = this.grouped && !grouped;
     this.grouped = grouped;
     const { locked, cards } = this.look;
+    if (grouped) this.pendingReleaseFit = false;
+    if (released) {
+      // The hidden page may still be measuring Expand All, or a locked pill
+      // may be about to regain the wider button bar.
+      this.pendingReleaseFit = this.contentSize?.compact !== this.view.compact ||
+        (this.view.compact && this.nativeLock !== locked);
+    }
     if (this.nativeLock !== locked) {
       this.nativeLock = locked;
       if (locked) this.cancelDrag();
@@ -818,14 +826,15 @@ export class Overlay {
 
   /** The renderer reported its content size (CSS pixels). */
   resized(width: number, height: number): void {
-    this.contentSize = { width, height };
+    this.contentSize = { width, height, compact: this.view.compact };
     // Before the first show, a restored position keeps its top-left corner.
-    this.fit(this.fitted || !this.restoredPosition);
+    this.fit(this.fitted || !this.restoredPosition, this.pendingReleaseFit);
+    this.pendingReleaseFit = false;
     if (!this.fitted) this.firstFit();
   }
 
   /** Fits the window to the content at the current size setting (CSS pixels × zoom factor = DIPs). */
-  private fit(keepNearestEdge: boolean): void {
+  private fit(keepNearestEdge: boolean, released = false): void {
     if (!this.contentSize || this.isDragging) return;
     if (this.grouped) return this.host.fitted(this);
     const now = this.win.getBounds();
@@ -833,7 +842,8 @@ export class Overlay {
     const { width, height } = this.size;
     if (current.width === width && current.height === height) return;
     const area = screen.getDisplayMatching(now).workArea;
-    const { x, y } = freeBounds(current, area, { width, height }, keepNearestEdge);
+    const next = freeBounds(current, area, { width, height }, keepNearestEdge);
+    const { x, y } = released ? releaseBounds(area, next, this.host.otherBounds(this)) : next;
     this.moveTo(x, y);
   }
 
@@ -894,7 +904,10 @@ export class Overlay {
       },
     });
     this.motion = motion;
-    win.on('will-move', () => motion.willMove());
+    win.on('will-move', () => {
+      this.pendingReleaseFit = false;
+      motion.willMove();
+    });
     win.on('moved', () => motion.moved());
     win.on('move', () => {
       if (process.platform !== 'linux' || host.desktops.support === 'wayland' || win.isDestroyed()) return motion.move();

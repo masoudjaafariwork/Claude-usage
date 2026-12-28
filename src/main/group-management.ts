@@ -39,10 +39,11 @@ export function groupLabels(groups: readonly CustomGroup[], open: ReadonlySet<st
   });
   return groups.map((group, i) => {
     const name = names[i]!;
-    const duplicate = names.indexOf(name) !== names.lastIndexOf(name);
+    // A literal "#1 · Work" must not masquerade as the first of two Work groups.
+    const numbered = names.indexOf(name) !== names.lastIndexOf(name) || /^#\d+ · /.test(name);
     const count = group.order.filter((key) => open.has(key)).length;
     const info = group.order.length ? `${count} open of ${group.order.length}` : 'Empty';
-    return { group, label: `${duplicate ? `#${i + 1} · ` : ''}${name} — ${info}` };
+    return { group, label: `${numbered ? `#${i + 1} · ` : ''}${name} — ${info}` };
   });
 }
 

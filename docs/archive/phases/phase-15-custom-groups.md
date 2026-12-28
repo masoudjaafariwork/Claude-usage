@@ -2,8 +2,8 @@
 
 | | |
 | --- | --- |
-| **Status** | In Progress (2026-12-28). Tasks 15.1–15.6 complete. Next session — 15.7 |
-| **Depends on** | [Phase 14](../archive/phases/phase-14-groups.md), including desktop support from Phases 10–11 |
+| **Status** | ✅ Done (2026-12-28). Tasks 15.1–15.7 complete on `feature/custom-groups`. Unreleased. Platform checks remain open below. |
+| **Depends on** | [Phase 14](phase-14-groups.md), including desktop support from Phases 10–11 |
 | **Size** | Seven sequential tasks, one per session, on `feature/custom-groups` |
 
 ## Goal
@@ -27,7 +27,7 @@ and where a drop can go. Phase 13 is independent.
 - [x] **15.4** Add configurable grids and grid reordering.
 - [x] **15.5** Drag cards across groups and between a group and the desktop.
 - [x] **15.6** Add group appearance, compact/expanded actions, collapse, hide and lock.
-- [ ] **15.7** Verify the complete workflow, fix regressions and finish documentation.
+- [x] **15.7** Verify the complete workflow, fix regressions and finish documentation.
 
 ## Proposed behaviour
 
@@ -152,18 +152,28 @@ and release or deployment.
 
 ## Acceptance criteria and manual test checklist
 
-- [ ] Upgrade from 2.3.0 with Claude horizontal and ChatGPT off. Both choices survive a restart.
-- [ ] Build Work and Personal from the example. Move Work and change its monitor or desktops.
-      Personal and the free card remain where they were.
-- [ ] Set Work to Grid, add a third card and reorder it. Resize a card. Check for overlap or
-      position drift at 100%, 125% and 150% display scaling where available.
-- [ ] Transfer a card via menu and by drag, detach it, then close and reopen an assigned account.
-      No card appears twice or loses its account-specific state.
-- [ ] Hide one group, collapse another, lock and recover through the tray. Toggle global visibility.
-      Rebuild or restart and check preferences, placement and desktop membership.
-- [ ] Switch Custom → Free → Auto → Custom. Recover the custom arrangement. Ungroup Work and
-      confirm all its open cards remain visible and independently movable.
-- [ ] Automated checks pass. Record which native interactions and operating systems were verified.
+Checked items describe the verification performed in 15.7. The manual hardware checks below
+remain open. See [the final result](#2026-12-28--157-complete) for reproduction steps.
+
+- [x] Migrate a 2.3.0 settings fixture with Claude horizontal and ChatGPT off. Both choices
+      survive actual Electron process restarts with a disposable profile.
+- [x] Build Work and Personal from the example. Move Work and change its simulated desktop set.
+      Personal and the free card retain their positions.
+- [x] Use Grid with three members, mixed sizes, partial rows and excess columns. Check slot
+      bounds and repeated refits on Windows at native 125% and forced 100% and 150%.
+- [x] Transfer via menu and simulated move events, reorder, detach, close and reopen. Check
+      membership, account state, desktop inheritance and window counts.
+- [x] Hide, collapse, lock and recover through tray callbacks. Toggle global visibility.
+      Rebuild or restart and check preferences, placement and saved desktop selections.
+- [x] Switch Custom → Free → Auto → Custom. Recover the custom arrangement. Ungroup Work
+      and check released windows for visibility, independent state and positioning.
+- [x] Run automated checks and inspect the app, README, social and website captures.
+- [ ] Upgrade an installed 2.3.0 build in a disposable OS account and repeat the restart check.
+- [ ] Use a real pointer to drag frames, reorder, transfer, detach, pause and cancel. Check
+      native menus, shortcuts, click-through and recovery on the target operating systems.
+- [ ] Cross mixed-DPI monitors and disconnect a display. Move a collapsed header in Task View,
+      remove a selected desktop and restart. Verify recovery from an actual GPU process loss.
+- [ ] Repeat applicable desktop and pointer checks on macOS and Linux, including Wayland menus.
 
 ## Prompt
 
@@ -173,7 +183,7 @@ The branch is shared across sessions. Preserve previous work, including uncommit
 ```text
 Work on feature/custom-groups in the Claude Usage repository. Confirm the branch and inspect
 git status before editing. Read CLAUDE.md, docs/PROGRESS.md, docs/BACKLOG.md and
-docs/phases/phase-15-custom-groups.md, including the last handoff. Implement only the task
+docs/archive/phases/phase-15-custom-groups.md, including the last handoff. Implement only the task
 specified below. Follow its completion criteria and the shared behaviour in the plan.
 Run npm run check and the applicable UI, screenshot and documentation checks from CLAUDE.md.
 For visible changes update README and the English and Persian site with matching pictures.
@@ -194,6 +204,8 @@ Leave main unchanged. Merge or release only on explicit request.
 | 15.7 | Implement 15.7 only. Verify the integrated feature, fix regressions and close the phase. |
 
 ## Result
+
+All seven tasks are complete. [15.7](#2026-12-28--157-complete) supersedes the earlier handoffs.
 
 ### 2026-12-27 — 15.1 complete
 
@@ -893,3 +905,117 @@ npm run screenshot -- screenshots/target custom-controls custom-controls-light c
    failures and retries separately. Commit and verify the feature branch. Only when 15.7 is
    complete should the plan be archived and links updated per D88. Keep main, release and
    deployment separate from the task.
+
+### 2026-12-28 — 15.7 complete
+
+**Outcome.** The branch retains Auto on upgrade and supports independent Free and Custom
+arrangements. A custom frame can contain Claude and ChatGPT together. Management, linear and
+grid layouts, cross-frame drops, desktop inheritance and presentation work with the existing
+per-account services. No known blocking integration defect remains in the exercised paths.
+The application version stays at 2.3.0. Merge, packaging and publication are separate decisions.
+
+#### Issues reproduced and fixed
+
+- **D146.** Removing the first card via the menu let the next card cover it. Collapse Group →
+  Expand All → Ungroup could release two expanded cards at the old pill spacing (75 DIPs).
+  Calculate the expanded slots at the header before tearing down a collapsed frame, including
+  on a switch to Free. For a covered menu removal, or a late measurement after a compact or
+  lock change, look for a clear spot on the same display, including below an occupied row.
+  Leave a clear card or an explicit drag position alone. With no suitable space available,
+  retain the position. Separate frames can still deliberately overlap.
+- **D147.** A right/bottom frame moved two DIPs after a fold cycle at 125%. Anchor from
+  the prior plan when the enclosing native size differs by up to two DIPs. At forced 100%
+  Windows returned 47 DIPs for a requested 40-DIP header. Reuse that unchanged native
+  readback only for a collapsed header. Twelve idle syncs made twelve writes before the fix
+  and zero afterwards. A changed origin, width or readback still invalidates the placement.
+- **D148.** Reloading a hovered frame left its cards highlighted but the header dim. Replay
+  active hover on page load. The existing watcher continues to own the group.
+- **D149.** Two Work groups and a literal “#1 · Work” could share a menu label. Number
+  literal prefixes as well as duplicate and equally shortened labels. Commands still use IDs.
+
+#### Automated and Windows runtime evidence
+
+`npm run check` passed both TypeScript projects and 392 tests, up ten from 382. The additions
+cover missing/truncated/partial files on disk, two release layouts, two native sizing cases,
+three covered-card cases, hover replay and the menu prefix collision. `npm run build` passed.
+
+Windows 11, Node 22.19.0, Electron 44.4.5. A temporary test build instrumented the main
+process with real BrowserWindows, built preloads and pages, native Menu item callbacks,
+editor DOM and IPC. It used mock sources, separate userData directories, disk-backed
+SettingsStore files, disabled notifications and shortcut registration, inactive window
+showing and a simulated desktop adapter with activation disabled. No installed settings,
+credentials or real accounts were used. The harness and logs are local test artifacts.
+
+| Scenario | Checks and observations |
+| --- | --- |
+| `custom-groups` | Three successive processes per display scale. Seed a 2.3.0-format file once with Claude horizontal in a non-default order at (50,42), ChatGPT off, light theme, opacity 80% and 300 s refresh. Bypass mock reseeding. Compare the complete state after restarting. Create Work and Personal from the menu, move Work independently, change to a three-column grid, assign and close a member. Quit immediately after moving Work to (53,47). Restart again and compare the entire saved state, including IDs, member order, open windows, compact choices, layout, columns, desktop sets, accent, opacity, lock, hidden and collapsed flags. Reopen the closed member and verify order and desktop inheritance. All three scales passed. This exercises the settings format and actual restarts. Installer migration remains manual. |
+| Management | Tray and frame callbacks, empty and duplicate groups, blank and over-limit input, trimming, a long Persian name, cancellation, stale commands after deletion, replacement and mode changes, removal and reassignment. Managed an empty group with only one window left. Forgetting mock Claude and Codex folders removed their assignments. |
+| `custom-grid` | Native 125% (1536×816 DIP work area), forced 100% (1920×1020) and 150% (1280×680). Three cycles through Size 90/115/130/150/100%, mixed cards, partial rows, 40 columns, oversized stack, reset and four bottom-right fold cycles. Checked fitted slots, no intra-frame overlap, stable return to the original position and zero repeated setBounds on 12 settled syncs. Single-member layouts also covered by fixtures and tests. An oversized layout can extend beyond the work area. Its header stayed reachable. |
+| `custom-drag` | Synthetic Windows will-move and moved events around real bounds changes exercised reorders in each layout, joins, transfers, empty cells, detach, duplicate endings, interrupted moves, blocked targets, stale windows, menu fallback and twenty programmatic moves. Used native window order for deliberate overlaps. Gap boundaries and cancelled moves also have unit coverage. |
+| `custom-controls` | Six accents in each theme, opacity inheritance and override, hover with injected pointer positions, Compact All and Expand All, independent locks and global precedence, tray recovery and visibility callbacks. Inspected the Windows click-through flag. Deleted a hidden, collapsed and locked group. Custom → Free → Auto → Custom retained preferences and live services. A separate timed run at native 125% observed exactly one successful scheduled poll each for a hidden and a collapsed account over 63 s at a 60 s interval. Both stayed invisible and rescheduled. |
+| `custom-folded` and recovery | Toggled header-only visibility, checked the long title and count, destroyed and recreated a frame, and switched to Free after resizing folded cards. Reloaded a hovered frame and forced a mock card renderer to crash and recover. Injected the GPU child-loss event and display change/removal events after off-screen placement. Simulated desktop propagation, header adoption and desktop removal. Verified replacement windows, service and timer identity across grouping, expected live counts and disposed timer cleanup. These bounded runs cannot establish long-term leak freedom. |
+
+**Failures and reruns.** Repeated the failing integration sequences above after their fixes.
+At forced 150% the horizontal reorder target initially overlapped another frame. Separated
+the frames for that assertion and exercised overlap separately with an explicit top frame.
+A later 150% grid sample at Size 115% after 250 ms differed from the planned origin by one
+DIP horizontally and two vertically during a refit. Reran the grid and remaining scenarios
+with 750 ms for Size changes to settle. All passed without widening the slot tolerance.
+No physical pointer or keyboard input, owner desktop activation, physical monitor change
+or actual GPU failure was part of these runs.
+
+#### Images, help and documentation
+
+- Two complete `npm run screenshot` passes produced 120 PNGs each. An additional targeted
+  run produced 26 Custom and ChatGPT images including tray cards. Reviewed ordinary cards,
+  compact pills, Auto frames, mixed layouts, drag stages, editors, collapsed Persian headers,
+  both themes and separate captures of all six accents. No capture failed or required a retry.
+- `npm run screenshot:readme` produced 11 images. `npm run site:images` produced 29 renders
+  and four icons. Reviewed those assets and the regenerated 1280×640 social preview from
+  `npm run social-preview`. The owner still needs to upload it in GitHub Settings → General
+  → Social preview (D58).
+- The first `npm run site:build` failed Persian validation for the Auto and Custom UI names
+  in the FAQ. Marked the labels consistently and rebuilt successfully with v2.3.0 metadata.
+  `npm run site:shot` passed on its first run. Reviewed all nine full pages, English and
+  Persian at 1280 and 390 px in both themes plus English at 1024 px in dark mode. No new
+  clipping or broken layout was visible. The mobile image carousel scrolls horizontally.
+- Updated README, troubleshooting, About, both site languages, the illustrated editor,
+  architecture notes, decisions and project indexes. Archived this plan per D88.
+  The local Electron book at `D:\Clade usage\electron-book.html` was inaccessible because
+  this machine had no D: drive. Its chapter and changelog update remain outstanding.
+
+#### Manual acceptance still to run
+
+1. Use a disposable test session. Build with `npm run build`, then launch
+   `node scripts/start.mjs --mock=custom-groups`. Quit between scenarios. Normal mocks
+   reset each time. Use an isolated persistent test profile for the upgrade step below.
+2. Select Grouping → Custom. Ungroup the fixtures and recreate Work from a Claude card.
+   Move ChatGPT into Work. Create Personal in the tray and assign two Claude cards. Leave one
+   free. Drag Work by its header. Confirm the other windows stay put. Try duplicate names,
+   Persian text, a blank name, Enter and Escape. Close and reopen an assigned account.
+   Forget only a mock account. Close all but one window and manage an empty group in the tray.
+3. Launch `custom-grid`. Mix compact and expanded cards. Test one, two, three and forty
+   columns. Reorder into an incomplete row. At each display scale try all five Size options.
+   Move the frame to a trailing edge and repeat collapse and expand. Check that the header
+   remains reachable and that settled cards neither overlap nor drift. Try Reset position.
+4. Launch `custom-drag`. Drag a free card by its body, aiming its centre at Work, then at
+   Personal and finally at clear desktop space. Reorder in all three layouts. Test gaps,
+   overlapping frames, pauses and cancellation. Verify a locked or collapsed target rejects
+   drops, a hidden target cannot receive them and Move to Group still works.
+5. Launch `custom-controls`. Use the tray to unlock Work, expand Personal and show Archive.
+   Check synchronized hover, both themes, all accents, inherited and explicit opacity.
+   Compare Compact All with Collapse Group. Try the visibility and lock shortcuts and click
+   through a locked window. Verify each local preference survives. Collapse, Expand All and
+   immediately Ungroup. Check for covered cards. Repeat with `custom-folded` and switch
+   Custom → Free → Auto → Custom.
+6. In a separate Windows test session, move a frame between different-DPI displays and unplug
+   one. Assign two virtual desktops, move a collapsed header in Task View, expand it, remove
+   a selected desktop and reopen. Check its members follow while unrelated frames stay put.
+   Verify tray and shortcut recovery. Test real GPU recovery in a disposable environment.
+7. For the installer check, use a throwaway OS profile with test accounts on 2.3.0. Save Claude
+   side by side and turn ChatGPT grouping off. Upgrade to a test build, restart, verify Auto,
+   create custom groups, change their settings and quit immediately after moving a frame.
+   Restart again and compare the positions, ordering, desktops and presentation. Check the
+   original provider arrangements in Auto. Never use normal reseeded mocks for this step.
+8. Repeat input and recovery tests on macOS and X11, including a pause over 400 ms. Verify
+   menu-based transfers on Wayland where the compositor can restrict placement and dragging.
