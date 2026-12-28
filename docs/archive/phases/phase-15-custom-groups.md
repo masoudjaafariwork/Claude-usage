@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | ✅ Done (2026-12-28). Tasks 15.1–15.7 complete on `feature/custom-groups`. Unreleased. Platform checks remain open below. |
+| **Status** | ✅ Done (2026-12-28) — released as 2.4.0 (D150). Platform checks remain open below. |
 | **Depends on** | [Phase 14](phase-14-groups.md), including desktop support from Phases 10–11 |
 | **Size** | Seven sequential tasks, one per session, on `feature/custom-groups` |
 

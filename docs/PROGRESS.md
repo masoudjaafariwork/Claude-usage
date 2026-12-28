@@ -20,7 +20,7 @@ Living record of where the project stands. Update it at the end of every session
 | [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); fix D113 (sign-in with a one-time code) in 2.1.2, D115 (free port 1455) in 2.2.0, D117 (a sign-in Codex couldn't check is kept) in 2.2.1; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 | [13 — Claude usage through Claude Code's own `/usage`](phases/phase-13-usage-through-claude-code.md) | Planned |
 | [14 — Groups: every window of one company in one frame](archive/phases/phase-14-groups.md) | ✅ Done (2026-12-22) — released as 2.3.0; real dragging (the frame, a window inside it), a restart with a group, virtual desktops with a group, macOS / Linux: owner's manual tests |
-| [15 — Custom account groups](archive/phases/phase-15-custom-groups.md) | ✅ Done (2026-12-28) on `feature/custom-groups` — unreleased, physical input and platform checks pending |
+| [15 — Custom account groups](archive/phases/phase-15-custom-groups.md) | ✅ Done (2026-12-28) — released as 2.4.0, hardware and platform checks pending |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
@@ -371,6 +371,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D147 | **Separate native fit from edge anchoring.** A Windows move can enclose a frame by two DIPs. Correct the size using the previous plan for anchoring. Accept a taller native minimum only for an unchanged collapsed header readback with matching origin and fitted width (D121, D141). |
 | D148 | **Replay frame hover after reload.** A stationary pointer emits no transition. Send the active state to the newly loaded page without starting another watcher. |
 | D149 | **Reserve the menu numbering prefix.** Number literal names beginning with the generated prefix as well as duplicate or equally truncated labels. IDs continue to identify commands. |
+| D150 | **Version 2.4.0** for custom account groups (Phase 15, D125–D149). A backward-compatible feature warrants a minor release. On upgrade, Auto keeps the 2.3.0 provider choices, layouts, order and positions. Switching to Free or Custom preserves the Auto configuration. Downgrading to 2.3.0 loses the new mode and custom definitions when the older app saves settings. |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -1541,3 +1542,18 @@ entries go below and keep numbering on.
 - Native input, installer upgrade, Task View, mixed monitors, real GPU loss and other OS checks
   remain open. No D: drive for the local Electron book. The owner still needs to upload the
   regenerated social preview (D58). Version stays at 2.3.0. No merge or publication.
+
+### 2026-12-28 — Session 71 — Release 2.4.0
+
+- Fast-forwarded `main` to `feature/custom-groups` at `8cf4d46`. Phase 15 (D125–D149)
+  adds mixed Claude and ChatGPT groups, grids, drag transfers and group controls. Auto
+  retains 2.3.0 preferences. Minor release 2.4.0 (D150).
+- `npm run check` passed both TypeScript projects and 392/392 tests. `npm run build` passed.
+  After `npm version 2.4.0 --no-git-tag-version`, built the Windows installer and portable
+  with `npm run dist:win` because `scripts/build.mjs` changed. Verified the installer size
+  and SHA-512 against `latest.yml`, the packaged version, frame and editor assets and
+  preloads in `app.asar`, and the unpacked Koffi binary. Did not launch the packaged app.
+- Release commit on `main` and annotated tag `v2.4.0` pushed by name. GitHub Actions builds
+  the draft for the owner to publish manually. Check the update feeds and site after publication.
+- Hardware and platform checks remain listed in the [Phase 15 plan](archive/phases/phase-15-custom-groups.md).
+  The local Electron book remains unavailable on this machine.
