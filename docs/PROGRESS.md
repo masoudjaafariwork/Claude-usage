@@ -1553,7 +1553,17 @@ entries go below and keep numbering on.
   with `npm run dist:win` because `scripts/build.mjs` changed. Verified the installer size
   and SHA-512 against `latest.yml`, the packaged version, frame and editor assets and
   preloads in `app.asar`, and the unpacked Koffi binary. Did not launch the packaged app.
-- Release commit on `main` and annotated tag `v2.4.0` pushed by name. GitHub Actions builds
-  the draft for the owner to publish manually. Check the update feeds and site after publication.
+- Pushed the release commit on `main` and annotated tag `v2.4.0` by name.
 - Hardware and platform checks remain listed in the [Phase 15 plan](archive/phases/phase-15-custom-groups.md).
   The local Electron book remains unavailable on this machine.
+- [Release run 52310857662](https://github.com/masoudjaafariwork/Claude-usage/actions/runs/52310857662)
+  succeeded at `350768f`. GitHub cancelled the first macOS job before assigning a runner
+  due to capacity. Retried that job on the original tag. Windows, Linux, macOS and draft
+  creation all passed. Verified nine uploaded assets and the version, filenames, sizes and
+  presence of SHA-512 values in all three update manifests. Updated the draft notes.
+- The owner [published 2.4.0](https://github.com/masoudjaafariwork/Claude-usage/releases/tag/v2.4.0)
+  on 2026-12-28 at 14:40 UTC. `npm run release:check -- post 2.4.0` passed. GitHub lists
+  it as Latest with nine assets and three valid update manifests. After the successful
+  [website rebuild](https://github.com/masoudjaafariwork/Claude-usage/actions/runs/52317564157),
+  both English and Persian pages linked to all six packages. Each download returned HTTP 206
+  for a 16-byte request with the expected total size. The installed app update remains a manual check.
