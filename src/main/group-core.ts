@@ -94,6 +94,11 @@ export function movedKey(keys: readonly string[], from: number, to: number): str
   return next;
 }
 
+/** A folded Custom frame has no occupied slots, regardless of layout or card size. */
+export function collapsedPlan(scale: number): GroupPlan {
+  return { width: Math.round(328 * scale), height: Math.round(40 * scale), slots: [] };
+}
+
 export interface GroupPlan {
   /** The frame's size (DIPs). */
   width: number;

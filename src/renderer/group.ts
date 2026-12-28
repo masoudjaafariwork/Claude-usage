@@ -43,11 +43,14 @@ function render(state: GroupFrameState): void {
   const name = state.mode === 'auto' ? PRODUCTS[state.provider].name : state.name;
   root.classList.toggle('provider-codex', state.mode === 'auto' && state.provider === 'codex');
   root.classList.toggle('custom', state.mode === 'custom');
+  root.classList.toggle('collapsed', state.mode === 'custom' && state.collapsed);
+  root.dataset.accent = state.mode === 'custom' ? state.accent : 'default';
   root.style.setProperty('--opacity', String(state.opacity));
   const head = h('div', 'g-head');
   if (state.mode === 'auto') head.append(productMark(state.provider, 'g-mark'));
   const title = h('span', 'g-title');
   title.textContent = name;
+  title.title = name;
   title.dir = 'auto';
   head.append(title, h('span', 'g-count', state.count === 1 ? '1 account' : `${state.count} accounts`));
   menuEnabled = !state.locked;
@@ -59,6 +62,10 @@ function render(state: GroupFrameState): void {
     menu.setAttribute('aria-haspopup', 'menu');
     menu.addEventListener('click', () => api.showMenu());
     head.append(menu);
+  } else if (state.mode === 'custom') {
+    const lock = h('span', 'g-lock');
+    lock.setAttribute('aria-label', 'Locked');
+    head.append(lock);
   }
   // Fades only from the second frame on, so a see-through frame doesn't start opaque (as the cards).
   if (!root.classList.contains('fades')) requestAnimationFrame(() => root.classList.add('fades'));

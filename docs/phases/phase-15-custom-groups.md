@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| **Status** | In Progress (2026-12-28). Tasks 15.1–15.5 complete. Next session — 15.6 |
+| **Status** | In Progress (2026-12-28). Tasks 15.1–15.6 complete. Next session — 15.7 |
 | **Depends on** | [Phase 14](../archive/phases/phase-14-groups.md), including desktop support from Phases 10–11 |
 | **Size** | Seven sequential tasks, one per session, on `feature/custom-groups` |
 
@@ -26,7 +26,7 @@ and where a drop can go. Phase 13 is independent.
 - [x] **15.3** Add mode selection, named groups and menu-based account moves.
 - [x] **15.4** Add configurable grids and grid reordering.
 - [x] **15.5** Drag cards across groups and between a group and the desktop.
-- [ ] **15.6** Add group appearance, compact/expanded actions, collapse, hide and lock.
+- [x] **15.6** Add group appearance, compact/expanded actions, collapse, hide and lock.
 - [ ] **15.7** Verify the complete workflow, fix regressions and finish documentation.
 
 ## Proposed behaviour
@@ -762,3 +762,134 @@ transferring the last member and repopulating the empty frame from a card menu.
    shortcuts, menu moves, release, mode switches, rebuild and restart. Verify pointer pauses
    and cancellations on Windows, macOS and X11, actual native stacking, Task View, mixed-DPI
    monitors and the Wayland menu fallback. Keep physical checks separate from synthetic ones.
+
+### 2026-12-28 — 15.6 complete
+
+**Saved preferences and commands (D142)**
+
+- Every Custom definition retains its ID, order including closed accounts, layout, columns and
+  position. Added `accent` (default, teal, blue, violet, rose or amber), `opacity` (null inherits
+  global opacity, otherwise 0.5 through 1 in steps of 0.1), `hidden`, `collapsed` and `locked`.
+  Only literal true sets a flag. Each invalid or missing field defaults independently. Provider
+  definitions and global opacity validation stay compatible with 2.3.0.
+- Use the frame menu or *Custom Groups → name* in the tray. Both menus use the same validated
+  actions. Main checks mode, current target and previous value before patching the latest group.
+  The sandbox receives a typed accent and collapse flag. The name uses text, automatic direction
+  and ellipsis, with room reserved for count, accent and the menu or lock. CSS supplies both themes.
+- *Compact All* and *Expand All* update open members in one windows patch and broadcast. Individual
+  card changes still work. A group never enforces a view on future members. As before, closing a
+  window removes its view record. The saved assignment and group settings survive.
+
+**Visibility and recovery (D143)**
+
+- Keep suppressed members in `framePlan`. An empty group still has a tray entry and no frame.
+  A collapsed frame has a 328 × 40 CSS pixel plan with no slots. It remains draggable when
+  unlocked, with its own menu. Expansion uses the latest fitted dimensions and saved order.
+  Hiding suppresses header and cards without clearing collapse or lock. Neither operation stops
+  the usage service, notification processing or tray updates.
+- `Overlay.requested` is the transient show/hide request. `Overlay.applyPresentation` reconciles
+  native lock, fit on release, visibility and hover. First fit, timeout and rebuild all return
+  through sync. Do not copy native visibility back over the request during GPU recovery. Check
+  visibility before raising. Reapply the desktop selection on show. When only a collapsed frame
+  is visible, `Groups.syncHeaders` reads its desktop for members before hide, teardown and follow.
+  The desktop selection stays on window records.
+- A global toggle includes headers on the current desktop. Global show never clears local hide
+  or collapse. Global lock changes in Custom preserve transient visibility. Auto and Free keep
+  their show-on-lock behaviour. The tray can *Show Group* even after a global hide. This restores
+  only that group on its selected desktops. *Expand Group* and *Unlock Group* clear separate local
+  flags. Global lock still wins. Use the existing desktop picker and reset for misplaced windows.
+  A menu transfer to an existing frame inherits a surviving member’s visibility, avoiding a lone
+  exposed card when the other members are temporarily hidden.
+
+**Hover and interaction (D144–D145)**
+
+- Frame and members resolve the same opacity and effective lock. One Custom frame hover watch
+  covers header, gaps and cards. It distributes changes to the visible members. Joining and
+  rebuilt cards receive the current state. An opacity change holds the new value until leave.
+  Lock disables hover and uses native click-through. Free and Auto retain independent watches.
+- Block hidden, collapsed and locked members as drag sources and frames as targets. Include
+  presentation flags in drag validation and check saved definitions again before applying a drop.
+  In testing a drop on a locked frame alone detached the source as if dropped on open desktop.
+  Now the grouped source snaps back. An eligible overlapping frame can still receive a drop.
+  Hidden and off-desktop windows have no footprint. Explicit menu moves remain available.
+
+**Reproduction**
+
+```sh
+npm run build
+node scripts/start.mjs --mock=custom-controls
+# Quit before starting another mock or screenshot run.
+node scripts/start.mjs --mock=custom-folded
+npm run screenshot -- screenshots/target custom-controls custom-controls-light custom-folded custom-folded-light
+```
+
+1. In *custom-controls*, Work is teal, compact, locked and 90% opaque. Personal is a violet
+   header with two open accounts in Grid. Archive has one open account and is hidden. Check
+   all five via the tray. Try the three recovery actions from their individual tray menus.
+2. Select another accent and 70% opacity on Work. Move the pointer off and back over the
+   header, gap and cards. Check that the entire group changes together. Change global opacity,
+   try inheritance, then lock the group and toggle the global lock twice.
+3. Mix card sizes, collapse, move and expand. Check order, layout and sizes. Repeat with
+   *Compact All* and *Expand All* while collapsed. Hide one group and toggle global visibility.
+   Show only one through the tray. Try moving a card into a suppressed group via menus.
+4. In *custom-folded*, only the two headers appear, including a long Persian name. Toggle
+   from the tray, recover Work and switch modes. Each screenshot pair contains Work then
+   Personal. Archive produces no PNG. The light variants use Size 115%.
+5. For a restart use an isolated settings store. Normal Custom mocks deliberately reset
+   settings every launch. Never reuse the installed app’s data for these checks.
+
+**Verification**
+
+- Windows 11, Node 22.19.0, Electron 44.4.5. Both TypeScript projects and 382/382 tests passed
+  (370 existing, 12 new). Tests cover defaults, validation, stale commands, flag combinations,
+  compact patches, restart, membership, blocked drops, scaled geometry and fixtures.
+- A scratch Electron harness used a separate userData directory, five mock accounts, no
+  registered shortcuts, and a temporary SettingsStore file. On the second launch it skipped
+  the mock settings update. At Windows 125% and Electron overrides 100% and 150%, verified
+  persisted preferences and compact flags, initial suppression, independent tray recovery,
+  global shortcut callbacks, all accent choices, hover and opacity inheritance, repeated
+  collapse cycles, native click-through flags and card stacking, Size change, always-on-top,
+  window rebuilds, service identity and successful mock polls while suppressed. Compared
+  compact sizes after the unlocked buttons had returned, since the lock badge is narrower.
+- Exercised real menu callbacks with simulated frame context menus, cursor positions, drag
+  starts and completions around native window moves, off-desktop checks and desktop adoption.
+  Tested cancellation across a collapse and expand, a blocked drop, a successful transfer,
+  transfers by menu, last-member close and reopen, empty group edits, stale actions, Free and
+  Auto round trips and deletion of a hidden locked group. No physical input or desktop switch.
+- `npm run check`, `npm run build`, `npm run site:build` and `npm run site:shot` passed.
+  The full `npm run screenshot` exited 1 after an Electron `UnknownVizError` for update-ready/tray.
+  Retried that capture successfully in isolation, giving 120 fresh PNGs. Also reran update-ready
+  with the four 15.6 variants. Rendered README and the two new site images with the project
+  scripts in a scratch copy with separate mock userData during the long screenshot run.
+- Reviewed the two new README and website images, the Custom fixtures, long RTL title, both
+  themes and nine English and Persian site captures. The social preview’s standalone card and
+  pill did not change. The local Electron book at `D:\Clade usage\electron-book.html` was
+  unavailable on this machine. No dependencies, collector or sign-in changes.
+
+**Handoff for 15.7 — Integration and handoff**
+
+1. Continue on `feature/custom-groups`. Confirm branch, status and remotes, preserve existing
+   work and read D119–D122 and D125–D145. This file remains active. Run the entire acceptance
+   checklist above in 15.7, including the upgrade from 2.3.0. The task-specific observations
+   above leave the phase-wide checklist open.
+2. Use *custom-groups* for mixed frames and a free card, *custom-grid* for fitted rows,
+   *custom-drag* for the transfer sequence, and the two 15.6 fixtures for suppression and
+   recovery. Also create groups from scratch using menus. Verify duplicate and long labels,
+   invalid edits, empty definitions, closed assignments, forgetting a folder, reassignment
+   and deletion while members are suppressed. Check the tray with only one window left.
+3. Use a disposable userData path and a disk-backed SettingsStore for restart. Seed only once,
+   keeping fake sources on subsequent launches. Disable real shortcuts and notifications.
+   Check saved order, position, layout, columns, desktop sets, all five new preferences,
+   individual open-window sizes and provider choices. Compare equivalent settled states after
+   renderer fits. Check that no group-only preference leaks into Free or Auto.
+4. Verify real dragging, overlap, pauses and cancellation in native move loops. Test mixed-DPI
+   monitors, unplugging and oversized frames. Exercise Task View with just a collapsed header,
+   a multi-desktop set, a removed desktop and restart. Try actual shortcut registration,
+   click-through, tray input, renderer loss and GPU recovery. These remain unverified on hardware.
+   Repeat on macOS and X11, including the 400 ms pause heuristic. On Wayland verify menu moves
+   and record compositor restrictions. Never switch the owner’s desktop in an automated test.
+5. Check documentation, screenshots, help text and both languages against the final UI.
+   Rerun the five project checks plus affected image scripts, inspect fresh PNGs and record
+   failures and retries separately. Commit and verify the feature branch. Only when 15.7 is
+   complete should the plan be archived and links updated per D88. Keep main, release and
+   deployment separate from the task.

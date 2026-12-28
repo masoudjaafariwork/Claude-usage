@@ -13,6 +13,7 @@ import {
   renameCustomGroup,
   resolveGroups,
 } from './group-membership';
+import { DEFAULT_PRESENTATION } from './group-presentation';
 import { DEFAULT_SETTINGS, SettingsStore, sanitizeSettings } from './settings';
 
 const a = '/claude/a';
@@ -32,8 +33,8 @@ const legacy = {
     codex: { on: false, layout: 'vertical', position: null, order: [y, x] },
   },
 };
-const work = { id: 'g1', name: 'Work', columns: 2, layout: 'horizontal', position: { x: 30, y: -70 }, order: [x, a] };
-const personal = { id: 'g2', name: 'Personal', columns: 2, layout: 'vertical', position: null, order: [c, b] };
+const work = { ...DEFAULT_PRESENTATION, id: 'g1', name: 'Work', columns: 2, layout: 'horizontal', position: { x: 30, y: -70 }, order: [x, a] };
+const personal = { ...DEFAULT_PRESENTATION, id: 'g2', name: 'Personal', columns: 2, layout: 'vertical', position: null, order: [c, b] };
 const custom = () => sanitizeSettings({
   ...legacy,
   groupMode: 'custom',
@@ -108,7 +109,7 @@ test('unreadable order, layout and position fall back independently and valid co
   assert.deepEqual(settings.customGroups, [
     { ...work, layout: 'vertical', order: [], position: null },
     { ...personal, position: { x: -6, y: 30 } },
-    { id: 'g3', name: 'Edge', columns: 2, layout: 'vertical', position: { x: 0, y: 0 }, order: [] },
+    { ...DEFAULT_PRESENTATION, id: 'g3', name: 'Edge', columns: 2, layout: 'vertical', position: { x: 0, y: 0 }, order: [] },
   ]);
   assert.deepEqual(sanitizeSettings(JSON.parse(JSON.stringify(settings))), settings);
 });
@@ -127,8 +128,8 @@ test('Auto uses distinct open windows per provider, appends unranked accounts an
 test('Custom resolves mixed and same-provider groups in saved order, leaving unassigned and null windows free', () => {
   const active = resolveGroups(custom());
   assert.deepEqual(active, [
-    { mode: 'custom', id: 'g1', name: 'Work', columns: 2, layout: 'horizontal', position: work.position, members: [x, a] },
-    { mode: 'custom', id: 'g2', name: 'Personal', columns: 2, layout: 'vertical', position: null, members: [c, b] },
+    { ...DEFAULT_PRESENTATION, mode: 'custom', id: 'g1', name: 'Work', columns: 2, layout: 'horizontal', position: work.position, members: [x, a] },
+    { ...DEFAULT_PRESENTATION, mode: 'custom', id: 'g2', name: 'Personal', columns: 2, layout: 'vertical', position: null, members: [c, b] },
   ]);
   assert.equal(groupForAccount(active, a), groupForAccount(active, x));
   assert.equal(groupForAccount(active, b)?.id, 'g2');

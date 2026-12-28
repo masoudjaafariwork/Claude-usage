@@ -168,8 +168,9 @@ function parseArgs(argv: string[]): CliOptions {
       if (scale !== undefined) options.scale = scale;
     }
   }
-  const dragFrame = options.mock?.startsWith('custom-drag') && (options.groupShot === 'work' || options.groupShot === 'personal');
-  if ((!dragFrame && options.mock !== 'custom-groups') || !options.screenshot || options.trayCard) options.groupShot = null;
+  const namedFrame = (options.mock?.startsWith('custom-drag') || options.mock === 'custom-controls' ||
+    options.mock === 'custom-folded') && (options.groupShot === 'work' || options.groupShot === 'personal');
+  if ((!namedFrame && options.mock !== 'custom-groups') || !options.screenshot || options.trayCard) options.groupShot = null;
   return options;
 }
 
@@ -425,7 +426,7 @@ function start(): void {
     credentialsChanged: () => void readAccounts(),
     claudeCodeInstalled: () => claudeBinary() !== null,
     renewSignIn: (overlay, started) => renewSignIn(overlay, started),
-    shownFirstTime: () => {
+    fittedFirstTime: () => {
       updateTray();
       if (cli.screenshot && overlays.every((o) => o.fitted)) captureOnce(cli.screenshot);
     },
@@ -458,6 +459,12 @@ function start(): void {
     if (!patch) return;
     if (action.kind === 'mode') modeRevision++;
     settings.update(patch);
+    if (action.kind === 'presentation') {
+      if (action.key === 'opacity') groups.holdHover(action.id);
+      if (action.key === 'hidden' && !action.value) {
+        for (const o of overlays) if (o.customGroup?.id === action.id) o.requested = true;
+      }
+    }
     broadcast();
   }
 
@@ -592,9 +599,8 @@ function start(): void {
     },
     setLocked: (on) => {
       settings.update({ locked: on });
-      for (const overlay of overlays) overlay.applyLocked(on);
       log.info(on ? 'Locked (click-through)' : 'Unlocked');
-      showAll();
+      if (settings.get().groupMode !== 'custom') showAll();
       broadcast();
     },
     setGroup: (provider, layout) => {
@@ -623,7 +629,8 @@ function start(): void {
     },
     setOpacity: (opacity) => {
       settings.update({ opacity });
-      for (const overlay of overlays) overlay.holdHover(); // the menu opens over the overlay: show the new value right away
+      groups.holdHover();
+      for (const overlay of overlays) if (!overlay.customGroup) overlay.holdHover(); // the menu opens over the overlay: show the new value right away
       broadcast();
     },
     setTheme: (theme) => {
@@ -754,6 +761,7 @@ function start(): void {
    */
   function menuFor(target: Overlay | null, fromTray = false): Menu {
     const scoped = target ? [target] : overlays;
+    groups.syncHeaders();
     for (const overlay of scoped) overlay.syncDesktop(); // the menu shows where a window really is
     const current = settings.get();
     const weekly = new Map<string, { id: string; label: string }>();
@@ -798,12 +806,12 @@ function start(): void {
     const window = target?.win;
     const revision = modeRevision;
     const currentMenu = () => !quitting && revision === modeRevision && (fromTray || (
-      target !== null && overlays.includes(target) && target.win === window && !window.isDestroyed() && target.account === selected
+      target !== null && overlays.includes(target) && target.win === window && !window.isDestroyed() && target.account === selected && target.interactive
     ));
     return buildMenu(
       current,
       {
-        windowVisible: overlays.some((o) => o.isVisibleHere()),
+        windowVisible: groups.visibleHere().length > 0,
         windowCount: overlays.length,
         scope: target ? 'window' : 'all',
         compact: scoped.every((o) => o.view.compact),
@@ -836,7 +844,10 @@ function start(): void {
         notificationsSupported: notices.supported,
         update: mockUpdate ?? updater.menuItem,
         desktops: { title: desktopMenuTitle(process.platform), picker: desktopSupport === 'list', groups: desktopGroups },
-        grouping: { tray: fromTray, account: selected ?? null },
+        grouping: {
+          tray: fromTray, account: selected ?? null,
+          suppressed: new Set(overlays.flatMap((o) => !o.requested && o.account ? [o.account] : [])),
+        },
         groups: current.groupMode !== 'auto' ? [] : GROUP_PROVIDERS.filter(
           (provider) => overlays.filter((o) => !o.win.isDestroyed() && o.account !== null && o.provider === provider).length >= GROUP_MIN_WINDOWS,
         ).map((provider) => ({
@@ -1000,9 +1011,9 @@ function start(): void {
   // --- Windows (one per account, Phase 7) --------------------------------------------------------
   /** Shows every hidden overlay window, each on its own desktop (lock, menu actions, …). */
   function showAll(): void {
-    const hidden = overlays.filter((o) => !o.isVisible());
+    const hidden = overlays.filter((o) => !o.requested);
     if (hidden.length === 0) return;
-    for (const overlay of hidden) overlay.show();
+    for (const overlay of hidden) overlay.requested = true;
     log.info('Overlay shown');
     updateTray();
   }
@@ -1014,9 +1025,10 @@ function start(): void {
    */
   function revealAll(preferred?: Overlay): void {
     showAll();
-    if (overlays.some((o) => o.isVisibleHere())) return;
+    if (groups.visibleHere().length) return;
     const there = preferred && overlays.includes(preferred) && preferred.isVisible() ? preferred : overlays.find((o) => o.isVisible());
-    there?.activate();
+    if (there) there.activate();
+    else groups.activateHeader();
   }
 
   /**
@@ -1024,12 +1036,12 @@ function start(): void {
    * click never hides a window the user can't see: with nothing on this desktop it shows them.
    */
   function toggleAll(): void {
-    const here = overlays.filter((o) => o.isVisibleHere());
+    const here = groups.visibleHere();
     if (here.length === 0) {
       revealAll();
       return;
     }
-    for (const overlay of here) overlay.hide();
+    for (const overlay of here) overlay.requested = false;
     log.info('Overlay hidden');
     updateTray();
   }
@@ -1051,7 +1063,7 @@ function start(): void {
   function closeWindow(overlay: Overlay, how: string): void {
     if (!overlays.includes(overlay)) return;
     if (overlays.length <= 1) {
-      overlay.hide();
+      overlay.requested = false;
       log.info(`Overlay hidden (${how})`);
       updateTray();
       return;
@@ -1817,17 +1829,17 @@ function start(): void {
   ipcMain.on('usage:refresh', (event) => overlayOf(event)?.refresh());
   ipcMain.on('view:set-compact', (event, on: unknown) => {
     const overlay = overlayOf(event);
-    if (!overlay || typeof on !== 'boolean') return;
+    if (!overlay?.interactive || typeof on !== 'boolean') return;
     overlay.setCompact(on);
     updateTray();
   });
   ipcMain.on('menu:show', (event) => {
     const overlay = overlayOf(event);
-    if (overlay) menuFor(overlay).popup({ window: overlay.win });
+    if (overlay?.interactive) menuFor(overlay).popup({ window: overlay.win });
   });
   ipcMain.on('window:close', (event) => {
     const overlay = overlayOf(event);
-    if (overlay && overlays.length > 1) closeWindow(overlay, 'close button');
+    if (overlay?.interactive && overlays.length > 1) closeWindow(overlay, 'close button');
   });
   ipcMain.on('claude-code:open', (event) => overlayOf(event)?.openClaudeCode());
   ipcMain.on('claude-code:sign-in', (event) => {
@@ -1967,6 +1979,7 @@ function start(): void {
     picker.close();
     editor.close();
     for (const overlay of overlays) overlay.syncDesktop(); // adopt while peers are still known
+    groups.syncHeaders();
     groups.dispose();
     for (const overlay of overlays) overlay.stop();
     desktops.dispose();

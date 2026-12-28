@@ -6,6 +6,7 @@ import type { AccountMenuEntry } from './claude-accounts';
 import type { CodexMenuEntry } from './codex-accounts';
 import { cardTarget, columnChoices, GROUP_MODES, groupLabels, type GroupAction } from './group-management';
 import type { CustomGroup } from './group-membership';
+import { GROUP_ACCENTS } from './group-presentation';
 import { NOTIFY_THRESHOLDS } from './notifications-core';
 import { OPACITY_OPTIONS, REFRESH_INTERVAL_OPTIONS_SEC, SCALE_OPTIONS, type Settings, type ThemeSetting } from './settings';
 import { shortcutLabel, type ShortcutState, type ShortcutsStatus } from './shortcuts-core';
@@ -173,7 +174,7 @@ export interface MenuContext {
    */
   desktops: { title: string; picker: boolean; groups: ReadonlyArray<{ label: string | null; entries: readonly DesktopMenuEntry[] }> };
   /** The tray manages definitions even when only one card is open. */
-  grouping: { tray: boolean; account: string | null };
+  grouping: { tray: boolean; account: string | null; suppressed: ReadonlySet<string> };
   /**
    * Groups (Phase 14): the companies with two or more windows open (fewer is nothing to group), each
    * with how its windows are packed now (null = placed freely).
@@ -211,7 +212,9 @@ export function buildGroupMenu(layout: GroupLayout, pick: (layout: GroupLayout |
 type ManageGroup = MenuActions['manageGroup'];
 
 /** Both a Custom frame and its tray entry edit the same saved definition. */
-function customItems({ id, name, layout, columns }: CustomGroup, pick: ManageGroup): MenuItemConstructorOptions[] {
+function customItems(group: CustomGroup, pick: ManageGroup, suppressed = false): MenuItemConstructorOptions[] {
+  const { id, name, layout, columns, accent, opacity, collapsed, hidden, locked } = group;
+  const show = hidden || suppressed;
   const setLayout = (next: CustomGroupLayout) => pick({ kind: 'layout', id, previous: layout, layout: next });
   const items: MenuItemConstructorOptions[] = [
     ...layoutItems(layout, setLayout),
@@ -235,6 +238,24 @@ function customItems({ id, name, layout, columns }: CustomGroup, pick: ManageGro
     { type: 'separator' },
     ...items,
     { type: 'separator' },
+    { label: 'Accent Color', submenu: GROUP_ACCENTS.map((value) => ({
+      label: value[0]!.toUpperCase() + value.slice(1), type: 'radio', checked: accent === value,
+      click: () => pick({ kind: 'presentation', id, key: 'accent', previous: accent, value }),
+    })) },
+    { label: 'Group Opacity', submenu: [null, ...OPACITY_OPTIONS].map((value) => ({
+      label: value === null ? 'Inherit Global Opacity' : Math.round(value * 100) + '%', type: 'radio', checked: opacity === value,
+      click: () => pick({ kind: 'presentation', id, key: 'opacity', previous: opacity, value }),
+    })) },
+    { label: 'Compact All', click: () => pick({ kind: 'compact', id, compact: true }) },
+    { label: 'Expand All', click: () => pick({ kind: 'compact', id, compact: false }) },
+    { type: 'separator' },
+    { label: collapsed ? 'Expand Group' : 'Collapse Group',
+      click: () => pick({ kind: 'presentation', id, key: 'collapsed', previous: collapsed, value: !collapsed }) },
+    { label: show ? 'Show Group' : 'Hide Group',
+      click: () => pick({ kind: 'presentation', id, key: 'hidden', previous: hidden, value: !show }) },
+    { label: locked ? 'Unlock Group' : 'Lock Group',
+      click: () => pick({ kind: 'presentation', id, key: 'locked', previous: locked, value: !locked }) },
+    { type: 'separator' },
     { label: 'Ungroup', click: () => pick({ kind: 'ungroup', id }) },
   ];
 }
@@ -243,7 +264,7 @@ export function buildCustomMenu(group: CustomGroup, pick: ManageGroup): Menu {
   return Menu.buildFromTemplate(customItems(group, pick));
 }
 
-function groupingItems(settings: Readonly<Settings>, { tray, account }: MenuContext['grouping'], pick: ManageGroup): MenuItemConstructorOptions[] {
+function groupingItems(settings: Readonly<Settings>, { tray, account, suppressed }: MenuContext['grouping'], pick: ManageGroup): MenuItemConstructorOptions[] {
   const grouping: MenuItemConstructorOptions[] = GROUP_MODES.map((mode) => ({
     label: mode[0]!.toUpperCase() + mode.slice(1),
     type: 'radio',
@@ -261,7 +282,7 @@ function groupingItems(settings: Readonly<Settings>, { tray, account }: MenuCont
     const submenu: MenuItemConstructorOptions[] = [create];
     if (entries.length) submenu.push({ type: 'separator' });
     for (const { group, label } of entries) {
-      submenu.push({ label: menuText(label, process.platform), submenu: customItems(group, pick) });
+      submenu.push({ label: menuText(label, process.platform), submenu: customItems(group, pick, group.order.some((key) => suppressed.has(key))) });
     }
     items.push({ label: 'Custom Groups', submenu });
   } else if (card) {

@@ -366,7 +366,8 @@ in one window you switch or in a window per account:
   e-mail and warnings. While more than one is open, each has a **×** button (and *Close this
   window* in its menu; Alt+F4 works too) that closes just that one; the last window can only be
   hidden. A window's menu (⋯ or right-click) is about that window: switching its account, compact
-  mode, moving it; show/hide, lock, size, opacity and theme always apply to every window. The tray
+  mode and moving it. Size and theme are global. [Custom groups](#groups) also have their own
+  visibility, lock and opacity controls. The tray
   menu is about all windows: a checkbox per account opens or closes its window, and compact mode,
   refresh and position act on every one. **Point at the tray icon** to see every account at once —
   each limit's percentage and reset time in one small card. Notifications name the account.
@@ -435,10 +436,33 @@ immediately. The app remembers the mode and keeps the Auto and Custom arrangemen
 
 <img src="docs/images/group-editor.png" alt="Rename Group with Work selected for editing" width="344">
 
+#### Change one group’s appearance and visibility
+
+Open the frame’s **⋯** menu or choose **Custom Groups → the group name** in the tray.
+The pictures show Work locked with two compact cards and Personal collapsed to its header.
+
+<img src="docs/images/group-controls.png" alt="Work with a teal accent, two compact locked cards and 90% opacity" width="253">
+<img src="docs/images/group-collapsed.png" alt="Personal collapsed to a violet header with the number of open accounts" width="328">
+
+- **Accent Color** sets the header tint in either theme. **Group Opacity** offers 50–100%
+  or **Inherit Global Opacity**. Point anywhere inside an unlocked group to make the frame
+  and cards fully opaque together. A locked group stays at its chosen opacity.
+- **Compact All** and **Expand All** update the individual views of the group’s open cards.
+  You can still change any one of them afterward.
+- **Collapse Group** leaves a movable header. Choose **Expand Group** to restore the layout,
+  order and card sizes. **Hide Group** also hides the header. Usage checks and tray readings
+  continue in both cases. Showing all overlays keeps these individual preferences.
+- **Lock Group** lets clicks pass through that frame and its cards. The global lock still
+  applies everywhere. Clearing it leaves individual group locks in place.
+- To recover a group, use **Custom Groups** in the tray and select its name. Choose
+  **Show Group**, **Expand Group** and **Unlock Group** as needed, reopening the menu for
+  each action. Clear **Lock (click-through)** too if enabled. If no cards are open, reopen an
+  assigned account. Group preferences survive a restart and apply only in Custom mode.
+
 #### Drag cards between groups
 
-In **Custom**, aim the **centre of the card** inside a visible frame, including its header,
-padding and gaps. Drag the header itself to move the whole group. **Move to display** and
+In **Custom**, aim the **centre of the card** inside a visible, expanded, unlocked frame,
+including its header, padding and gaps. Drag the header itself to move the whole group. **Move to display** and
 **Reset position** also move the frame as a unit.
 
 - Drag a free card into Work to join it, or drag a card from Personal into Work to transfer it.
@@ -449,7 +473,9 @@ padding and gaps. Drag the header itself to move the whole group. **Move to disp
 - Within the same frame, drag to reorder. To detach, drop the card’s centre on open desktop
   space. The card stays open where you dropped it. If the last open card leaves, the frame
   disappears. Its settings and closed assignments remain under **Custom Groups** in the tray.
-  Use **Move to Group** to assign a card when there is no visible frame.
+  A drop on a locked frame or a collapsed header alone returns the card to its group.
+  **Move to Group** also works for hidden, collapsed, locked or empty destinations. A card
+  joining a hidden or collapsed group disappears until you show or expand it.
 
 If frames overlap, Windows uses the upper frame when it can determine their order. Otherwise
 the last activated frame takes priority, with tray order breaking ties. On macOS and Linux
@@ -654,7 +680,8 @@ Project guide for AI-assisted development: [CLAUDE.md](CLAUDE.md). Status and de
 - **"Show on desktop: Not available on this computer"** (Windows): the virtual-desktop calls failed
   (the log says why, e.g. on Windows Server without Task View); the overlay stays on every desktop.
 - **The overlay ignores clicks**: it is locked (a lock icon replaces its buttons). Unlock it from
-  the tray menu (*Lock (click-through)*) or press `Ctrl+Alt+Shift+U`.
+  the tray menu (*Lock (click-through)*) or press `Ctrl+Alt+Shift+U`. For an individually locked
+  group use *Custom Groups → the group name → Unlock Group* too.
 - **No notifications**: menu → *Notifications* → *Send a test notification*. If nothing appears,
   check Focus Assist / Do not disturb and the OS notification settings for *Claude Usage*
   (macOS asks for permission the first time). On Windows, notifications from `npm start` show

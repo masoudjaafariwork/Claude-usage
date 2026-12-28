@@ -5,13 +5,20 @@ import {
   createCustomGroup, customGroupForAccount, knownAccountKeys, moveAccount, removeCustomGroup,
   renameCustomGroup, validateGroupName, type CustomGroup, type GroupMode,
 } from './group-membership';
+import { DEFAULT_PRESENTATION, sanitizePresentation, type GroupPresentation } from './group-presentation';
 import type { Settings } from './settings';
 
 export const GROUP_MODES: readonly GroupMode[] = ['auto', 'free', 'custom'];
 
 export type CardTarget = { account: string; source: string | null };
 export type NameRequest = { kind: 'create'; card: CardTarget | null } | { kind: 'rename'; id: string; name: string };
+type PresentationAction = {
+  [K in keyof GroupPresentation]: { kind: 'presentation'; id: string; key: K; previous: GroupPresentation[K]; value: GroupPresentation[K] }
+}[keyof GroupPresentation];
+
 export type GroupAction =
+  | PresentationAction
+  | { kind: 'compact'; id: string; compact: boolean }
   | { kind: 'mode'; mode: GroupMode }
   | NameRequest
   | { kind: 'move'; card: CardTarget; destination: string | null }
@@ -51,6 +58,14 @@ export function validAction(settings: Readonly<Settings>, action: GroupAction): 
   }
   const group = groups.find((g) => g.id === action.id);
   if (!group) return false;
+  if (action.kind === 'presentation') {
+    const { key, previous, value } = action;
+    // Show may also recover this group alone after a global hide.
+    return Object.hasOwn(DEFAULT_PRESENTATION, key) && group[key] === previous &&
+      (previous !== value || (key === 'hidden' && !value)) && sanitizePresentation({ [key]: value })[key] === value;
+  }
+  if (action.kind === 'compact') return typeof action.compact === 'boolean' &&
+    settings.windows.some((w) => w.account && group.order.includes(w.account) && w.compact !== action.compact);
   if (action.kind === 'rename') return group.name === action.name;
   if (action.kind === 'columns') {
     return group.layout === 'grid' && group.columns === action.previous &&
@@ -78,6 +93,13 @@ export function groupPatch(settings: Readonly<Settings>, action: Exclude<GroupAc
   if (!validAction(settings, action)) return null;
   const groups = settings.customGroups;
   switch (action.kind) {
+    case 'presentation': return {
+      customGroups: groups.map((g) => g.id === action.id ? { ...g, [action.key]: action.value } : g),
+    };
+    case 'compact': {
+      const keys = new Set(groups.find((g) => g.id === action.id)!.order);
+      return { windows: settings.windows.map((w) => w.account && keys.has(w.account) ? { ...w, compact: action.compact } : w) };
+    }
     case 'mode': return { groupMode: action.mode };
     case 'move': return { customGroups: moveAccount(settings, action.card.account, action.destination) };
     case 'ungroup': return { customGroups: removeCustomGroup(groups, action.id) };

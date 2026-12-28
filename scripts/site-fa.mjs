@@ -301,6 +301,42 @@ export const FA = [
     '<b>کارت‌ها را باز نگه دارید</b> با <em>Remove from Group</em> یک کارت را جدا کنید یا با <em>Ungroup</em> گروه را حذف کنید. کارت‌ها در جای خود و روی همان دسکتاپ‌های مشترک می‌مانند.',
   ],
   [
+    'Keep just the groups you need',
+    'فقط گروه‌های موردنیازتان را نشان دهید',
+  ],
+  [
+    'Open a frame’s menu or choose its name under <em>Custom Groups</em> in the tray. Each group remembers its settings when you restart.',
+    'منوی قاب را باز کنید یا در منوی آیکون کنار ساعت، از بخش <em>Custom Groups</em> نام گروه را انتخاب کنید. تنظیمات هر گروه پس از اجرای دوبارهٔ برنامه حفظ می‌شود.',
+  ],
+  [
+    'Work has a teal accent and two locked compact cards at 90% opacity.',
+    'گروه کاری با سربرگ سبزآبی و دو کارت فشرده و قفل‌شده با کدری ۹۰ درصد.',
+  ],
+  [
+    '<b>Work</b> Two compact cards, locked for click-through.',
+    '<b>کاری</b> هر دو کارت فشرده و قفل‌اند و کلیک‌ها از آن‌ها عبور می‌کنند.',
+  ],
+  [
+    'Personal folded into a violet header showing the group name and two accounts.',
+    'گروه شخصی در یک سربرگ بنفش جمع شده و نام گروه و تعداد حساب‌ها پیداست.',
+  ],
+  [
+    '<b>Personal</b> Just the header until you expand it.',
+    '<b>شخصی</b> تا وقتی گروه را باز کنید، فقط سربرگ پیداست.',
+  ],
+  [
+    '<b>Set the look</b> Pick an <em>Accent Color</em>. Set <em>Group Opacity</em> or inherit the global value. Hover over an unlocked group to bring the whole frame and its cards to full opacity.',
+    '<b>ظاهر گروه را تغییر دهید</b> رنگ سربرگ را با <em>Accent Color</em> انتخاب کنید. در <em>Group Opacity</em> کدری گروه را جداگانه تنظیم کنید یا مقدار سراسری را نگه دارید. وقتی نشانگر روی گروهِ باز و بدون قفل است، قاب و کارت‌ها کاملاً مات می‌شوند.',
+  ],
+  [
+    '<b>Save space</b> <em>Compact All</em> and <em>Expand All</em> change each open card’s view. <em>Collapse Group</em> keeps those sizes. <em>Hide Group</em> hides even the header. Usage keeps updating in both cases.',
+    '<b>فضا آزاد کنید</b> با <em>Compact All</em> و <em>Expand All</em> اندازهٔ نمایش همهٔ کارت‌های باز را تغییر دهید. <em>Collapse Group</em> گروه را با حفظ اندازهٔ کارت‌ها جمع می‌کند. <em>Hide Group</em> سربرگ را هم پنهان می‌کند. در هر دو حالت مصرف همچنان به‌روز می‌شود.',
+  ],
+  [
+    '<b>Get a group back</b> Use <em>Show Group</em>, <em>Expand Group</em> or <em>Unlock Group</em> in the tray. The global lock takes priority. Only visible, expanded, unlocked groups accept drops.',
+    '<b>گروه را برگردانید</b> از منوی کنار ساعت، <em>Show Group</em>، <em>Expand Group</em> یا <em>Unlock Group</em> را انتخاب کنید. قفل سراسری اولویت دارد. فقط گروه‌های نمایان، باز و بدون قفل کارتِ کشیده‌شده را می‌پذیرند.',
+  ],
+  [
     'Grid layout',
     'چیدمان شبکه‌ای',
   ],

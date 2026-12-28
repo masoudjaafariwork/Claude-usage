@@ -85,3 +85,63 @@ body {
   height: 20px;
   color: var(--muted);
 }
+
+/* Only the frame tint changes. The product and meter colours belong to the cards. */
+[data-accent="teal"] { --brand-rgb: 49, 201, 178; }
+[data-accent="blue"] { --brand-rgb: 85, 162, 255; }
+[data-accent="violet"] { --brand-rgb: 167, 130, 255; }
+[data-accent="rose"] { --brand-rgb: 245, 111, 153; }
+[data-accent="amber"] { --brand-rgb: 245, 180, 62; }
+
+@media (prefers-color-scheme: light) {
+  [data-accent="teal"] { --brand-rgb: 0, 130, 116; }
+  [data-accent="blue"] { --brand-rgb: 31, 108, 202; }
+  [data-accent="violet"] { --brand-rgb: 121, 72, 196; }
+  [data-accent="rose"] { --brand-rgb: 193, 47, 98; }
+  [data-accent="amber"] { --brand-rgb: 188, 112, 6; }
+}
+
+.custom:not([data-accent="default"]) .g-head::before,
+.collapsed .g-head::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(var(--brand-rgb));
+}
+
+#app.group-frame.collapsed {
+  border-radius: 20px;
+  background:
+    linear-gradient(105deg, rgba(var(--brand-rgb), 0.26), transparent 80%),
+    linear-gradient(165deg, var(--card-top), var(--card-bottom));
+}
+
+.collapsed .g-head {
+  height: 100%;
+  padding: 0 10px 0 14px;
+  gap: 8px;
+}
+
+.collapsed .g-title {
+  font-size: 13px;
+}
+
+.g-lock {
+  flex: none;
+  position: relative;
+  width: 10px;
+  height: 8px;
+  margin: 4px 8px 0 4px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+
+.g-lock::before {
+  content: "";
+  position: absolute;
+  inset: -5px 1px 6px;
+  border: 1.5px solid var(--muted);
+  border-radius: 5px 5px 0 0;
+}

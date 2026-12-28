@@ -9,6 +9,7 @@ import { CredentialsNotFoundError, accountInfo, type ClaudeCodeAccount, type Cla
 import { DesktopSource, desktopSnapshot } from './desktop-source';
 import { DEFAULT_GRID_COLUMNS } from './group-core';
 import type { CustomGroup } from './group-membership';
+import { DEFAULT_PRESENTATION } from './group-presentation';
 import type { HistoryPoint } from './pace';
 import { UsageHttpError } from './usage-errors';
 import { parseUsage } from './usage-parse';
@@ -41,6 +42,8 @@ export const MOCK_SCENARIOS = [
   'chatgpt-no-codex',
   'chatgpt-logs',
   'many-accounts',
+  'custom-controls',
+  'custom-folded',
   'custom-groups',
   'custom-drag',
   'custom-drag-transfer',
@@ -472,6 +475,8 @@ export function createMockSource(scenario: MockScenario, scale = 1): MockSetup {
     case 'custom-drag-transfer':
     case 'custom-drag-joined':
     case 'custom-drag-detached':
+    case 'custom-controls':
+    case 'custom-folded':
     case 'custom-groups': {
       // Keep the five expanded cards within a 1280 × 680 DIP work area.
       const claude = (label: string, usage: Levels) => {
@@ -489,6 +494,24 @@ export function createMockSource(scenario: MockScenario, scale = 1): MockSetup {
       const position = (x: number) => ({ x: Math.round(x * scale), y: 16 });
       const columns = DEFAULT_GRID_COLUMNS;
       const chatWindow = { folder: chat, sources: codexSources(CODEX_LEVELS.side, { email: chat.account.email }) };
+      if (scenario === 'custom-controls' || scenario === 'custom-folded') {
+        const folded = scenario === 'custom-folded';
+        return {
+          ...setup(work.sources, {
+            folder: work.folder, initialSnapshot: work.initialSnapshot, extraWindows: [chatWindow, home, study, free],
+          }),
+          compactAccounts: [work.folder.dir, chat.dir, study.folder.dir],
+          customGroups: [
+            { ...DEFAULT_PRESENTATION, id: 'work', name: 'Work', layout: 'vertical', columns, position: position(16),
+              order: [work.folder.dir, chat.dir], accent: 'teal', opacity: 0.9, locked: true, collapsed: folded },
+            { ...DEFAULT_PRESENTATION, id: 'personal', layout: 'grid', columns, position: position(372),
+              name: folded ? 'پروژه‌های کاری و همکاری با تیم طراحی و توسعهٔ نرم‌افزار' : 'Personal',
+              order: [home.folder.dir, study.folder.dir], accent: 'violet', collapsed: true },
+            { ...DEFAULT_PRESENTATION, id: 'archive', name: 'Archive', layout: 'vertical', columns,
+              order: [free.folder.dir], position: { x: 16, y: Math.round(320 * scale) }, hidden: true, accent: 'amber' },
+          ],
+        };
+      }
       const drag = scenario.startsWith('custom-drag');
       if (!drag && scenario !== 'custom-groups') {
         const single = scenario === 'custom-grid-single';
@@ -498,13 +521,13 @@ export function createMockSource(scenario: MockScenario, scale = 1): MockSetup {
         if (!single && !four) order.push(free.folder.dir);
         const extra = single ? [] : [chatWindow, home, study, free];
         const customGroups: CustomGroup[] = [{
-          id: 'projects', name: single ? 'پروژه‌های کاری و همکاری با تیم طراحی و توسعهٔ نرم‌افزار' : 'Projects',
+          ...DEFAULT_PRESENTATION, id: 'projects', name: single ? 'پروژه‌های کاری و همکاری با تیم طراحی و توسعهٔ نرم‌افزار' : 'Projects',
           layout: 'grid', columns: single ? 4 : three ? 3 : columns, order, position: position(16),
         }];
         if (four) {
           const other = claude('research', LEVELS.normal);
           extra.push(other);
-          customGroups.push({ id: 'research', name: 'Research', layout: 'vertical', columns, position: position(780), order: [other.folder.dir] });
+          customGroups.push({ ...DEFAULT_PRESENTATION, id: 'research', name: 'Research', layout: 'vertical', columns, position: position(780), order: [other.folder.dir] });
         }
         return {
           ...setup(work.sources, { folder: work.folder, initialSnapshot: work.initialSnapshot, extraWindows: extra }),
@@ -526,8 +549,8 @@ export function createMockSource(scenario: MockScenario, scale = 1): MockSetup {
           extraWindows: [chatWindow, home, study, free],
         }),
         customGroups: [
-          { id: 'work', name: 'Work', layout: drag ? 'grid' : 'horizontal', columns, position: position(16), order: workOrder },
-          { id: 'personal', name: 'Personal', layout: 'vertical', columns, position: position(720), order: transferred ? [home.folder.dir] : [home.folder.dir, study.folder.dir] },
+          { ...DEFAULT_PRESENTATION, id: 'work', name: 'Work', layout: drag ? 'grid' : 'horizontal', columns, position: position(16), order: workOrder },
+          { ...DEFAULT_PRESENTATION, id: 'personal', name: 'Personal', layout: 'vertical', columns, position: position(720), order: transferred ? [home.folder.dir] : [home.folder.dir, study.folder.dir] },
         ],
         ...(drag ? { compactAccounts: [home.folder.dir, study.folder.dir, free.folder.dir] } : {}),
         free: { account: joined ? study.folder.dir : free.folder.dir, position: { x: 16, y: Math.round((drag ? 480 : 384) * scale) } },

@@ -9,13 +9,14 @@ import { DEFAULT_GRID_COLUMNS, MAX_GRID_COLUMNS, dropIndex, groupPlan, movedKey 
 import { frameBounds, framePosition, groupDesktops, reorderGroup } from './group-lifecycle';
 import { columnChoices, groupPatch, validAction, type GroupAction } from './group-management';
 import { createCustomGroup, moveAccount, renameCustomGroup, resolveGroups } from './group-membership';
+import { DEFAULT_PRESENTATION } from './group-presentation';
 import { createMockSource } from './mock';
 import { SCALE_OPTIONS, SettingsStore, sanitizeSettings } from './settings';
 import { freeSpot } from './window-core';
 
 const keys = ['a', 'codex:/chat', 'b', 'c', 'd'];
 const order = ['a', 'closed', 'codex:/chat', 'away', 'b', 'c', 'd'];
-const grid = { id: 'one', name: 'Team', position: { x: -850, y: 70 }, order, layout: 'grid', columns: 3 };
+const grid = { ...DEFAULT_PRESENTATION, id: 'one', name: 'Team', position: { x: -850, y: 70 }, order, layout: 'grid', columns: 3 };
 const other = { ...grid, id: 'two', name: 'Other', order: [], columns: 7 };
 const fixture = () => sanitizeSettings({
   groupMode: 'custom', claudeCodeDirs: ['a', 'b', 'c', 'd', 'closed', 'away'], codexHomes: ['/chat'],
@@ -28,7 +29,7 @@ test('pre-grid definitions retain positions and assignments, Auto rejects Grid a
   const state = sanitizeSettings({
     ...fixture(), customGroups: [legacy, other], groups: { claude: grid, codex: { on: false, layout: 'horizontal' } },
   });
-  assert.deepEqual(state.customGroups, [{ ...legacy, columns: 2 }, other]);
+  assert.deepEqual(state.customGroups, [{ ...DEFAULT_PRESENTATION, ...legacy, columns: 2 }, other]);
   assert.deepEqual(state.groups.claude, { on: true, position: grid.position, order, layout: 'vertical' });
   assert.deepEqual(state.groups.codex, { on: false, position: null, order: [], layout: 'horizontal' });
   assert.equal(createCustomGroup([], 'new', 'New')[0]!.columns, 2);

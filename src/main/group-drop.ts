@@ -3,6 +3,7 @@ import { dropIndex, insertionIndex } from './group-core';
 import { reorderGroup } from './group-lifecycle';
 import { cardTarget, validAction } from './group-management';
 import { moveAccount, type ResolvedGroup } from './group-membership';
+import { presentation } from './group-presentation';
 import type { Settings } from './settings';
 import type { Rect } from './window-core';
 
@@ -18,16 +19,20 @@ export function validBounds(r: Rect): boolean {
   return r.width > 0 && r.height > 0 && [r.x, r.y, r.x + r.width, r.y + r.height].every(Number.isFinite);
 }
 
+/** A visible locked frame or folded header is not open desktop space. */
+export function containsCard(bounds: Rect, card: Rect): boolean {
+  const x = card.x + card.width / 2;
+  const y = card.y + card.height / 2;
+  return validBounds(bounds) && x >= bounds.x && x < bounds.x + bounds.width && y >= bounds.y && y < bounds.y + bounds.height;
+}
+
 /** The source competes like any other frame. A tie keeps the first saved definition. */
 export function destination<T extends DropFrame>(
   frames: readonly T[], card: Rect, topmost?: (matches: T[]) => T | undefined,
 ): T | undefined {
   if (!validBounds(card)) return;
-  const x = card.x + card.width / 2;
-  const y = card.y + card.height / 2;
-  const matches = frames.filter(({ group, bounds: b, eligible }) =>
-    eligible && group.mode === 'custom' && group.members.length && validBounds(b) &&
-    x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height);
+  const matches = frames.filter(({ group, bounds, eligible }) =>
+    eligible && group.mode === 'custom' && group.members.length && containsCard(bounds, card));
   if (matches.length < 2) return matches[0];
   return topmost?.(matches) ?? matches.reduce((a, b) => b.activation > a.activation ? b : a);
 }
@@ -37,7 +42,14 @@ export function dropPatch(
   settings: Readonly<Settings>, key: string, source: string | null, target: DropFrame | undefined, card: Rect,
 ): Partial<Settings> | undefined {
   if (settings.locked || !validBounds(card) || settings.groupMode === 'free') return;
-  if (settings.groupMode === 'custom' && cardTarget(settings, key)?.source !== source) return;
+  if (settings.groupMode === 'custom') {
+    if (cardTarget(settings, key)?.source !== source) return;
+    for (const id of [source, target?.group.id]) {
+      if (!id) continue;
+      const saved = settings.customGroups.find((g) => g.id === id);
+      if (!saved || !presentation(settings, saved).draggable) return;
+    }
+  }
   if (!target) {
     if (!source || settings.groupMode !== 'custom') return;
     const position = { x: card.x, y: card.y };

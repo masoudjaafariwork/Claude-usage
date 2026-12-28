@@ -98,6 +98,12 @@ Each writes Work, Personal (`-2`) and, where present, a free card (`-3`). Light 
 variant. Use `--group-shot=work` or `--group-shot=personal` for one frame. These renders illustrate
 placement. Exercise native movement separately.
 
+For 15.6 use `node scripts/start.mjs --mock=custom-controls`. Work starts locked, teal,
+90% opaque and compact. Personal is collapsed. Archive is hidden. Recover them in the tray
+under Custom Groups. `--mock=custom-folded` starts with only two headers and a long Persian name.
+Close the mock before `npm run screenshot -- screenshots/target custom-controls custom-controls-light custom-folded custom-folded-light`.
+Each pair is Work and Personal (`-2`). Light uses Size 115%. Hidden Archive produces no PNG.
+
 Mock scenarios: the Custom fixtures above, `normal`, `warning`, `critical`, `expired`, `no-credentials`, `rate-limited`,
 `offline`, `loading`, `via-desktop`, `desktop-unavailable`, `forecast`, `locked`, `other-account`, `update-ready`,
 `several-accounts` (two windows), `first-run` (no Claude Code installed), `renewing`, `renew-offline` (the renewal can't reach Anthropic), `sign-in-again`, `leftover-sign-in` (expired sign-in, no Claude Code),
@@ -156,6 +162,7 @@ src/
     group-lifecycle.ts   Live frame plan, desktop inheritance, visible drops, frame positions and DPI rounding [pure]
     group-core.ts        Auto settings, grid column limits, fitted linear/grid plans and drop targets [pure]
     group-membership.ts  Saved custom groups, membership edits and active groups by mode (Phase 15.1) [pure]
+    group-presentation.ts   Palette, saved controls and effective visibility, lock and opacity [pure]
     group-management.ts  Menu targets, labels, validated settings patches and one-shot name edits [pure]
     group-editor.ts      Single sandboxed group name editor, placement and window-scoped IPC
     window-core.ts       Where a resized window goes (edge anchoring, stays on its display); free spot for a new one; a popup at the cursor [pure]
@@ -214,9 +221,9 @@ of the app's own (D104): a Claude Code config folder (CLAUDE_CONFIG_DIR, `~/.cla
 account yet (polls nothing, offers *Sign in to Claude* / *Sign in to ChatGPT*; a new account goes
 into it). Switching a window moves its credentials watch, cached snapshot, pace history and
 notification records to that account (`userData/accounts/<key>/`) and discards a request still
-running for the old one. Look, lock, source, interval and notifications settings are global. Claude
+running for the old one. Custom groups may override global opacity and add a local lock. Size, theme, source, interval and notifications remain global. Claude
 Desktop's samples count only for the shown account's org (D51).
-Groups (Phases 14–15, D119–D122, D125–D141): `Groups.sync()` in `updateTray()` reconciles frame
+Groups (Phases 14–15, D119–D122, D125–D145): `Groups.sync()` in `updateTray()` reconciles frame
 windows by resolved ID. Construct all restored overlays before starting services, since a poll
 updates the tray synchronously. `framePlan` uses `resolveGroups` with live overlays. Auto groups an
 enabled provider from two windows, Custom shows a named frame from one open assignment and Free
@@ -246,6 +253,12 @@ Windows frame order takes precedence on overlaps, then frame activation and save
 bounds and `moved` afterwards in a test. macOS and X11 wait 400 ms. X11 also requires an
 unexplained move under the pointer. Keep all overlay placements on `Overlay.moveTo` and fit
 using the anchored plan, the one-DIP tolerance and unchanged native readback (D137, D141).
+In Custom, compute native and renderer policy with `presentation`. Keep hidden and collapsed
+members grouped and polling. `Overlay.requested` records transient global visibility. Only
+`applyPresentation` should show cards, including first fit and rebuild. Track hover once on the
+frame and distribute it to visible members. Use `Groups.visibleHere` for header-only toggles and
+`syncHeaders` for desktop adoption before hiding. Revalidate both ends of a drag against current
+settings. Never persist a second compact preference or take group IDs or styles from a renderer.
 A ChatGPT window (Phase 12, D89–D95) has an account key `codex:<CODEX_HOME>`; its
 service asks `codex` (the user's Codex binary, run hidden: `codex app-server` → `initialize` →
 `account/read` → `account/rateLimits/read`, then stdin closed) and falls back to `codex-logs` (the

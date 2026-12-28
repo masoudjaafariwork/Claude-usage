@@ -2,9 +2,8 @@
 // Claude Code config folder or a Codex folder, never one another window shows — with that account's
 // usage service (its own requests, one per interval), cached snapshot, pace history, notification
 // records and credentials watch, plus the window's own position and view (expanded / compact). One
-// window may have no account yet: its card asks to sign in (D104). Everything else — look, lock,
-// source, interval, tray, menu, shortcuts, updates — is global and lives in main.ts, which reaches
-// the windows through this class.
+// window may have no account yet: its card asks to sign in (D104). Custom groups can override opacity and add
+// a lock. Global controls live in main.ts, which reaches the windows through this class.
 import { screen, shell, type BrowserWindow, type Rectangle } from 'electron';
 import type { ChildProcess } from 'node:child_process';
 import { watch, statSync } from 'node:fs';
@@ -17,6 +16,8 @@ import { CODEX_AUTH_FILE, codexLogName, providerOf } from './codex-accounts';
 import { gatherLaunchFacts, planClaudeCodeLaunch, runLaunchPlan } from './claude-code-launcher';
 import { RenewalSchedule, type RenewalResult } from './claude-code-renewal';
 import { watchFileInDirs } from './file-watch';
+import { customGroupForAccount } from './group-membership';
+import { presentation } from './group-presentation';
 import { HoverWatch } from './hover';
 import { describeError, type RotatingLog } from './log';
 import { Notifier } from './notifications';
@@ -80,8 +81,8 @@ export interface OverlayHost {
    * run: no (recent enough) Claude Code, offline, stopped for this account, already running.
    */
   renewSignIn(overlay: Overlay, started: () => void): Promise<RenewalResult | null>;
-  /** The renderer's first size report fitted (and showed) the window. */
-  shownFirstTime(overlay: Overlay): void;
+  /** Ready for presentation, even if the group keeps this card hidden. */
+  fittedFirstTime(overlay: Overlay): void;
   /** Windows adopted a desktop change in Task View. Keep the rest of the group with it. */
   desktopChanged(overlay: Overlay, set: DesktopSet): void;
   /** A grouped window (Phase 14) was fitted to its content: its group's frame and slots follow. */
@@ -167,10 +168,13 @@ export class Overlay {
   private newAccountSignIn: Provider | null = null;
   /** Stops watching Codex's session logs (ChatGPT windows). */
   private stopWatchingLogs: () => void = () => {};
-  /** False until the renderer's first size report has fitted (and shown) the current window. */
-  private shown = false;
-  /** Whether that first fit shows the window. */
-  private showWhenFitted: boolean;
+  /** The renderer has reported its size or the first-fit timeout elapsed. */
+  private readyForDisplay = false;
+  /** Global visibility intent survives group suppression and native window replacement. */
+  requested: boolean;
+  private nativeLock?: boolean;
+  private hovered = false;
+  private ownHover = false;
   /** Last content size reported by the renderer, in CSS pixels (the window needs it × zoom factor). */
   private contentSize: { width: number; height: number } | null = null;
   private placement?: Placement;
@@ -209,7 +213,7 @@ export class Overlay {
     this.notifier = new Notifier({ file: host.accountFile(setup.account, 'notifications.json'), onClick: () => host.reveal(this), log: host.log.write });
     this.stopWatchingCredentials = this.watchCredentials();
     this.stopWatchingLogs = this.watchCodexLogs();
-    this.showWhenFitted = setup.show;
+    this.requested = setup.show;
     const created = createOverlayWindow(settings.get(), this.view.position, host.otherBounds(this));
     this.win = created.win;
     this.restoredPosition = created.restoredPosition;
@@ -223,9 +227,7 @@ export class Overlay {
       cursor: () => (physical ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : screen.getCursorScreenPoint()),
       bounds: () => (physical ? screen.dipToScreenRect(this.win, this.win.getBounds()) : this.win.getBounds()),
       onThisDesktop: () => this.isOnThisDesktop(),
-      onChange: (hovered) => {
-        if (!this.win.isDestroyed()) this.win.webContents.send('hover:changed', hovered);
-      },
+      onChange: (hovered) => this.setHovered(hovered),
     });
 
     this.service.on('change', () => this.onUsageChange());
@@ -256,7 +258,7 @@ export class Overlay {
 
   /** The renderer's first size report has come: the window has its real size. */
   get fitted(): boolean {
-    return this.shown;
+    return this.readyForDisplay;
   }
 
   /** The size the window should have (DIPs): its content at the Size setting — what it has, until the renderer has reported. */
@@ -318,19 +320,34 @@ export class Overlay {
     this.service.start();
   }
 
+  get customGroup() {
+    const settings = this.host.settings.get();
+    return settings.groupMode === 'custom' ? customGroupForAccount(settings.customGroups, this.account) : undefined;
+  }
+
+  get look() {
+    return presentation(this.host.settings.get(), this.customGroup, this.requested);
+  }
+
+  get interactive(): boolean {
+    return this.isVisible() && this.look.draggable;
+  }
+
   state(): AppState {
     const { host, service } = this;
     const current = host.settings.get();
+    const group = this.customGroup;
+    const { opacity, locked } = this.look;
     return {
       snapshot: service.snapshot,
       status: service.status,
       refreshing: service.refreshing,
       view: {
         compact: this.view.compact,
-        opacity: current.opacity,
+        opacity,
         compactHidden: current.compactHidden,
-        locked: current.locked,
-        unlockShortcut: host.unlockShortcut(),
+        locked,
+        unlockShortcut: group?.locked ? null : host.unlockShortcut(),
         showAccount: current.showAccount,
       },
       provider: this.provider,
@@ -651,24 +668,31 @@ export class Overlay {
     return this.host.desktops.isOnCurrentDesktop(this.win);
   }
 
-  /** Shows the window and makes sure it can be seen: on a display, on its desktop, back on top, repainted. */
-  show(): void {
-    if (!this.shown) {
-      this.showWhenFitted = true; // the first fit shows it
-      return;
+  /** Reconcile after group placement and on first fit. Suppression never changes global intent. */
+  applyPresentation(grouped: boolean): void {
+    const released = this.grouped && !grouped;
+    this.grouped = grouped;
+    const { locked, cards } = this.look;
+    if (this.nativeLock !== locked) {
+      this.nativeLock = locked;
+      if (locked) this.cancelDrag();
+      applyLocked(this.win, locked);
     }
-    if (!this.grouped) this.ensureOnScreen(); // a group brings its windows back itself
-    this.win.showInactive();
-    this.placeOnDesktop(); // a hidden window has lost its desktop (Windows)
-    applyAlwaysOnTop(this.win, this.host.settings.get().alwaysOnTop); // a fresh HWND_TOPMOST: above windows that came later
-    this.win.webContents.invalidate();
-  }
-
-  hide(): void {
-    this.cancelDrag();
-    if (!this.shown) this.showWhenFitted = false;
-    this.syncDesktop(); // once hidden, Windows no longer says which desktop it was on
-    this.win.hide();
+    // A collapsed member may have reported a new size without occupying a slot.
+    if (released) this.fit(false);
+    const wanted = cards && this.fitted;
+    if (wanted && !this.isVisible()) {
+      if (!this.grouped) this.ensureOnScreen();
+      this.win.showInactive();
+      this.placeOnDesktop();
+      applyAlwaysOnTop(this.win, this.host.settings.get().alwaysOnTop);
+      this.win.webContents.invalidate();
+    } else if (!wanted && this.isVisible()) {
+      this.cancelDrag();
+      this.syncDesktop();
+      this.win.hide();
+    }
+    this.updateHover();
   }
 
   /**
@@ -755,12 +779,6 @@ export class Overlay {
     this.send();
   }
 
-  applyLocked(locked: boolean): void {
-    if (locked) this.cancelDrag();
-    applyLocked(this.win, locked);
-    this.updateHover();
-  }
-
   applyAlwaysOnTop(on: boolean): void {
     applyAlwaysOnTop(this.win, on);
   }
@@ -776,10 +794,19 @@ export class Overlay {
     this.updateHover();
   }
 
-  /** Watches the cursor only while it matters: see-through, visible, clickable (locked stays as set); never in screenshots. */
-  updateHover(): void {
-    const { opacity, locked } = this.host.settings.get();
-    this.hover.setActive(!this.host.screenshot && !this.disposed && this.isVisible() && !locked && opacity < 1);
+  /** Custom frames send one hover signal to the header and every visible card. */
+  setHovered(hovered: boolean): void {
+    if (this.hovered === hovered || this.win.isDestroyed()) return;
+    this.hovered = hovered;
+    this.win.webContents.send('hover:changed', hovered);
+  }
+
+  private updateHover(): void {
+    const custom = this.customGroup;
+    const active = !this.host.screenshot && !this.disposed && this.isVisible() && this.look.hover;
+    if (!active || (!custom && !this.ownHover)) this.setHovered(false);
+    this.ownHover = active && !custom;
+    this.hover.setActive(this.ownHover);
   }
 
   /** Recover only when the grab strip is unreachable on every display. */
@@ -793,8 +820,8 @@ export class Overlay {
   resized(width: number, height: number): void {
     this.contentSize = { width, height };
     // Before the first show, a restored position keeps its top-left corner.
-    this.fit(this.shown || !this.restoredPosition);
-    if (!this.shown) this.showFirstTime();
+    this.fit(this.fitted || !this.restoredPosition);
+    if (!this.fitted) this.firstFit();
   }
 
   /** Fits the window to the content at the current size setting (CSS pixels × zoom factor = DIPs). */
@@ -810,13 +837,9 @@ export class Overlay {
     this.moveTo(x, y);
   }
 
-  private showFirstTime(): void {
-    this.shown = true;
-    if (this.showWhenFitted) {
-      this.win.showInactive();
-      this.placeOnDesktop();
-    }
-    this.host.shownFirstTime(this);
+  private firstFit(): void {
+    this.readyForDisplay = true;
+    this.host.fittedFirstTime(this);
   }
 
   /** Wires up the current window; called again for a rebuilt one (recreateWindow). */
@@ -827,6 +850,9 @@ export class Overlay {
     // Chromium remembers a zoom level per page (userData/Preferences) and prefers it to
     // webPreferences.zoomFactor, so apply the Size setting again as soon as the page is committed.
     win.webContents.on('did-navigate', () => win.webContents.setZoomFactor(host.settings.get().scale));
+    win.webContents.on('did-finish-load', () => {
+      if (this.win === win && this.hovered) win.webContents.send('hover:changed', true);
+    });
     win.on('show', () => this.updateHover());
     win.on('hide', () => this.updateHover());
 
@@ -847,7 +873,7 @@ export class Overlay {
     // Fallback in case the renderer never reports a size.
     if (this.firstShowTimer) clearTimeout(this.firstShowTimer);
     this.firstShowTimer = setTimeout(() => {
-      if (!this.shown && this.win === target) this.showFirstTime();
+      if (!this.fitted && this.win === target) this.firstFit();
     }, 2500);
 
     // Never resize across a display boundary during the native move loop (D44).
@@ -881,7 +907,7 @@ export class Overlay {
     // Right-clicking the drag area on Windows opens the native system menu; show ours instead.
     win.on('system-context-menu', (event) => {
       event.preventDefault();
-      host.showMenu(this);
+      if (this.interactive) host.showMenu(this);
     });
 
     // Alt+F4 & co.: main.ts closes this window while another one is open, else hides it (a
@@ -921,7 +947,8 @@ export class Overlay {
     this.syncDesktop(); // the new window goes to the desktop the old one is on
     const old = this.win;
     const bounds = old.getBounds();
-    this.showWhenFitted = this.shown ? old.isVisible() : this.showWhenFitted;
+    this.nativeLock = undefined;
+    this.hovered = false;
     this.motion.stop();
     this.placement = undefined;
     if (this.blankTimer) clearTimeout(this.blankTimer);
@@ -933,7 +960,7 @@ export class Overlay {
     this.restoredPosition = created.restoredPosition;
     this.host.desktops.carryOver(old, this.win);
     this.placeOnDesktop();
-    this.shown = false;
+    this.readyForDisplay = false;
     this.contentSize = null; // the new page reports its size, then the window is fitted and shown
     this.attachWindowHandlers();
     this.host.changed();

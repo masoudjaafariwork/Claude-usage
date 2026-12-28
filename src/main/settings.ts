@@ -126,7 +126,7 @@ export const SOURCE_MODES: readonly ClaudeSourceMode[] = ['auto', 'claude-code',
 export const CODEX_SOURCE_MODES: readonly CodexSourceMode[] = ['auto', 'codex', 'codex-logs'];
 
 export const REFRESH_INTERVAL_OPTIONS_SEC = [60, 120, 180, 300, 600] as const;
-export const OPACITY_OPTIONS = [1, 0.9, 0.8, 0.7, 0.6, 0.5] as const;
+export { OPACITY_OPTIONS } from './group-presentation';
 export const SCALE_OPTIONS = [0.9, 1, 1.15, 1.3, 1.5] as const;
 export const THEMES: readonly ThemeSetting[] = ['system', 'dark', 'light'];
 

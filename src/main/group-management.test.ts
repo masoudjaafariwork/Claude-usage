@@ -5,14 +5,15 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { cardTarget, GROUP_MODES, GroupEdit, groupLabels, groupPatch, validAction, type NameRequest } from './group-management';
 import { resolveGroups, validateGroupName, type CustomGroup } from './group-membership';
+import { DEFAULT_PRESENTATION } from './group-presentation';
 import { sanitizeSettings, SettingsStore } from './settings';
 
 const a = '/a';
 const b = '/b';
 const closed = '/closed';
 const chat = 'codex:/chat';
-const work: CustomGroup = { columns: 2, id: 'w', name: 'Work', order: [closed, a], layout: 'horizontal', position: { x: 50, y: 30 } };
-const home: CustomGroup = { columns: 2, id: 'h', name: 'Home', order: [chat], layout: 'vertical', position: { x: -300, y: 60 } };
+const work: CustomGroup = { ...DEFAULT_PRESENTATION, columns: 2, id: 'w', name: 'Work', order: [closed, a], layout: 'horizontal', position: { x: 50, y: 30 } };
+const home: CustomGroup = { ...DEFAULT_PRESENTATION, columns: 2, id: 'h', name: 'Home', order: [chat], layout: 'vertical', position: { x: -300, y: 60 } };
 const fixture = () => sanitizeSettings({
   groupMode: 'custom',
   groups: { claude: { on: false, layout: 'horizontal', order: [b, a], position: { x: 90, y: 20 } } },
@@ -64,7 +65,7 @@ test('card creation returns one complete transfer, preserving the closed slot an
   const result = new GroupEdit(create).submit(state, '  پژوهش  ', id);
   assert.deepEqual(state, fixture());
   assert.deepEqual(result, { customGroups: [
-    { ...work, order: [closed] }, home, { id: 'new', name: 'پژوهش', columns: 2, layout: 'vertical', position: null, order: [a] },
+    { ...work, order: [closed] }, home, { ...DEFAULT_PRESENTATION, id: 'new', name: 'پژوهش', columns: 2, layout: 'vertical', position: null, order: [a] },
   ] });
   assert.deepEqual(resolveGroups({ ...state, ...result }).map((g) => g.members), [[chat], [a]]);
   assert.equal(new GroupEdit(create).submit(state, 'Name', () => 'h'), null);

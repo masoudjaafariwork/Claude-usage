@@ -20,21 +20,25 @@ Living record of where the project stands. Update it at the end of every session
 | [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); fix D113 (sign-in with a one-time code) in 2.1.2, D115 (free port 1455) in 2.2.0, D117 (a sign-in Codex couldn't check is kept) in 2.2.1; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 | [13 — Claude usage through Claude Code's own `/usage`](phases/phase-13-usage-through-claude-code.md) | Planned |
 | [14 — Groups: every window of one company in one frame](archive/phases/phase-14-groups.md) | ✅ Done (2026-12-22) — released as 2.3.0; real dragging (the frame, a window inside it), a restart with a group, virtual desktops with a group, macOS / Linux: owner's manual tests |
-| [15 — Custom account groups](phases/phase-15-custom-groups.md) | In Progress — 15.1–15.5 complete (2026-12-28), next 15.6 on `feature/custom-groups` |
+| [15 — Custom account groups](phases/phase-15-custom-groups.md) | In Progress — 15.1–15.6 complete (2026-12-28), next 15.7 on `feature/custom-groups` |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
 [`archive/phases/`](archive/phases/) (D88). Index and general prompts: [`BACKLOG.md`](BACKLOG.md).
 
-## What works today (Phases 1–12, 14 and 15.1–15.5)
+## What works today (Phases 1–12, 14 and 15.1–15.6)
 
-- **Custom account groups (15.5)** — *Grouping* on a card or in the tray selects Auto, Free
+- **Custom account groups (15.6)** — *Grouping* on a card or in the tray selects Auto, Free
   or Custom. In Custom, the card's *Grouping* menu creates, moves and detaches. *Custom Groups*
   in the tray creates empty groups and manages every saved group. The tray and frame both offer
   rename, layout and ungroup. Each frame has independent positioning and a shared set of desktops.
   *Grid* adds *Grid Columns* (1–40, default two). Drag within a grid to reorder by cell.
-  Drop a card's centre in a visible Custom frame to join, transfer or reorder. Drop outside
+  Drop a card's centre in a visible, expanded, unlocked Custom frame to join, transfer or reorder. Drop outside
   all frames to detach at the release position. Try `--mock=custom-drag` after a build.
+  Set a header accent, override or inherit opacity, and compact or expand the open cards together.
+  A collapsed group keeps its header. A hidden group keeps polling. A group lock adds click-through
+  independently of the global lock. Recover from *Custom Groups* in the tray with *Show Group*,
+  *Expand Group* and *Unlock Group*. Try `--mock=custom-controls` and `--mock=custom-folded`.
   Configurations survive mode switches. For the
   [five-card fixture and verification](phases/phase-15-custom-groups.md#result) use
   `node scripts/start.mjs --mock=custom-groups` or `--mock=custom-grid` after a build.
@@ -358,6 +362,10 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D139 | **Contain the final card centre before selecting a Custom slot.** Include left/top, exclude right/bottom. Use the whole visible eligible frame on this desktop. On overlap prefer native Windows frame order, then latest frame activation and finally saved order. | The original frame also competes. Independent cards change stacking while dragging. Electron enumeration cannot identify the top frame. A stale target must cancel instead of becoming open space. |
 | D140 | **Separate incoming boundaries from final same-group indices.** Split linear slots by centre, Grid by the full cell’s horizontal centre (vertical with one occupied column). Ties go before. Keep D136 for gaps. Insert before the next visible key or append to the saved list. | Incoming cards have N + 1 choices. One `moveAccount` patch preserves closed keys and both definitions. Include the native position when detaching. Broadcast once and keep D128 desktop propagation. |
 | D141 | **Keep a reachable restored or detached origin and a settled frame’s resize anchor.** Remember the fitted rectangle until a move or work-area change. Reopening a member cannot reset a settled frame to provisional sizing. | First fit could pull a straddling free card up six DIPs. A temporary clamp at Size 150% could switch edges, and a provisional reopen could move a frame ten DIPs per cycle. Keep D44, D121, D129, D133 and D137. |
+| D142 | **Save five controls on each Custom definition.** Use a fixed accent token, a menu opacity or null for global inheritance, and independent hidden, collapsed and locked flags. Validate each field and the previous menu choice. Compact All and Expand All patch open windows once. | Existing definitions keep their look. Editing a group with closed members preserves the full order. The existing per-window compact flag remains authoritative. |
+| D143 | **Separate transient global visibility from persisted group state.** Keep membership, fitted sizes and services alive. Collapse uses a 328 × 40 CSS pixel frame with no slots. Reconcile cards on sync, including first fit and rebuild. Track the collapsed frame’s desktop when cards cannot report it. | Windows loses a hidden window’s desktop. A header can be the only visible window. Reapply desktop placement on show and keep the header in global toggles. A tray Show can recover just that group. |
+| D144 | **One hover watch per Custom frame.** Apply effective opacity and the union of both locks to frame and members. Changing opacity holds hover until leave. Auto and free cards retain their own watches. | The header, gaps and cards should fade together. Global unlock cannot clear a group lock. An individually locked card cannot advertise a global shortcut as its way out. |
+| D145 | **Reject hidden, collapsed and locked drag endpoints.** Check live and saved state, including in-flight changes. If only a visible blocked frame is hit, return the grouped source to its slot. Keep explicit menu assignments available. | A locked frame was being treated as open desktop and detaching the source. Hidden and off-desktop windows have no footprint. Menu transfers inherit a surviving destination member’s temporary visibility as well as desktops. |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -831,7 +839,9 @@ Kept for the record in case Anthropic ever offers an official way.
     group. The owner grouped the real ChatGPT windows on 2026-12-23 (side by side, then stacked;
     nothing in the log but the two choices). Otherwise mock runs driven through the inspector,
     screenshots and unit tests only (sessions 59, 60).
-- **Custom account groups (15.5)** — Custom fixtures reset on launch. Real pointer drags,
+- **Custom account groups (15.6)** — Custom fixtures reset on launch. Use a separate settings file
+  and skip reseeding to test persistence. Group view commands apply to open cards. Closing a window
+  still removes its window settings. Membership and the group’s own preferences survive. Real pointer drags,
   physical monitor removal, native virtual desktop changes, macOS, X11 and Wayland remain manual
   checks. Large grids can exceed the work area. Use tray reset and adjust columns, card compactness,
   Size or display. On macOS and X11 a 400 ms pause may end a drag early. Frame stacking
@@ -1484,4 +1494,24 @@ entries go below and keep numbering on.
   See the [15.5 results and 15.6 handoff](phases/phase-15-custom-groups.md#2026-12-28--155-complete)
   for manual checks and platform limitations. The external Electron book was unavailable.
 - Phase 15 remains in progress on `feature/custom-groups`. Presentation and Visibility is next.
+  No merge, release or deployment.
+
+### 2026-12-28 — Session 69 — Phase 15.6 presentation and visibility
+
+- Added Custom header accents, optional group opacity, shared hover, bulk changes to the open
+  cards’ compact flags, header-only collapse, hide, local lock and individual tray recovery
+  (D142–D145). Preserved services and the existing membership, desktop and placement paths.
+  Fixed unintended detachment over a locked frame and partial visibility after a menu transfer.
+- Both TypeScript checks and 382/382 tests passed (370 existing, 12 new). The two new Custom
+  fixtures cover isolated visibility, lock, a mixed layout, both themes and a long Persian name.
+  README and the bilingual site have matching descriptions and two new images. Site build and
+  all nine site captures passed. App build passed. The full screenshot command returned 1
+  after Electron reported `UnknownVizError` on update-ready/tray. An isolated retry succeeded.
+  Verified 120 fresh overlay and tray PNGs. The external Electron book was unavailable.
+- Windows 11 isolated Electron checks covered real native windows, stacking and click-through
+  flags, menu and shortcut callbacks, polling, hover, drag cancellation, desktop propagation,
+  rebuilds, mode switches, deletion, reopening and saved restarts at native 125% and forced
+  100% and 150%. Physical input, desktop switching, GPU failure and other platforms remain
+  unverified. See the [15.6 results and 15.7 handoff](phases/phase-15-custom-groups.md#2026-12-28--156-complete).
+- Phase 15 remains active on `feature/custom-groups`. Integration and handoff is next.
   No merge, release or deployment.

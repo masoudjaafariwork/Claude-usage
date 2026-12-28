@@ -50,6 +50,10 @@ const VARIANTS = [
   ...['custom-drag', 'custom-drag-transfer', 'custom-drag-joined', 'custom-drag-detached'].map((scenario) => ({
     name: scenario, scenario, flags: ['--theme=dark'], single: 'mixed',
   })),
+  ...['custom-controls', 'custom-folded'].flatMap((scenario) => [
+    { name: scenario, scenario, flags: ['--theme=dark'], single: 'mixed' },
+    { name: scenario + '-light', scenario, flags: ['--theme=light', '--scale=1.15'], single: 'mixed' },
+  ]),
   { name: 'custom-drag-light', scenario: 'custom-drag', flags: ['--theme=light'], single: 'mixed' },
   { name: 'custom-grid-light', scenario: 'custom-grid', flags: ['--theme=light'], single: 'mixed' },
   ...['create', 'rename', 'invalid', 'single'].map((shot) => ({
@@ -77,6 +81,8 @@ const README_IMAGES = [
   { file: 'overlay-compact.png', scenario: 'normal', view: 'compact', flags: [] },
   { file: 'overlay-chatgpt.png', scenario: 'chatgpt', view: 'expanded', flags: [] },
   { file: 'tray-card.png', scenario: 'claude-and-chatgpt', view: 'tray', flags: [] },
+  { file: 'group-controls.png', scenario: 'custom-controls', view: 'mixed', flags: ['--group-shot=work', '--theme=dark', '--force-device-scale-factor=2'] },
+  { file: 'group-collapsed.png', scenario: 'custom-controls', view: 'mixed', flags: ['--group-shot=personal', '--theme=light', '--force-device-scale-factor=2'] },
   { file: 'overlay-work.png', scenario: 'custom-groups', view: 'expanded', flags: ['--group-shot=work', '--theme=dark', '--force-device-scale-factor=2'] },
   { file: 'overlay-grid.png', scenario: 'custom-grid', view: 'mixed', flags: ['--theme=dark', '--force-device-scale-factor=2'] },
   { file: 'group-editor.png', scenario: 'custom-groups', view: 'expanded', flags: ['--group-shot=rename', '--theme=light', '--force-device-scale-factor=2'] },
@@ -124,7 +130,8 @@ const mtime = (file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
 for (const { scenario, view, flags, label, file } of shots) {
   const multiple = view !== 'tray' && !flags.some((f) => f.startsWith('--group-shot=')) &&
     (scenario === 'custom-groups' || scenario === 'custom-grid-four' || scenario.startsWith('custom-drag'));
-  const count = multiple ? (scenario === 'custom-drag-joined' ? 2 : 3) : 1;
+  const pair = (scenario === 'custom-controls' || scenario === 'custom-folded') && !flags.some((f) => f.startsWith('--group-shot='));
+  const count = pair ? 2 : multiple ? (scenario === 'custom-drag-joined' ? 2 : 3) : 1;
   const files = Array.from({ length: count }, (_, i) => i ? file.replace(/\.png$/, `-${i + 1}.png`) : file);
   const before = files.map(mtime);
   const viewFlag = view === 'tray' ? '--tray-card' : `--${view}`;
