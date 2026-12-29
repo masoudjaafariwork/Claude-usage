@@ -1594,3 +1594,12 @@ entries go below and keep numbering on.
 - The release preflight selected a patch. `npm run check` passed both TypeScript projects
   and 394 tests. `npm run build` passed. Bumped both package files with
   `npm version 2.4.1 --no-git-tag-version`. Packaging inputs are unchanged.
+- Repeated the checks and build at 2.4.1. Pushed `main` and annotated tag `v2.4.1`
+  at `be11eae`. The [release workflow](https://github.com/masoudjaafariwork/Claude-usage/actions/runs/52621003487)
+  built Windows, macOS and Linux packages and created the draft. Verified all nine assets,
+  the three update manifests and the release notes before publication.
+- Published [Claude Usage 2.4.1](https://github.com/masoudjaafariwork/Claude-usage/releases/tag/v2.4.1)
+  as Latest at 21:58 UTC. The [website deployment](https://github.com/masoudjaafariwork/Claude-usage/actions/runs/52622698968)
+  and `npm run release:check -- post 2.4.1` passed. Both languages link to all six packages.
+  Each download returned HTTP 206 with the expected total size. Verified both task branches
+  were fully merged into the tagged commit before cleanup.
