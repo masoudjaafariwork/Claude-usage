@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { GroupFrameState } from '../shared/types';
 import { collapsedPlan, GROUP_METRICS, groupPlan, type GroupPlan } from './group-core';
 import { containsCard, destination, dropPatch, validBounds } from './group-drop';
-import { frameBounds, framePlan, framePosition, groupDesktops, resetOnRemoval, unfoldedSlots } from './group-lifecycle';
+import { frameBounds, framePlan, framePosition, groupDesktops, resetOnRemoval, restoreCardOrder, unfoldedSlots } from './group-lifecycle';
 import { groupForAccount, type ResolvedGroup } from './group-membership';
 import { presentation } from './group-presentation';
 import { HoverWatch } from './hover';
@@ -16,7 +16,7 @@ import { AttemptBudget, isCleanExit } from './recovery-core';
 import type { SettingsStore } from './settings';
 import type { VirtualDesktops } from './virtual-desktops';
 import type { DesktopSet } from './virtual-desktops-core';
-import { APP_ICON_PATH, applyAlwaysOnTop, applyLocked, isReachable, topFrame } from './window';
+import { APP_ICON_PATH, applyAlwaysOnTop, applyLocked, isReachable, topFrame, windowsFromTop } from './window';
 import { freeSpot, releaseBounds, type Placement } from './window-core';
 
 export interface GroupsHost {
@@ -61,6 +61,7 @@ interface Frame {
   sent: string | null;
   /** The shown windows that were put above the frame last (their ids). */
   above: string;
+  orderTimer?: NodeJS.Timeout;
   saveTimer: NodeJS.Timeout | null;
 }
 
@@ -485,6 +486,10 @@ export class Groups {
       frame.activation = ++this.activation;
       this.raise(this.members(frame));
     });
+    // Windows can raise a frame without focus, or finish raising it after the focus handler.
+    if (process.platform === 'win32' && !host.screenshot) {
+      win.hookWindowMessage(0x0047 /* WM_WINDOWPOSCHANGED */, () => this.checkOrderSoon(frame));
+    }
     win.on('closed', () => {
       if (this.frames.get(group.id) !== frame) return;
       this.destroy(frame);
@@ -526,6 +531,7 @@ export class Groups {
     if (this.frames.get(frame.group.id) !== frame) return;
     if (reset || frame.saveTimer) this.savePosition(frame, reset);
     this.frames.delete(frame.group.id);
+    clearTimeout(frame.orderTimer);
     this.host.frameRemoved();
     frame.hover.setActive(false);
     if (frame.win.isDestroyed()) return;
@@ -616,6 +622,25 @@ export class Groups {
       frame.above = shown;
       this.raise(members);
     }
+    // Also cover a desktop switch or a card slipping behind an unmoved frame.
+    if (shown) this.checkOrderSoon(frame);
+  }
+
+  /** Coalesce native moves and syncs. Read current membership outside the native
+   * message handler, after Windows has finished changing the stacking order. */
+  private checkOrderSoon(frame: Frame): void {
+    if (process.platform !== 'win32' || this.host.screenshot || frame.orderTimer || !this.current(frame)) return;
+    frame.orderTimer = setTimeout(() => {
+      frame.orderTimer = undefined;
+      if (!this.current(frame) || !this.look(frame).cards) return;
+      const cards = this.members(frame).filter((m) => m.look.cards).map((m) => m.win);
+      try {
+        restoreCardOrder(frame.win, cards, windowsFromTop);
+      } catch (err) {
+        // moveAbove can reject a native target that went away. Retry on the next sync.
+        if (this.current(frame)) this.host.log.warn(`Could not restore group window order: ${err}`);
+      }
+    }, 32);
   }
 
   /** The cards already share a set. Use their last Windows desktop when outside the set. */

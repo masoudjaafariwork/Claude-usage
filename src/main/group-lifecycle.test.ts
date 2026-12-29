@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { groupsOf } from './group-core';
-import { frameBounds, framePlan, framePosition, groupDesktops, reorderGroup, resetOnRemoval, unfoldedSlots } from './group-lifecycle';
+import { frameBounds, framePlan, framePosition, groupDesktops, reorderGroup, resetOnRemoval, restoreCardOrder, unfoldedSlots } from './group-lifecycle';
 import { groupForAccount, moveAccount, removeCustomGroup, resolveGroups } from './group-membership';
 import { createMockSource } from './mock';
 import { DEFAULT_SETTINGS, SettingsStore, sanitizeSettings } from './settings';
@@ -33,6 +33,52 @@ const live = [free, c, x, none, b, a];
 const { packed } = framePlan(settings, live);
 const first = packed.get('one')!.group;
 const second = packed.get('two')!.group;
+
+function stackWindow(id: string, moves: string[], visible = true, destroyed = false) {
+  return {
+    isDestroyed: () => destroyed,
+    isVisible: () => visible,
+    getMediaSourceId: () => id,
+    moveAbove: (target: string) => moves.push(`${id} above ${target}`),
+  };
+}
+
+test('a frame raised without focus recovers unchanged cards in native order, once', () => {
+  const moves: string[] = [];
+  const frame = stackWindow('frame', moves);
+  const one = stackWindow('one', moves);
+  const two = stackWindow('two', moves);
+  const cards = [one, two];
+  restoreCardOrder(frame, cards, () => [two, one, frame]);
+  assert.deepEqual(moves, []);
+  restoreCardOrder(frame, cards, () => [frame, two, one]);
+  assert.deepEqual(moves, ['two above frame', 'one above frame']);
+  moves.length = 0;
+  restoreCardOrder(frame, cards, () => [two, frame, one]);
+  restoreCardOrder(frame, cards, () => [two, one, frame]);
+  assert.deepEqual(moves, ['one above frame']);
+});
+
+test('order checks skip hidden or destroyed windows and never infer a missing native rank', () => {
+  const moves: string[] = [];
+  const frame = stackWindow('frame', moves);
+  const shown = stackWindow('shown', moves);
+  const hidden = stackWindow('hidden', moves, false);
+  const gone = stackWindow('gone', moves, true, true);
+  const unexpected = () => assert.fail('inactive frames do not need a native walk');
+  restoreCardOrder(hidden, [shown], unexpected);
+  restoreCardOrder(gone, [shown], unexpected);
+  restoreCardOrder(frame, [hidden, gone], unexpected);
+  restoreCardOrder(frame, [shown], () => []);
+  restoreCardOrder(frame, [shown], () => [shown]);
+  restoreCardOrder(frame, [shown], () => [frame]);
+  assert.deepEqual(moves, []);
+  restoreCardOrder(frame, [hidden, shown, gone], (windows) => {
+    assert.deepEqual(windows, [frame, shown]);
+    return [frame, shown];
+  });
+  assert.deepEqual(moves, ['shown above frame']);
+});
 
 test('ungroup after Expand All while folded releases fitted cards below the moved header', () => {
   assert(second.mode === 'custom');

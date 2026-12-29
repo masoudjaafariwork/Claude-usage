@@ -127,20 +127,36 @@ export function fittedSize(contentWidth: number, contentHeight: number): { width
   };
 }
 
-/** Windows exposes the native frame order. Never infer it from BrowserWindow enumeration.
+let getWindow: ((hwnd: number, cmd: number) => number) | undefined;
+
+/** Windows only. BrowserWindow enumeration doesn't reflect the native stacking order.
  * Bound the walk in case windows disappear or the order changes while walking it. */
-export function topFrame<T extends { win: BrowserWindow }>(matches: T[]): T | undefined {
-  if (process.platform !== 'win32') return;
+export function windowsFromTop(windows: readonly BrowserWindow[], limit = windows.length): BrowserWindow[] {
+  if (process.platform !== 'win32' || !windows.length) return [];
   try {
-    const koffi = require('koffi') as typeof import('koffi');
-    const getWindow = koffi.load('user32.dll').func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t cmd)');
-    const frames = new Map(matches.map((m) => [Number(m.win.getNativeWindowHandle().readBigUInt64LE()), m]));
-    let handle = Number(getWindow(frames.keys().next().value, 0 /* GW_HWNDFIRST */));
+    if (!getWindow) {
+      const koffi = require('koffi') as typeof import('koffi');
+      getWindow = koffi.load('user32.dll').func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t cmd)');
+    }
+    const remaining = new Map(windows.map((win) => [Number(win.getNativeWindowHandle().readBigUInt64LE()), win]));
+    const ordered: BrowserWindow[] = [];
+    let handle = Number(getWindow(remaining.keys().next().value!, 0 /* GW_HWNDFIRST */));
     for (let i = 0; handle && i < 512; i++) {
-      if (frames.has(handle)) return frames.get(handle);
+      const win = remaining.get(handle);
+      if (win) {
+        ordered.push(win);
+        remaining.delete(handle);
+        if (ordered.length === limit) break;
+      }
       handle = Number(getWindow(handle, 2 /* GW_HWNDNEXT */));
     }
+    return ordered;
   } catch {
-    // No native order available. The caller also has activation and definition order.
+    return [];
   }
+}
+
+export function topFrame<T extends { win: BrowserWindow }>(matches: T[]): T | undefined {
+  const [first] = windowsFromTop(matches.map((m) => m.win), 1);
+  return matches.find((m) => m.win === first);
 }

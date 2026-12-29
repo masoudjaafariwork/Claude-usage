@@ -372,6 +372,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D148 | **Replay frame hover after reload.** A stationary pointer emits no transition. Send the active state to the newly loaded page without starting another watcher. |
 | D149 | **Reserve the menu numbering prefix.** Number literal names beginning with the generated prefix as well as duplicate or equally truncated labels. IDs continue to identify commands. |
 | D150 | **Version 2.4.0** for custom account groups (Phase 15, D125–D149). A backward-compatible feature warrants a minor release. On upgrade, Auto keeps the 2.3.0 provider choices, layouts, order and positions. Switching to Free or Custom preserves the Auto configuration. Downgrading to 2.3.0 loses the new mode and custom definitions when the older app saves settings. |
+| D151 | **Check the native order of grouped windows on Windows.** A translucent frame can cover its cards without a focus or membership change. Coalesce frame position messages and group syncs, then move only obscured cards directly above their frame. This preserves focus, other windows above the group and the opacity settings. |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -832,6 +833,9 @@ Kept for the record in case Anthropic ever offers an official way.
     left; cards of different heights side by side are aligned at the top.
   - With Opacity below 100 % the frame's background shows through the cards, so a grouped card
     looks a little darker than a free one.
+  - On Windows through 2.4.0, a clear group header with dim cards even at 100% can mean
+    the frame is in front. Hide and show the overlay from the tray to restore the order.
+    The automatic repair for Auto and Custom is pending release (D151).
   - Since 15.2 a desktop change adopted from any grouped account propagates to its peers (D128).
     Real Task View movement with groups still needs a Windows test.
   - Linear groups never wrap. Stacked windows that are together higher than the display (three
@@ -1567,3 +1571,17 @@ entries go below and keep numbering on.
   [website rebuild](https://github.com/masoudjaafariwork/Claude-usage/actions/runs/52317564157),
   both English and Persian pages linked to all six packages. Each download returned HTTP 206
   for a 16-byte request with the expected total size. The installed app update remains a manual check.
+
+### 2026-12-29 — Session 72 — Dim cards under a group frame on Windows
+
+- Reproduced the reported appearance in an isolated 2.4.0 Electron mock with five compact
+  cards at Size 90%. Raising the frame without focus left it in front even after a sync.
+  All six renderers still reported opacity 1. Hiding and showing from the tray recovered it.
+  The original desktop event is unknown.
+- Auto and Custom now check the native order after `WM_WINDOWPOSCHANGED` and on sync
+  (D151). A deferred check uses current visible members and cancels on teardown.
+- Both TypeScript checks and 394 tests passed. Verified native order after full and partial
+  inversions, a late raise after focus, a card-only reorder, lock at 60%, both topmost
+  settings, collapse, hide, mode changes and rebuilds. Four groups recovered independently,
+  including a transfer during a pending check. An unrelated window stayed above. Reviewed
+  mock captures in native order and the stacked, grid, controls and folded PNGs.

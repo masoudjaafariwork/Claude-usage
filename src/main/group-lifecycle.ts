@@ -10,6 +10,29 @@ interface Card {
   win: { isDestroyed(): boolean };
 }
 
+interface StackWindow {
+  isDestroyed(): boolean;
+  isVisible(): boolean;
+  getMediaSourceId(): string;
+  moveAbove(id: string): void;
+}
+
+/** A native reorder can put the translucent frame in front of unchanged cards.
+ * Insert only covered cards directly above it, preserving their order and the
+ * windows already in front. Never expose a hidden card or guess a missing rank. */
+export function restoreCardOrder<T extends StackWindow>(
+  frame: T, cards: readonly T[], fromTop: (windows: readonly T[]) => T[],
+): void {
+  if (frame.isDestroyed() || !frame.isVisible()) return;
+  const shown = cards.filter((win) => !win.isDestroyed() && win.isVisible());
+  if (!shown.length) return;
+  const order = fromTop([frame, ...shown]);
+  const index = order.indexOf(frame);
+  if (index < 0 || index === order.length - 1) return;
+  const target = frame.getMediaSourceId();
+  for (const card of order.slice(index + 1)) card.moveAbove(target);
+}
+
 /** Definition order, then free windows in opening order. The same partition drives screenshots. */
 export function framePlan<T extends Card>(settings: Readonly<Settings>, windows: readonly T[]) {
   const live = windows.filter((w) => !w.win.isDestroyed());
