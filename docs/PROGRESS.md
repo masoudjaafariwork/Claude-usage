@@ -19,8 +19,8 @@ Living record of where the project stands. Update it at the end of every session
 | [11 — Several desktops per window, and a desktop picker](archive/phases/phase-11-desktop-sets.md) | ✅ Done (2026-09-30) — released as 1.6.0; tray-opened picker, restart and Task View drag with a set: owner's manual tests |
 | [12 — ChatGPT limits through the user's own Codex](archive/phases/phase-12-chatgpt-codex.md) | ✅ Done (2026-11-29) — released as 1.7.1 (1.7.0 built, not published); fix D113 (sign-in with a one-time code) in 2.1.2, D115 (free port 1455) in 2.2.0, D117 (a sign-in Codex couldn't check is kept) in 2.2.1; browser sign-in to the end, a second ChatGPT account, macOS / Linux: owner's manual tests |
 | [13 — Claude usage through Claude Code's own `/usage`](phases/phase-13-usage-through-claude-code.md) | Planned |
-| [14 — Groups: every window of one company in one frame](archive/phases/phase-14-groups.md) | ✅ Done (2026-12-22) — released as 2.3.0; real dragging (the frame, a window inside it), a restart with a group, virtual desktops with a group, macOS / Linux: owner's manual tests |
-| [15 — Custom account groups](archive/phases/phase-15-custom-groups.md) | ✅ Done (2026-12-28) — released as 2.4.0, hardware and platform checks pending |
+| [14 — Groups: every window of one company in one frame](archive/phases/phase-14-groups.md) | ✅ Done (2026-12-22) — released as 2.3.0, Windows stacking fix in 2.4.1. Manual checks pending for dragging, restart, virtual desktops, macOS and Linux. |
+| [15 — Custom account groups](archive/phases/phase-15-custom-groups.md) | ✅ Done (2026-12-28) — released as 2.4.0, Windows stacking fix in 2.4.1. Hardware and platform checks pending. |
 
 Each phase has its own plan file (scope, notes, acceptance criteria, ready-to-paste prompt, result):
 planned and running phases in [`phases/`](phases/), finished ones in
@@ -373,6 +373,7 @@ planned and running phases in [`phases/`](phases/), finished ones in
 | D149 | **Reserve the menu numbering prefix.** Number literal names beginning with the generated prefix as well as duplicate or equally truncated labels. IDs continue to identify commands. |
 | D150 | **Version 2.4.0** for custom account groups (Phase 15, D125–D149). A backward-compatible feature warrants a minor release. On upgrade, Auto keeps the 2.3.0 provider choices, layouts, order and positions. Switching to Free or Custom preserves the Auto configuration. Downgrading to 2.3.0 loses the new mode and custom definitions when the older app saves settings. |
 | D151 | **Check the native order of grouped windows on Windows.** A translucent frame can cover its cards without a focus or membership change. Coalesce frame position messages and group syncs, then move only obscured cards directly above their frame. This preserves focus, other windows above the group and the opacity settings. |
+| D152 | **Version 2.4.1** fixes dim cards in Auto and Custom groups on Windows (D151). A patch release restores the intended appearance and keeps 2.4.0 settings and data locations unchanged. |
 
 ## Codex notes (observed 2026-11-29, Codex 0.171.0-alpha.13.2, Windows 11)
 
@@ -835,7 +836,7 @@ Kept for the record in case Anthropic ever offers an official way.
     looks a little darker than a free one.
   - On Windows through 2.4.0, a clear group header with dim cards even at 100% can mean
     the frame is in front. Hide and show the overlay from the tray to restore the order.
-    The automatic repair for Auto and Custom is pending release (D151).
+    Version 2.4.1 restores the order automatically in Auto and Custom (D151).
   - Since 15.2 a desktop change adopted from any grouped account propagates to its peers (D128).
     Real Task View movement with groups still needs a Windows test.
   - Linear groups never wrap. Stacked windows that are together higher than the display (three
@@ -1585,3 +1586,11 @@ entries go below and keep numbering on.
   settings, collapse, hide, mode changes and rebuilds. Four groups recovered independently,
   including a transfer during a pending check. An unrelated window stayed above. Reviewed
   mock captures in native order and the stacked, grid, controls and folded PNGs.
+
+### 2026-12-29 — Session 73 — Release 2.4.1
+
+- Fast-forwarded `main` to `dc133ae` for the Auto and Custom group stacking fix on
+  Windows (D151–D152). The owner requested publication and removal of the merged branches.
+- The release preflight selected a patch. `npm run check` passed both TypeScript projects
+  and 394 tests. `npm run build` passed. Bumped both package files with
+  `npm version 2.4.1 --no-git-tag-version`. Packaging inputs are unchanged.
